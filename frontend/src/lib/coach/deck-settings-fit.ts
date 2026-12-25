@@ -10,9 +10,11 @@
  * have had to skip. A move that breaks one of these settings is now not shown.
  *
  * The check reads the incoming card's price and rarity off the row (the
- * analysis stamps both: candidateCardData.ts). A missing rarity never hides a
- * move; a missing price does when the deck has a price cap or a budget, since
- * nothing shows the card fits it. An add to a full deck displaces a card
+ * analysis stamps both: candidateCardData.ts). Prices are read in the currency
+ * the deck's cap and budget were set in; a figure in the other one is unknown,
+ * never compared. A missing rarity never hides a move; a missing price does
+ * when the deck has a price cap or a budget, since nothing shows the card fits
+ * it, unless the card is owned and so costs nothing to add. An add to a full deck displaces a card
  * the user picks later, so the budget and owned-share checks assume the least
  * favorable one: nothing freed, an owned card out.
  */
@@ -31,6 +33,8 @@ import {
   type Change,
   type ChangeOwnership,
 } from './deck-change';
+import { getOwnPrice } from '@/lib/collection/printing-prices';
+import type { Currency } from '@/lib/collection/currency';
 import type { ComboMatch } from '@/types/combos';
 import type { SuggestionCardData } from '@/deck-builder/services/deckBuilder/candidateCardData';
 import type {
@@ -61,6 +65,8 @@ import { builtForBracket, statedBracket } from '@/lib/deck/bracket-scheme';
 export interface CoachDeckSettings {
   maxCardPrice: number | null;
   deckBudget: number | null;
+  /** What `maxCardPrice` and `deckBudget` are in: the currency the deck was built in. */
+  currency: Currency;
   maxRarity: MaxRarity;
   /** How the deck was built from the collection; null when it wasn't. */
   collectionStrategy: CollectionStrategy | null;
@@ -119,6 +125,7 @@ export function coachDeckSettings(
   const settings: CoachDeckSettings = {
     maxCardPrice: c.maxCardPrice ?? null,
     deckBudget: c.deckBudget ?? null,
+    currency: c.currency ?? 'USD',
     maxRarity: c.maxRarity ?? null,
     collectionStrategy: collectionMode
       ? (c.collectionStrategy ?? deck.buildReport?.collectionStrategy ?? 'full')
@@ -156,8 +163,10 @@ export interface SettingsFitDeck {
   cardData?: (name: string) => SuggestionCardData | undefined;
 }
 
-function usd(card: ScryfallCard): number {
-  return parsePrice(getCardPrice(card, 'USD')) ?? 0;
+/** The card's price in `currency`; undefined when it has none. Never a euro figure read off a dollar one. */
+function priceIn(card: ScryfallCard, currency: Currency): number | undefined {
+  const raw = currency === 'EUR' ? getOwnPrice(card, 'EUR') : getCardPrice(card, 'USD');
+  return parsePrice(raw) ?? undefined;
 }
 
 function isLand(card: ScryfallCard): boolean {
@@ -166,14 +175,44 @@ function isLand(card: ScryfallCard): boolean {
 
 function incomingPrice(
   change: Change,
+  deck: SettingsFitDeck,
   out: ScryfallCard | undefined,
-  data: SuggestionCardData | undefined
+  data: SuggestionCardData | undefined,
+  currency: Currency
 ): number | undefined {
-  if (change.card) return parsePrice(getCardPrice(change.card, 'USD')) ?? undefined;
-  if (typeof change.deltaPrice !== 'number') return parsePrice(data?.price) ?? undefined;
+  if (change.card) return priceIn(change.card, currency);
+  if (change.inPrice !== undefined && (change.priceCurrency ?? 'USD') === currency)
+    return change.inPrice;
+  const fromData =
+    data && (data.priceCurrency ?? 'USD') === currency
+      ? (parsePrice(data.price) ?? undefined)
+      : undefined;
+  if (typeof change.deltaPrice !== 'number') return fromData;
+  if ((change.priceCurrency ?? 'USD') !== currency) {
+    // A row priced in the other currency. A card already in the deck (a budget
+    // swap's re-add) still has its own figure.
+    const held = deck.cards.find((c) => c.name === change.name);
+    return held ? priceIn(held, currency) : fromData;
+  }
   if (change.type === 'add') return change.deltaPrice;
   // A swap's delta is signed (the budget lane's is minus the savings).
-  return out ? Math.max(0, usd(out) + change.deltaPrice) : undefined;
+  const outPrice = out && priceIn(out, currency);
+  return outPrice === undefined ? undefined : Math.max(0, outPrice + change.deltaPrice);
+}
+
+/**
+ * What a deck card counts toward the budget: nothing when owned cards are
+ * exempt. A card with no price adds nothing to the sum, so the total is a floor
+ * (the app's totals name such cards "without a price"), and cutting one frees
+ * nothing.
+ */
+function deckCost(card: ScryfallCard, settings: CoachDeckSettings, deck: SettingsFitDeck): number {
+  if (settings.ignoreOwnedBudget && deck.isOwned(card.name)) return 0;
+  return priceIn(card, settings.currency) ?? 0;
+}
+
+function deckTotal(settings: CoachDeckSettings, deck: SettingsFitDeck): number {
+  return deck.cards.reduce((s, c) => s + deckCost(c, settings, deck), 0);
 }
 
 type FloorCategory = 'massLandDenial' | 'extraTurns' | 'fastManaGameChangers';
@@ -292,21 +331,19 @@ export function settingsBreak(
   }
 
   const free = settings.ignoreOwnedBudget && owned;
-  const price = incomingPrice(change, out, data);
+  const price = incomingPrice(change, deck, out, data, settings.currency);
   // Under a price cap or a budget, a card with no known price can't be shown
   // to fit: an unpriced printing read as free let three shocklands into a $75
   // deck (T171 re-gate). Basics are always affordable.
   const priced = settings.maxCardPrice != null || settings.deckBudget != null;
   // Returned last: a row that also breaks another setting is reported as that
   // one, so 'unpriced' alone means only the price is unknown.
-  const unpriced = priced && price === undefined && !free && !basic;
+  const unpriced = priced && price === undefined && !owned && !basic;
   if (price !== undefined && !free) {
     if (settings.maxCardPrice != null && price > settings.maxCardPrice) return 'over-card-price';
     if (settings.deckBudget != null) {
-      const cost = (c: ScryfallCard) =>
-        settings.ignoreOwnedBudget && deck.isOwned(c.name) ? 0 : usd(c);
-      const total = deck.cards.reduce((s, c) => s + cost(c), 0);
-      const after = total + price - (out ? cost(out) : 0);
+      const total = deckTotal(settings, deck);
+      const after = total + price - (out ? deckCost(out, settings, deck) : 0);
       if (after > settings.deckBudget && after > total + 0.005) return 'over-budget';
     }
   }
@@ -328,6 +365,41 @@ export function settingsBreak(
   if (bracketRestraint(change, settings, deck, out)) return 'over-bracket';
   if (settings.intent === 'casual' && stapleForTheme(change, out, data)) return 'staple-swap';
   return unpriced ? 'unpriced' : null;
+}
+
+/**
+ * For a deck already over its budget, where every add raises the total: whether
+ * the card could come in for one of the deck's own (the dearest of its kind)
+ * and leave the deck keeping its settings. Undefined while under budget.
+ */
+export function cheaperSwapCheck(
+  settings: CoachDeckSettings | null,
+  deck: SettingsFitDeck
+): ((change: Change) => boolean) | undefined {
+  if (settings?.deckBudget == null || deckTotal(settings, deck) <= settings.deckBudget)
+    return undefined;
+  const dearest = (land: boolean) =>
+    deck.cards
+      .filter((c) => isLand(c) === land && !isBasicLandName(c.name))
+      .reduce<ScryfallCard | undefined>(
+        (top, c) => (!top || deckCost(c, settings, deck) > deckCost(top, settings, deck) ? c : top),
+        undefined
+      );
+  const spell = dearest(false);
+  const land = dearest(true);
+  return (change) => {
+    const out = /\bland\b/i.test(change.typeLine ?? change.card?.type_line ?? '') ? land : spell;
+    return !!out && settingsBreak(asSwap(change, out), settings, deck) === null;
+  };
+}
+
+/** `incoming`, an add carrying the card's own price, as a swap for `out`. */
+function asSwap(incoming: Change, out: ScryfallCard): Change {
+  return {
+    ...toSwapAgainst(incoming, out.name),
+    deltaPrice: undefined,
+    inPrice: incoming.deltaPrice,
+  };
 }
 
 /** The setting a Coach row breaks, bound to one deck; undefined when nothing constrains it. */
@@ -372,6 +444,8 @@ export interface CoachSettingsHooks {
   check: ((change: Change) => SettingsBreak | null) | undefined;
   /** The same as a keep-or-drop predicate. */
   fit: ((change: Change) => boolean) | undefined;
+  /** Set on an over-budget deck: the card can replace a dearer one (`cheaperSwapCheck`). */
+  cheaperSwap: ((change: Change) => boolean) | undefined;
   /** The replace prompt's cut filter for an incoming card (`cutKeepsSettings`). */
   cutFits: (add: ScryfallCard) => ((cut: ScryfallCard) => boolean) | undefined;
   /** The deck asks to save money (a budget or a per-card cap): the Budget lane runs. */
@@ -419,18 +493,20 @@ export function useCoachSettings(
   );
   return useMemo(() => {
     const mainboard = (cards ?? []).map((c) => c.card);
-    const check = settingsChecker(settings, {
+    const fitDeck: SettingsFitDeck = {
       cards: mainboard,
       isOwned: (name) => ownedNames.has(name),
       full: mainboard.length >= mainboardLimit,
       cardData: (name) => suggestionCards?.[name],
-    });
+    };
+    const check = settingsChecker(settings, fitDeck);
     const fit = fitsSettings(check);
     const savesMoney = settings?.deckBudget != null || settings?.maxCardPrice != null;
     const deckPayoffs = factsReady ? deckComboPayoffs([...commanders, ...mainboard]) : NO_PAYOFFS;
     return {
       check,
       fit,
+      cheaperSwap: cheaperSwapCheck(settings, fitDeck),
       cutFits: (add) => cutKeepsSettings(fit, add),
       savesMoney,
       targetBracket,
@@ -453,16 +529,20 @@ export function useCoachSettings(
 /**
  * The settings' cut over the analysis' gap candidates, which carry no price yet
  * (they are priced after the cut): an unknown price is not over budget, or a
- * price cap emptied the list before any card could be priced.
+ * price cap emptied the list before any card could be priced. An over-budget
+ * deck also keeps the cards that could replace a dearer one (`cheaperSwap`).
  */
 export function gapFitBeforePricing(
   check: ((change: Change) => SettingsBreak | null) | undefined,
-  ownershipFor: (name: string) => ChangeOwnership
+  ownershipFor: (name: string) => ChangeOwnership,
+  cheaperSwap?: (change: Change) => boolean
 ): ((gap: GapAnalysisCard) => boolean) | undefined {
   if (!check) return undefined;
   return (gap) => {
-    const broken = check(fromGapCard(gap, ownershipFor(gap.name)));
-    return broken === null || broken === 'unpriced';
+    const change = fromGapCard(gap, ownershipFor(gap.name));
+    const broken = check(change);
+    if (broken === null || broken === 'unpriced') return true;
+    return broken === 'over-budget' && !!cheaperSwap?.(change);
   };
 }
 
@@ -475,11 +555,7 @@ export function swapFits(
   incoming: Change,
   out: ScryfallCard
 ): boolean {
-  const price = incoming.deltaPrice;
-  return fit({
-    ...toSwapAgainst(incoming, out.name),
-    deltaPrice: price === undefined ? undefined : price - usd(out),
-  });
+  return fit(asSwap(incoming, out));
 }
 
 /** The gap staples the settings allow, for the Next-best-move hero's card picks. */

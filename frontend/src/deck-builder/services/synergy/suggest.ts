@@ -46,8 +46,10 @@ export interface SynergySuggestion {
    * Coach ranks these last.
    */
   budding?: boolean;
-  /** USD price and rarity, stamped by the manual-deck analysis (candidateCardData.ts). */
+  /** Price and rarity, stamped by the manual-deck analysis (candidateCardData.ts). */
   price?: string | null;
+  /** What `price` is in; absent means USD. */
+  priceCurrency?: 'USD' | 'EUR';
   rarity?: string;
 }
 

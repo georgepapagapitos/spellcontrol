@@ -135,3 +135,45 @@ describe('enrichRecommendationPrices', () => {
     expect(recs[2].producedColors?.sort()).toEqual(['B', 'G', 'R', 'U', 'W']);
   });
 });
+
+// E1229: a deck whose cap or budget is in euros gets euro prices, and each row
+// says so. A card with no euro figure carries no price, never its dollar one.
+describe('stampCandidateCardData in euros', () => {
+  const cards: Record<string, ScryfallCard> = {
+    'Sol Ring': { ...COACH_CARDS['Sol Ring'], prices: { usd: '1.50', eur: '1.10' } },
+    'Beast Within': { ...COACH_CARDS['Beast Within'], prices: { usd: '0.62' } },
+  };
+  const lookup = async (names: string[]) =>
+    new Map(names.flatMap((n) => (cards[n] ? [[n, cards[n]] as const] : [])));
+  const row = (name: string): GapAnalysisCard => ({
+    name,
+    price: '9.99',
+    inclusion: 60,
+    synergy: 0,
+    typeLine: 'Artifact',
+  });
+
+  it('restamps every row, the loose names included', async () => {
+    const gaps = [row('Sol Ring'), row('Beast Within'), row('Not A Card')];
+    const loose = await stampCandidateCardData(
+      { gaps, loose: ['Sol Ring', 'Beast Within'], currency: 'EUR' },
+      lookup
+    );
+    expect(gaps.map((g) => [g.price, g.priceCurrency])).toEqual([
+      ['1.10', 'EUR'],
+      [null, 'EUR'],
+      [null, 'EUR'],
+    ]);
+    expect(loose['Sol Ring']).toMatchObject({ price: '1.10', priceCurrency: 'EUR' });
+    expect(loose['Beast Within']).toMatchObject({ price: null, priceCurrency: 'EUR' });
+  });
+
+  it('prices the budget lane pool in euros', async () => {
+    const recs = [
+      { name: 'Sol Ring', price: '1.50', cmc: 1, primaryType: 'Artifact' },
+      { name: 'Beast Within', price: '0.62', cmc: 3, primaryType: 'Instant' },
+    ] as RecommendedCard[];
+    await enrichRecommendationPrices(recs, undefined, 'EUR');
+    expect(recs.map((r) => r.price)).toEqual([undefined, undefined]);
+  });
+});
