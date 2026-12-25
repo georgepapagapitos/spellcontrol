@@ -9,7 +9,6 @@ import 'fake-indexeddb/auto';
 import { openDB } from 'idb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  authApi,
   card,
   deck,
   openTab,
@@ -23,7 +22,6 @@ import {
   synced,
   type Tab,
 } from '@/test/fake-sync-server';
-import { pending } from '@/test/pending';
 
 vi.mock('@/lib/account/auth-api', async () => (await import('@/test/fake-sync-server')).authApi);
 vi.mock('@/lib/cards/refresh-image-versions', () => ({
@@ -275,23 +273,6 @@ describe('a tab of an older build beside this one', () => {
  * opened last (a driver's lazy store imports resolve to the newest modules).
  */
 describe('an edit another tab has not sent yet', () => {
-  /** Holds every push until `release`, as a slow network does. */
-  function holdPushes() {
-    let release = () => {};
-    const gate = new Promise<void>((r) => (release = r));
-    const send = authApi.pushSync;
-    const spy = vi.spyOn(authApi, 'pushSync').mockImplementation(async (body) => {
-      await gate;
-      return send(body);
-    });
-    /** Later pushes go straight through; the held one still waits. */
-    return { restore: () => spy.mockRestore(), release: () => release() };
-  }
-
-  const addCard = (b: Tab) =>
-    b.sync.persistDecksState(
-      decks(b).map((d) => (d.id === 'd1' ? { ...d, cards: [...d.cards, extra] } : d))
-    );
   const extra = slot('d1', 9, 'Duress', null);
   const names = (d: D) => d.cards.map((c) => c.card.name);
 
@@ -311,33 +292,6 @@ describe('an edit another tab has not sent yet', () => {
       expect(names(d)).toContain('Duress');
     }
   }
-
-  it('survives the writer being closed mid-push', async () => {
-    const { a, b } = await twoTabs();
-    const push = vi.spyOn(authApi, 'pushSync').mockImplementationOnce(() => pending());
-    // Never answered: the tab is gone with its push.
-    void addCard(b);
-    await vi.waitFor(async () => expect(names(await onDevice(a, 'd1'))).toContain('Duress'));
-    push.mockRestore();
-    await pull(a);
-    await bothSurvive(a);
-  });
-
-  it('survives its push landing after this tab’s next edit', async () => {
-    const { a, b } = await twoTabs();
-    const push = holdPushes();
-    const sent = addCard(b);
-    await vi.waitFor(async () => expect(names(await onDevice(a, 'd1'))).toContain('Duress'));
-    push.restore();
-    await pull(a);
-    await rename(a, 'd1', 'One');
-    push.release();
-    await sent;
-    await a.settle();
-    await pull(a);
-    expect(onServer('deck:d1').name).toBe('One');
-    expect(names(onServer('deck:d1'))).toContain('Duress');
-  });
 
   it('is seen when another tab puts an old server row back over the device', async () => {
     const { a, b } = await twoTabs();

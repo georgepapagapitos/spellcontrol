@@ -5,6 +5,7 @@
  * next edit of that deck wrote over B's, on the device and on the server.
  */
 import 'fake-indexeddb/auto';
+import { openDB } from 'idb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   card,
@@ -84,6 +85,34 @@ async function bWritesUnsent(a: Tab, b: Tab) {
   return { sent, release: () => release() };
 }
 
+/** Every pull from here on, not just the next: another tab's would take that. */
+function everyPull(answer: () => unknown) {
+  for (let n = 1; n <= 50; n++) server.before.set(server.served + n, answer);
+}
+const hang = () => everyPull(() => pending());
+
+/** Holds the next `times` device writes of this tab's saves, one `release` each. */
+function holdWrites(tab: Tab, times = 1) {
+  const releases: (() => void)[] = [];
+  const write = tab.estore.rewriteMany;
+  const spy = vi.spyOn(tab.estore, 'rewriteMany');
+  for (let i = 0; i < times; i++) {
+    const gate = Promise.race([new Promise<void>((r) => releases.push(r)), pending()]);
+    spy.mockImplementationOnce(async (...args) => {
+      await gate;
+      return write(...args);
+    });
+  }
+  return { spy, release: (i = 0) => releases[i]() };
+}
+
+const triggers: [string, (tab: Tab) => unknown][] = [
+  ['the focus check', () => window.dispatchEvent(new Event('focus'))],
+  ['a pull', (tab) => void tab.sync.refreshNow()],
+];
+/** A pull trigger needs its pull to answer; the focus check must not. */
+const quiet = (by: string) => by === 'the focus check' && hang();
+
 /** Closed: it answers no more events. */
 const gone = (tab: Tab) => vi.spyOn(tab.estore, 'readWriterMarks').mockReturnValue(pending());
 
@@ -119,9 +148,9 @@ describe('an unsent edit of another tab, with nothing left to pull', () => {
   });
 
   it.each([
-    ['fails', () => (server.failAt = server.served + 1)],
+    ['fails', () => everyPull(() => Promise.reject(new Error('network')))],
     // Held: the check must not wait behind it.
-    ['is slow', () => server.before.set(server.served + 1, () => pending())],
+    ['is slow', hang],
   ])('is read on focus when the pull %s', async (_, arrange) => {
     const { a, b } = await twoTabs();
     await bWritesUnsent(a, b);
@@ -136,7 +165,7 @@ describe('an unsent edit of another tab, with nothing left to pull', () => {
     const { a, b } = await twoTabs();
     await bWritesUnsent(a, b);
     gone(b);
-    server.before.set(server.served + 1, () => Promise.reject(new Error('offline')));
+    everyPull(() => Promise.reject(new Error('offline')));
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     window.dispatchEvent(new Event('focus'));
     await vi.waitFor(() => expect(names(inStore(a))).toContain('Duress'));
@@ -144,11 +173,11 @@ describe('an unsent edit of another tab, with nothing left to pull', () => {
     await bothSurvive(a);
   });
 
-  it('does not undo an edit made while the other tab is being read', async () => {
+  it.each(triggers)('does not undo an edit made while %s reads', async (by, trigger) => {
     const { a, b } = await twoTabs();
     await bWritesUnsent(a, b);
     gone(b);
-    server.before.set(server.served + 1, () => pending());
+    quiet(by);
     const read = a.estore.getAllLive;
     let edited = false;
     const spy = vi.spyOn(a.estore, 'getAllLive').mockImplementation(async (kind) => {
@@ -160,13 +189,108 @@ describe('an unsent edit of another tab, with nothing left to pull', () => {
       spy.mockRestore();
       return rows;
     });
-    window.dispatchEvent(new Event('focus'));
+    trigger(a);
     await vi.waitFor(() => expect(edited).toBe(true));
     await a.settle();
     expect(inStore(a).name).toBe('One');
     a.useDecksStore.getState().updateDeck('d1', { color: '#fff' });
     await a.settle();
     expect(onServer().name).toBe('One');
+  });
+
+  it.each(triggers)(
+    'keeps an edit still on its way to the device when %s runs',
+    async (by, trigger) => {
+      const { a, b } = await twoTabs();
+      await bWritesUnsent(a, b);
+      gone(b);
+      quiet(by);
+      const writes = holdWrites(a);
+      a.useDecksStore.getState().renameDeck('d1', 'One');
+      await vi.waitFor(() => expect(writes.spy).toHaveBeenCalled());
+      trigger(a);
+      await a.settle();
+      expect(inStore(a).name).toBe('One');
+      writes.release();
+      await a.settle();
+      expect(inStore(a).name).toBe('One');
+      a.useDecksStore.getState().updateDeck('d1', { color: '#fff' });
+      await a.settle();
+      expect(onServer().name).toBe('One');
+    }
+  );
+
+  it('waits for a save that starts while it is waiting for another', async () => {
+    const { a, b } = await twoTabs();
+    await bWritesUnsent(a, b);
+    gone(b);
+    hang();
+    const writes = holdWrites(a, 2);
+    a.useDecksStore.getState().renameDeck('d1', 'One');
+    await vi.waitFor(() => expect(writes.spy).toHaveBeenCalledTimes(1));
+    window.dispatchEvent(new Event('focus'));
+    await a.settle();
+    a.useDecksStore.getState().renameDeck('d1', 'Two');
+    await a.settle();
+    writes.release(0);
+    await a.settle();
+    expect(inStore(a).name).toBe('Two');
+    writes.release(1);
+    await a.settle();
+    expect(inStore(a).name).toBe('Two');
+  });
+
+  it('is read on focus while an earlier pull is still waiting for the server', async () => {
+    const { a, b } = await twoTabs();
+    hang();
+    void a.sync.refreshNow();
+    await a.settle();
+    await bWritesUnsent(a, b);
+    gone(b);
+    window.dispatchEvent(new Event('focus'));
+    await vi.waitFor(() => expect(names(inStore(a))).toContain('Duress'));
+  });
+
+  it('is left to a pull that holds rows it has not shown', async () => {
+    const { a, b } = await twoTabs();
+    for (const id of ['d7', 'd8', 'd9']) put('deck', id, deck(id, []));
+    server.pageSize = 2;
+    let release = () => {};
+    const gate = Promise.race([new Promise<void>((r) => (release = r)), pending()]);
+    server.before.set(server.served + 2, () => gate);
+    const pulling = a.sync.refreshNow();
+    await vi.waitFor(async () => expect(await a.estore.getById('deck', 'd8')).toBeDefined());
+    await bWritesUnsent(a, b);
+    gone(b);
+    const count = rebuilds(a);
+    window.dispatchEvent(new Event('focus'));
+    await a.settle();
+    expect(count()).toBe(0);
+    release();
+    await pulling;
+    await a.settle();
+    expect(count()).toBe(1);
+    expect(names(inStore(a))).toContain('Duress');
+    expect(decks(a).map((d) => d.id)).toContain('d9');
+  });
+
+  it('reads nothing once another tab has handed the device over', async () => {
+    const { a, b } = await twoTabs();
+    hang();
+    // The message that says so never arrives.
+    await b.estore.wipeAll('the-next-account');
+    const theirs = { id: 'theirs', data: deck('theirs', []), rev: 1, deletedAt: null };
+    // Written as the next account's tab would: b's own write is now refused.
+    const db = await openDB('spellcontrol-sync');
+    await db.put('decks', theirs);
+    db.close();
+    expect((await a.estore.getById('deck', 'theirs'))!.data).toBeDefined();
+    gone(b);
+    const reads = vi.spyOn(a.estore, 'readWriterMarks');
+    window.dispatchEvent(new Event('focus'));
+    await vi.waitFor(() => expect(reads).toHaveBeenCalled());
+    await a.settle();
+    expect(decks(a).map((d) => d.id)).not.toContain('theirs');
   });
 
   it('survives between two signed-out tabs, which never pull', async () => {
