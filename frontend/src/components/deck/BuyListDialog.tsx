@@ -69,7 +69,12 @@ export function BuyListDialog({ tally, currency, title, onClose, onPickCard }: P
   };
 
   return (
-    <Modal onClose={onClose} className="modal buy-list-dialog" labelledBy="buy-list-title">
+    <Modal
+      onClose={onClose}
+      className="modal buy-list-dialog"
+      backdropClassName="buy-list-backdrop"
+      labelledBy="buy-list-title"
+    >
       <div className="buy-list-header">
         <h2 id="buy-list-title" className="buy-list-title">
           Buy list

@@ -2870,6 +2870,13 @@ transform: translate(-50%, -50%)` on a `position: relative` parent) rather
   title is `max(var(--text-xl), min(var(--text-3xl), 13vw))`. The shell's
   own rows (the recovery banner, the tab bar labels, a hub's header row) are
   guarded by `styles/large-text-shell.test.ts`.
+- **Overlays and shared rows under large text (E1235, E1230).** `@container
+page` can't reach a portaled dialog, sheet or the card preview, so a shared
+  row names a container on itself and a dialog names one on its backdrop, each
+  asked in `em` under every width it has at the default text size. There a
+  list row gives its text a line of its own and its buttons wrap, chips may
+  break, and a dialog whose header and footer would leave the list no height
+  scrolls as a whole. Guard: `styles/narrow-large-text.test.ts`.
 - **Page zoom is a small screen (E1188).** iOS Safari's 150% page zoom leaves
   262 x 450 CSS px, and Safari before 18.4 gets no `page` container, so a fix
   for it can't rest on `@container page`. Wrap from the content's own size (a
