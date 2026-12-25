@@ -263,12 +263,10 @@ describe('mana that needs something first', () => {
       deckSize: 100,
     })!;
     const [odds] = (await commanderOdds(facts, undefined, 8000))!;
+    // The reading that takes every ability at its word (the deck generator's).
     const inFull = {
       ...facts,
-      deck: compileManaDeck(
-        { commanders: [card("Yeva, Nature's Herald")], library: list },
-        { deckPage: true }
-      ),
+      deck: compileManaDeck({ commanders: [card("Yeva, Nature's Herald")], library: list }),
     };
     const [counted] = (await commanderOdds(inFull, undefined, 8000))!;
     expect(counted.chance).toBeGreaterThan(odds.chance + 0.08);

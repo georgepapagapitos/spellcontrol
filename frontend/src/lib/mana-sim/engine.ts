@@ -5,10 +5,13 @@
 
 import {
   beats,
+  bottomCards,
+  createCastNow,
   karstenKeeps,
   ManaTally,
   newCostStat,
   reachOf,
+  openMask,
   SPENT,
   takeCopy,
   unionOf,
@@ -18,9 +21,17 @@ import {
   type SourcePerm,
 } from './engine-helpers';
 import { castabilityOf } from './engine-results';
+import { cavernsStart, createBoardChoices } from './board-choices';
 import { createDropSupply, type SupplyTurn } from './drop-supply';
 import { createEntryRule } from './land-entry';
-import { gatedUnits, inPlayBits, isDropGate, landTypes } from './gates';
+import {
+  gatedUnits,
+  inPlayBits,
+  isDropGate,
+  landTypes,
+  LEGEND_IN_PLAY,
+  LEGEND_COLORS_AT,
+} from './gates';
 import { createGoalPlay } from './goal';
 import { createRestrictions, drawnSources, masksFor, usableBy } from './restricted';
 import { isKeepableHand, librarySeed } from './opening-hand-sim';
@@ -274,6 +285,7 @@ function* playGames(
   for (const c of commanders) if (c.cost) addPips(demand, c.cost, 2 * earliness(c.cost));
   const demandSum = demand.reduce((a, b) => a + b, 0);
   if (demandSum > 0) for (let b = 0; b < 6; b++) demand[b] /= demandSum;
+  const anyColor = demand.reduce((m, d, b) => (d > 0 && b < 5 ? m | (1 << b) : m), 0) || ANY_COLOR;
 
   const landReach = cards.map((c) => (c.land ? reachOf(c.land) : 0));
   // Restricted or costly mana: each game picks a reading per card and commander (spend.ts).
@@ -355,11 +367,7 @@ function* playGames(
     (!search.tapped || (search.untapAtLands > 0 && lands.length + 1 >= search.untapAtLands)) &&
     entersUntapped(faceOf(target), target);
 
-  /** Every mana type a land card could make once down (a choice left open). */
-  const targetMask = (id: number): ManaMask => {
-    const f = faceOf(id);
-    return unionOf(f.units) | (f.choice ? f.choice.fixed | f.choice.options : 0);
-  };
+  const targetMask = (id: number): ManaMask => openMask(faceOf(id));
 
   /** Mana types a fetch in hand could reach: all targets, and those usable this turn. */
   const fetchReach = (search: LandSearch): { all: ManaMask; now: ManaMask } => {
@@ -410,38 +418,13 @@ function* playGames(
     return [choice.fixed | best];
   };
 
-  /**
-   * Biggest mana value castable now from hand or command zone with `extra` on
-   * top of `base`. Memoized per land-drop phase for zero- and one-unit extras
-   * (every fetch target and most land candidates), which is where it is hot.
-   */
-  // Slot 64 is "no extra unit"; a slot is valid while its stamp is the phase's.
-  const castNowValue = new Int32Array(65);
-  const castNowStamp = new Int32Array(65);
+  const castNow = createCastNow(cards, commanders, {
+    hand: () => hand,
+    cmdCast: () => cmdCast,
+    base: () => base,
+    phase: () => phase,
+  });
   let phase = 0;
-  const castNow = (extra: readonly ManaMask[]): number => {
-    if (extra.length > 1) return castNowUncached(extra);
-    const key = extra.length === 0 ? 64 : extra[0];
-    if (castNowStamp[key] !== phase) {
-      castNowValue[key] = castNowUncached(extra);
-      castNowStamp[key] = phase;
-    }
-    return castNowValue[key];
-  };
-  const castNowUncached = (extra: readonly ManaMask[]): number => {
-    let best = -1;
-    for (const id of hand) {
-      const c = cards[id];
-      if (!c.cost || c.landCard || c.cost.mv <= best) continue;
-      if (canPay(c.cost, base, extra)) best = c.cost.mv;
-    }
-    for (let i = 0; i < commanders.length; i++) {
-      const cost = commanders[i].cost;
-      if (cmdCast[i] || !cost || cost.mv <= best) continue;
-      if (canPay(cost, base, extra)) best = cost.mv;
-    }
-    return best;
-  };
 
   /**
    * Take a searched-for card out of the library. The search's shuffle is not
@@ -449,7 +432,7 @@ function* playGames(
    * of a uniformly shuffled library uniformly ordered, so the shuffle would
    * spend random numbers without changing any distribution.
    */
-  // A search's own stream (deck page), so the games' shuffles stay what they were.
+  // The deck page's searches draw from their own stream, not the shuffles'.
   let searchRand: (() => number) | null = null;
   const removeFromLibrary = (id: number): void => {
     if (searchRand) takeCopy(order, ptr, id, searchRand());
@@ -458,6 +441,14 @@ function* playGames(
   };
 
   const turns: number[] = [];
+  const londonBottom = (seven: number[], n: number) =>
+    bottomCards(
+      seven,
+      n,
+      cards,
+      (id) => goalPlay?.isPiece(id) ?? false,
+      (id) => colourValue(landReach[id])
+    );
   const goalPlay = goal
     ? createGoalPlay(goal, cards, idByName, {
         get hand() {
@@ -481,14 +472,26 @@ function* playGames(
       })
     : null;
   if (goal && !goalPlay) return null;
-  // A zero-need option (every piece in the command zone) is online before the first draw.
+  // Every piece in the command zone (a zero-need option): online before the first draw.
   if (goalPlay?.immediate) return new Array<number>(games).fill(1);
 
-  const putLand = (id: number, ready: number, fromDrop: boolean): LandPerm => {
+  const putLand = (id: number, ready: number, fromDrop: boolean, via?: LandSearch): LandPerm => {
     const f = faceOf(id);
     const units = resolveChoice(f.units, f.choice);
-    const perm: LandPerm = { card: id, units, ready, fromDrop, bit: 0 };
+    // Every field from the start: one shape for the supply's hot loop.
+    const perm: LandPerm = {
+      card: id,
+      units,
+      ready,
+      fromDrop,
+      bit: 0,
+      wide: undefined,
+      open: undefined,
+      late: false,
+    };
     if (restrictions) Object.assign(perm, restrictions.permOf(cards[id], baseCards[id]));
+    if (via) choices?.searched(perm, via);
+    else choices?.landDown(perm, id);
     lands.push(perm);
     if (waits) inPlay |= inPlayBits(cards[id]);
     goalPlay?.played(id);
@@ -533,7 +536,7 @@ function* playGames(
       if (t < 0) break;
       const untapped = searchUntapped(search, t);
       removeFromLibrary(t);
-      const perm = putLand(t, untapped ? turn : turn + 1, false);
+      const perm = putLand(t, untapped ? turn : turn + 1, false, search);
       if (untapped && faceOf(t).minLands <= lands.length) now.push(...perm.units);
     }
     for (let k = 0; k < search.toHand; k++) {
@@ -585,6 +588,7 @@ function* playGames(
     }
     sources.forEach((s, i) => {
       if (s.ready > turn || (s.needs && !(inPlay & s.needs))) return;
+      if (s.needs && s.needs & LEGEND_IN_PLAY && !((inPlay >> LEGEND_COLORS_AT) & 31)) return;
       if (s.oneShot) {
         for (let k = 0; k < s.left; k++) pool.push(sourceUnit(s, k, 2, i));
       } else {
@@ -595,8 +599,25 @@ function* playGames(
     return pool;
   };
 
+  const choices = deckPage
+    ? createBoardChoices({
+        cards,
+        faceOf,
+        libCount,
+        lands: () => lands,
+        sources: () => sources,
+        hand: () => hand,
+        matchesOf,
+        targetMask,
+        searchUntapped,
+        entersUntapped,
+        fetchAll: (search) => fetchReach(search).all,
+      })
+    : null;
+
   const supply = createDropSupply({
     libCount,
+    deckPage,
     dropGates: cards.some((c) => c.land?.gate && isDropGate(c.land.gate)),
     landFor: (id, profile) =>
       (restrictedBit[id] && !(profile & restrictedBit[id]) ? baseCards : cards)[id].land,
@@ -606,6 +627,11 @@ function* playGames(
     fetchReach,
     targetMask,
     bitOf: (id) => restrictedBit[id],
+    // Null where no card could matter, so the supply doesn't look each turn.
+    rockOf: cards.some((c) => c.ramp?.kind === 'source' && c.ramp.fromHand)
+      ? (id) => cards[id].ramp
+      : null,
+    tree: cards.some((c) => c.land?.gate?.tree),
   });
 
   /**
@@ -618,31 +644,6 @@ function* playGames(
   };
 
   // ── Opening hand ─────────────────────────────────────────────────────────
-  /** London bottoming, Karsten's way: aim near three lands, priciest spells and least-needed lands first. */
-  const bottom = (seven: number[], n: number): { kept: number[]; bottomed: number[] } => {
-    if (n <= 0) return { kept: seven, bottomed: [] };
-    const spells = seven.filter((id) => !cards[id].sim.isLand);
-    const landIds = seven.filter((id) => cards[id].sim.isLand);
-    const targetSpells = seven.length - n >= 5 ? 2 : 1;
-    let spellsOut = Math.min(n, Math.max(0, spells.length - targetSpells));
-    let landsOut = n - spellsOut;
-    if (landsOut > landIds.length) {
-      spellsOut += landsOut - landIds.length;
-      landsOut = landIds.length;
-    }
-    spells.sort(
-      (a, b) =>
-        Number(goalPlay?.isPiece(a) ?? false) - Number(goalPlay?.isPiece(b) ?? false) ||
-        Number(cards[a].sim.role === 'ramp') - Number(cards[b].sim.role === 'ramp') ||
-        cards[b].sim.cmc - cards[a].sim.cmc
-    );
-    landIds.sort((a, b) => colourValue(landReach[a]) - colourValue(landReach[b]));
-    const bottomed = [...spells.slice(0, spellsOut), ...landIds.slice(0, landsOut)];
-    const kept = seven.slice();
-    for (const id of bottomed) kept.splice(kept.indexOf(id), 1);
-    return { kept, bottomed };
-  };
-
   const firstGame = Math.max(0, Math.floor(options.firstGame ?? 0));
   for (let g = firstGame; g < firstGame + games; g++) {
     if (budget && performance.now() >= budget.until) yield;
@@ -677,12 +678,12 @@ function* playGames(
       let keeps: boolean;
       if (opening) {
         keeps = true;
-        ({ kept, bottomed } = bottom(seven, opening.bottom ?? 0));
+        ({ kept, bottomed } = londonBottom(seven, opening.bottom ?? 0));
       } else if (mode === 'app') {
         keeps = last || isKeepableHand(seven.map((id) => cards[id].sim));
-        ({ kept, bottomed } = bottom(seven, keeps ? mulls : 0));
+        ({ kept, bottomed } = londonBottom(seven, keeps ? mulls : 0));
       } else {
-        ({ kept, bottomed } = bottom(seven, mulls));
+        ({ kept, bottomed } = londonBottom(seven, mulls));
         const n = kept.filter((id) => cards[id].sim.isLand).length;
         keeps = last || karstenKeeps(n, kept.length, freeLeft && attempt === 0);
       }
@@ -703,8 +704,14 @@ function* playGames(
       libCount[id]--;
       addHandPips(id, 1);
     }
-    let drops = 0;
-    let casts = 0;
+    const luck = deckPage && cavernsStart(cards, hand, opponents, seed, g);
+    if (luck) {
+      const id = hand[luck.at];
+      for (const i of [luck.at, luck.exile].filter((i) => i >= 0).sort((a, b) => b - a))
+        addHandPips(hand.splice(i, 1)[0], -1);
+      putLand(id, 1, false).wide = anyColor;
+    }
+    let [drops, casts] = [0, 0];
     const row = options.onGame && { casts: [0], drops: [0], online: 0 };
 
     for (let turn = 1; turn <= maxTurn; turn++) {
@@ -738,8 +745,6 @@ function* playGames(
       base = pool.map((u) => u.mask);
       phase++;
       const hasRealLand = hand.some((id) => cards[id].landCard);
-      // A Karoo with nothing to return returns itself: a wasted drop unless
-      // it is the only land there is.
       const hasOtherThanKaroo = hand.some((id) => cards[id].landCard && !faceOf(id).bounce);
       let choice = -1;
       let bestKey = [-3, -1, -1];
@@ -748,7 +753,8 @@ function* playGames(
         if (!c.land || tried[id] === phase) continue;
         tried[id] = phase;
         if (!c.landCard && (hasRealLand || (c.cost && canPay(c.cost, base)))) continue;
-        if (c.land.bounce && lands.length === 0 && hasOtherThanKaroo) continue;
+        // A Karoo with nothing to return returns itself; the deck page holds it.
+        if (c.land.bounce && lands.length === 0 && (hasOtherThanKaroo || deckPage)) continue;
         const units = unitsIfPlayed(id);
         const key = [
           castNow(units),
@@ -761,6 +767,7 @@ function* playGames(
         }
       }
 
+      let returned: readonly ManaMask[] = [];
       if (choice >= 0) {
         hand.splice(hand.indexOf(choice), 1);
         addHandPips(choice, -1);
@@ -770,9 +777,10 @@ function* playGames(
         if (face.fetch) {
           const t = pickTarget(face.fetch, true);
           if (t >= 0) {
-            const untapped = searchUntapped(face.fetch, t);
+            const untapped =
+              !(deckPage && face.entry.kind === 'tapped') && searchUntapped(face.fetch, t);
             removeFromLibrary(t);
-            putLand(t, untapped ? turn : turn + 1, true);
+            putLand(t, untapped ? turn : turn + 1, true, face.fetch).late = deckPage && !untapped;
           }
         } else {
           const untapped = !face.bounce && entersUntapped(face, choice);
@@ -783,10 +791,13 @@ function* playGames(
             const back = other >= 0 ? other : lands.length - 1;
             noteSource(lands[back].units, -1);
             hand.push(lands[back].card);
-            lands.splice(back, 1);
+            const [gone] = lands.splice(back, 1);
+            // Deck page: a player taps it for mana before it goes back.
+            if (deckPage && other >= 0 && gone.ready <= turn) returned = gone.units;
           }
         }
         pool = buildPool(turn);
+        for (const mask of returned) pool.push({ mask, spend: 0, source: -1 });
       }
 
       manaSum[turn] += pool.length;
@@ -875,7 +886,11 @@ function* playGames(
             bit: 0,
             alt: undefined,
             needs: ramp.needs ?? 0,
+            filter: ramp.filter,
+            wide: undefined,
+            open: undefined,
           };
+          if (ramp.choice) choices?.rockDown(source, ramp.choice.fixed, ramp.choice.options);
           if (restrictions) {
             const base = pickCmd >= 0 ? baseCommanders[pickCmd] : baseCards[castId];
             Object.assign(source, restrictions.permOf(card, base));

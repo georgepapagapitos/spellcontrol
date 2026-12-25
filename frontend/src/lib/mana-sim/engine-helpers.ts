@@ -3,8 +3,9 @@
  * file under the size ratchet.
  */
 
-import type { PoolUnit } from './cost';
-import type { LandFace, LandSearch, ManaCost, ManaMask } from './types';
+import { canPay, type PoolUnit } from './cost';
+import type { OpenChoice } from './open-choice';
+import type { LandFace, LandSearch, ManaCard, ManaCost, ManaFilter, ManaMask } from './types';
 
 export const karstenBar = (mv: number): number => (89 + Math.min(7, Math.max(1, mv))) / 100;
 
@@ -13,6 +14,10 @@ export const unionOf = (units: readonly ManaMask[]): ManaMask => {
   for (const u of units) m |= u;
   return m;
 };
+
+/** Every mana type a land card could make once down, a choice left open. */
+export const openMask = (face: LandFace): ManaMask =>
+  unionOf(face.units) | (face.choice ? face.choice.fixed | face.choice.options : 0);
 
 /** Every mana type a land can supply: what it taps for, what it can choose, what it can fetch. */
 export function reachOf(face: LandFace): ManaMask {
@@ -39,8 +44,13 @@ export interface LandPerm {
   ready: number;
   /** Played as a land drop (a fetch's land counts); false = put in by a ramp spell. */
   fromDrop: boolean;
+  /** Deck page: fetched by a fetch that entered tapped, so only an earlier drop. */
+  late?: boolean;
   /** Restricted mana: the source's bit. */
   bit?: number;
+  /** Deck page: the colors it could still be, and the choice not yet settled. */
+  wide?: ManaMask;
+  open?: OpenChoice;
 }
 
 /** A rock, dork or other nonland mana permanent. */
@@ -55,6 +65,10 @@ export interface SourcePerm {
   alt?: ManaMask[];
   /** In-play bits its mana waits for (`./gates.ts`). */
   needs?: number;
+  /** Deck page: a color named as it entered, as on `LandPerm`. */
+  wide?: ManaMask;
+  open?: OpenChoice;
+  filter?: ManaFilter;
 }
 
 /** A fetch in hand, for the re-chosen-drops supply. */
@@ -81,6 +95,83 @@ export interface CostStat {
 export function karstenKeeps(lands: number, size: number, free: boolean): boolean {
   if (size >= 7) return free ? lands >= 3 && lands <= 5 : lands >= 2 && lands <= 5;
   return lands >= 2 && lands <= 4;
+}
+
+/** London bottoming, Karsten's way: aim near three lands, priciest spells and least-needed lands first. */
+export function bottomCards(
+  seven: number[],
+  n: number,
+  cards: readonly ManaCard[],
+  isPiece: (id: number) => boolean,
+  landValue: (id: number) => number
+): { kept: number[]; bottomed: number[] } {
+  if (n <= 0) return { kept: seven, bottomed: [] };
+  const spells = seven.filter((id) => !cards[id].sim.isLand);
+  const landIds = seven.filter((id) => cards[id].sim.isLand);
+  const targetSpells = seven.length - n >= 5 ? 2 : 1;
+  let spellsOut = Math.min(n, Math.max(0, spells.length - targetSpells));
+  let landsOut = n - spellsOut;
+  if (landsOut > landIds.length) {
+    spellsOut += landsOut - landIds.length;
+    landsOut = landIds.length;
+  }
+  spells.sort(
+    (a, b) =>
+      Number(isPiece(a)) - Number(isPiece(b)) ||
+      Number(cards[a].sim.role === 'ramp') - Number(cards[b].sim.role === 'ramp') ||
+      cards[b].sim.cmc - cards[a].sim.cmc
+  );
+  landIds.sort((a, b) => landValue(a) - landValue(b));
+  const bottomed = [...spells.slice(0, spellsOut), ...landIds.slice(0, landsOut)];
+  const kept = seven.slice();
+  for (const id of bottomed) kept.splice(kept.indexOf(id), 1);
+  return { kept, bottomed };
+}
+
+/**
+ * Biggest mana value castable now from hand or command zone with `extra` on top
+ * of `base`. Memoized per land-drop phase for zero- and one-unit extras (every
+ * fetch target and most land candidates), which is where it is hot.
+ */
+export function createCastNow(
+  cards: readonly ManaCard[],
+  commanders: readonly ManaCard[],
+  now: {
+    hand: () => readonly number[];
+    cmdCast: () => readonly boolean[];
+    base: () => readonly ManaMask[];
+    phase: () => number;
+  }
+): (extra: readonly ManaMask[]) => number {
+  // Slot 64 is "no extra unit"; a slot is valid while its stamp is the phase's.
+  const value = new Int32Array(65);
+  const stamp = new Int32Array(65);
+  const uncached = (extra: readonly ManaMask[]): number => {
+    let best = -1;
+    const base = now.base();
+    for (const id of now.hand()) {
+      const c = cards[id];
+      if (!c.cost || c.landCard || c.cost.mv <= best) continue;
+      if (canPay(c.cost, base, extra)) best = c.cost.mv;
+    }
+    const cast = now.cmdCast();
+    for (let i = 0; i < commanders.length; i++) {
+      const cost = commanders[i].cost;
+      if (cast[i] || !cost || cost.mv <= best) continue;
+      if (canPay(cost, base, extra)) best = cost.mv;
+    }
+    return best;
+  };
+  return (extra) => {
+    if (extra.length > 1) return uncached(extra);
+    const key = extra.length === 0 ? 64 : extra[0];
+    const phase = now.phase();
+    if (stamp[key] !== phase) {
+      value[key] = uncached(extra);
+      stamp[key] = phase;
+    }
+    return value[key];
+  };
 }
 
 /** `order` with one copy of each id in `ids` taken out, the rest in their order. */

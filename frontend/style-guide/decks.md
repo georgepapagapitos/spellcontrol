@@ -457,7 +457,7 @@ what it did to the curve meant switching tabs every time.
 - **"Castable on curve" lists misses only, and only real ones** (2026-10-10,
   E356). Under the mana base, below a hairline: the spells that miss Frank
   Karsten's bar for having their colors on curve when the mana is there
-  (`lib/deck-analysis/castability.ts`, 4,000 goldfish games). A card is listed
+  (`lib/deck-analysis/castability.ts`, 2,500 goldfish games). A card is listed
   only when its whole 95% interval sits under the bar; a miss inside the noise
   goes on one "At the bar:" line, so the list doesn't reshuffle on every edit.
   Then one row per card: name and cost, the rate, and "Turn 6 · needs 95%"

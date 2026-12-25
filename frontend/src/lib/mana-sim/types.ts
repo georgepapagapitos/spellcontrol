@@ -113,6 +113,19 @@ export interface ManaChoice {
   options: ManaMask;
 }
 
+/**
+ * A mana ability that takes another source's mana: a filter land, a Signet,
+ * Great Hall of the Citadel. Deck page only.
+ */
+export interface ManaFilter {
+  /** What the mana fed in must be (a filter land's {B/G}); 0 = any. */
+  feed: ManaMask;
+  /** What comes out, one entry per mana. */
+  out: readonly ManaMask[];
+  /** What its other abilities make with nothing fed in; 0 = nothing (a Signet). */
+  alone: ManaMask;
+}
+
 /** The playable land side of a card: a land, or the back of a spell//land MDFC. */
 export interface LandFace {
   /** One entry per mana the land makes when tapped (Ancient Tomb: `[C, C]`). Empty for a land that makes none. */
@@ -131,6 +144,12 @@ export interface LandFace {
   choice: ManaChoice | null;
   /** Mana that needs something else first (`./gates.ts`). Deck page only. */
   gate?: ManaGate;
+  /** Deck page only. */
+  filter?: ManaFilter;
+  /** An artifact land (turns on "control an artifact"). Deck page only. */
+  artifact?: boolean;
+  /** Gemstone Caverns: any color only when it starts in play. Deck page only. */
+  luck?: boolean;
 }
 
 /** What casting a nonland card does to the mana supply. */
@@ -145,6 +164,10 @@ export type RampEffect =
       choice: ManaChoice | null;
       /** In-play bits it waits for (Mox Amber). Deck page only. */
       needs?: number;
+      /** Deck page only. */
+      filter?: ManaFilter;
+      /** Costs nothing and taps at once: in hand it is already a source. Deck page only. */
+      fromHand?: boolean;
     }
   /** Puts lands from the library onto the battlefield (Cultivate, Wood Elves). */
   | { kind: 'search'; search: LandSearch; sacrificeLand: boolean }
