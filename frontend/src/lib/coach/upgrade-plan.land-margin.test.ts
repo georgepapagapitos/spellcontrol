@@ -80,10 +80,17 @@ describe('the margin a dear land needs', () => {
 
   it.each([
     // "Much cheaper" is at most a quarter of the dear land's price.
-    [9.9, ['Cheap']],
-    [10.1, ['Dear']],
-  ])('counts a land at $%f against a $40 one', (price, expected) => {
-    expect(run([dear(56, 40), cheap(51, price)], 500).picks).toEqual(expected);
+    [3.9, ['Cheap']],
+    [4.1, ['Dear']],
+  ])('counts a land at $%f against a $16 one', (price, expected) => {
+    expect(run([dear(56, 16), cheap(50, price)], 50, { cutWorth: 0 }).picks).toEqual(expected);
+  });
+
+  it('on a large budget only a truly cheap land holds a dear one back', () => {
+    // A $9 land is much cheaper than a $40 one on $50, not on $500.
+    const rows = [dear(56, 40), cheap(54, 9)];
+    expect(run(rows, 50, { cutWorth: 0 }).picks).toEqual(['Cheap']);
+    expect(run(rows, 500, { cutWorth: 0 }).picks).toEqual(['Dear']);
   });
 
   it('puts in no land that reads worse than its cut, however cheap', () => {

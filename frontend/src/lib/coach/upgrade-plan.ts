@@ -184,8 +184,9 @@ export const CHEAP_LAND = 2;
 /** "Much cheaper": at most this share of the dear land's price (or CHEAP_LAND). */
 const CHEAPER_SHARE = 0.25;
 /** Up to this budget the plan is thrifty with lands. Above it, the margin a
- *  dear land needs over a cheaper one shrinks in proportion: five colors and
- *  $500 want what a $50 plan should pass over. */
+ *  dear land needs over a cheaper one shrinks in proportion, and so does how
+ *  dear a land may be and still count as much cheaper: five colors and $500
+ *  want what a $50 plan should pass over. */
 const THRIFT_BUDGET = 50;
 /** Over `PRICE_SCALE`, on a thrifty budget, the much cheaper land must fall
  *  this short on the land worth scale (a third of a full land). */
@@ -330,9 +331,9 @@ export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions):
   const picked = (name: string) => picks.some((p) => key(p.change.name) === key(name));
 
   /** Lands at a fraction of `c`'s price, the one worth most to the deck first. */
-  function cheaperLands(c: Change, cost: number) {
+  function cheaperLands(c: Change, cost: number, share = CHEAPER_SHARE) {
     if (!ctx.landWorth) return [];
-    const limit = Math.max(CHEAP_LAND, cost * CHEAPER_SHARE);
+    const limit = Math.max(CHEAP_LAND, cost * share);
     const rows: { change: Change; worth: number; cost: number }[] = [];
     for (const change of landRows) {
       if (key(change.name) === key(c.name) || excluded.has(key(change.name))) continue;
@@ -377,9 +378,9 @@ export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions):
     if (cost <= CHEAP_LAND) return null;
     if (cost <= PRICE_SCALE && !standIn(c, cutName, cost)) return gain >= MIN_GAIN ? null : thanCut;
     // The yardstick is any cheap land for this deck, offered for this cut or not.
-    const cheap = cheaperLands(c, cost)[0];
-    const floor = cost > PRICE_SCALE ? DEAR_LAND_GAIN : MIN_GAIN;
     const thrift = Math.min(1, THRIFT_BUDGET / opts.budget);
+    const cheap = cheaperLands(c, cost, CHEAPER_SHARE * thrift)[0];
+    const floor = cost > PRICE_SCALE ? DEAR_LAND_GAIN : MIN_GAIN;
     const need = Math.max(REAL_LAND_GAIN, thrift * Math.max(floor, cost - (cheap?.cost ?? 0)));
     const over = worth - (cheap?.worth ?? 0);
     if (gain >= Math.max(MIN_GAIN, need) && over >= need) return null;
