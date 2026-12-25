@@ -15,6 +15,8 @@ export interface DeckAnalysisSkeletonProps {
   status: 'pending' | 'error' | EdhrecGap;
   /** Retries the failed/stalled analysis. Omit to hide the retry affordance. */
   onRetry?: () => void;
+  /** A Retry is being answered: the button says so. */
+  retrying?: boolean;
   /** A partner pair: the no-page note says "these commanders". */
   pair?: boolean;
 }
@@ -31,13 +33,14 @@ export interface DeckAnalysisSkeletonProps {
 export function DeckAnalysisSkeleton({
   status,
   onRetry,
+  retrying,
   pair,
 }: DeckAnalysisSkeletonProps): JSX.Element {
   if (status === 'error') {
     return (
       <div className="deck-analysis-skeleton is-error">
         <p className="deck-analysis-skeleton-eyebrow">Analysis unavailable</p>
-        <LoadError message="Couldn't analyze this deck." onRetry={onRetry} />
+        <LoadError message="Couldn't analyze this deck." onRetry={onRetry} retrying={retrying} />
       </div>
     );
   }
@@ -66,6 +69,7 @@ export function DeckAnalysisSkeleton({
               : "Couldn't reach EDHREC. Bracket and win conditions are current."
           }
           onRetry={onRetry}
+          retrying={retrying}
         />
       </div>
     );

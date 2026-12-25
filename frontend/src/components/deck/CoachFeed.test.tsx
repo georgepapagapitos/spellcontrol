@@ -252,6 +252,10 @@ describe('CoachFeed', () => {
     const onApplyAllDropIns = vi.fn();
     render(<CoachFeed {...makeProps({ onApplyAllDropIns, initialFilter: 'budget' })} />);
     fireEvent.click(screen.getByRole('button', { name: /Apply all 1 drop-in/ }));
+    expect(onApplyAllDropIns).not.toHaveBeenCalled();
+    expect(screen.getByText('Replace Smothering Tithe with Esper Sentinel.')).toBeTruthy();
+    // The list of what will change comes first.
+    fireEvent.click(screen.getByRole('button', { name: 'Apply 1 swap' }));
     expect(onApplyAllDropIns).toHaveBeenCalledWith([
       { removeName: 'Smothering Tithe', addName: 'Esper Sentinel' },
     ]);
@@ -293,9 +297,41 @@ describe('CoachFeed', () => {
     );
     expect(screen.getByText('Swap 1 card to reach Bracket 2')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Apply all 1 swap/ }));
+    // The list of what will change comes first.
+    fireEvent.click(screen.getByRole('button', { name: 'Apply 1 swap' }));
     expect(onConvergeBracket).toHaveBeenCalledWith([
       { removeName: 'Rhystic Study', addName: 'Mystic Remora' },
     ]);
+  });
+
+  it('"Fit your bracket" holds its cuts, so a plan of cuts alone can be acted on', () => {
+    const onApplyMove = vi.fn();
+    render(
+      <CoachFeed
+        {...makeProps({
+          onApplyMove,
+          bracketFit: bracketFit([
+            { type: 'cut', name: 'Cyclonic Rift', reason: 'too strong for B2', signal: 'stax' },
+          ]),
+          deckNames: new Set(['cyclonic rift']),
+          initialFilter: 'bracket-fit',
+        })}
+      />
+    );
+    expect(screen.getByText('Swap 1 card to reach Bracket 2')).toBeTruthy();
+    expect(rowNames('Fit your bracket')).toEqual(['Cyclonic Rift']);
+  });
+
+  it('moves focus to the next row after a keyboard apply, not after a tap', () => {
+    render(<CoachFeed {...makeProps({ gaps: [gap, { ...gap, name: 'Rampant Growth' }] })} />);
+    const rows = () => [
+      ...screen.getByRole('list', { name: 'Cards to try' }).querySelectorAll('.coach-row'),
+    ];
+    const [first, second] = rows();
+    const button = first.querySelector<HTMLButtonElement>('.coach-row-act')!;
+    button.focus();
+    fireEvent.click(button, { detail: 0 });
+    expect(document.activeElement).toBe(second.querySelector('.coach-row-name button'));
   });
 
   it('a swap row can be compared with the card it replaces from its preview', () => {

@@ -1,4 +1,4 @@
-import type { AnimationEvent, JSX } from 'react';
+import type { AnimationEvent, JSX, MouseEvent } from 'react';
 import { Loader2 } from 'lucide-react';
 // The spinner is DeckCardRow's, so the two rows spin alike.
 import './DeckCardRow.css';
@@ -46,7 +46,7 @@ export interface CoachRowProps {
   /** The one filled button is an add; a swap or a cut is outlined. */
   primary?: boolean;
   acting?: boolean;
-  onAct: () => void;
+  onAct: (e: MouseEvent) => void;
   onOpen: () => void;
   /** "Not for this deck", in the row's right-click and Shift+F10 menu. */
   onDismiss?: () => void;

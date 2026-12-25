@@ -38,8 +38,13 @@
   color: var(--text-secondary);
 }
 
+.next-best-move-see {
+  padding-inline: 0;
+}
+
 @media (pointer: coarse) {
-  .next-best-move-act {
+  .next-best-move-act,
+  .next-best-move-see {
     min-height: 44px;
   }
 }

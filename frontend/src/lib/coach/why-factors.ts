@@ -124,7 +124,7 @@ export function buildBudgetSwapFactors(s: BudgetSwapSignals): WhyFactor[] {
       claim: true,
     });
   } else if (s.confidence === 'sidegrade') {
-    out.push({ text: 'Less played, but the same mana cost.', tone: 'neutral' });
+    out.push({ text: 'Less played, but the same mana cost.', tone: 'neutral', claim: true });
   } else {
     out.push({ text: 'A step down in power for the savings.', tone: 'con', claim: true });
   }
@@ -234,7 +234,7 @@ export function buildSynergyPickFactors(s: SynergyPickSignals): WhyFactor[] {
           claim: true,
         }
       : {
-          text: 'EDHREC lists no play rate for it with this commander.',
+          text: "Under 2% of this commander's decks run it.",
           tone: 'neutral',
         }
   );
@@ -436,6 +436,7 @@ export function buildLandUpgradeFactors(s: LandUpgradeSignals): WhyFactor[] {
     out.push({
       text: `Adds ${s.addsColors.join(' and ')} and keeps every color ${s.outName} made`,
       tone: 'pro',
+      claim: true,
     });
   }
   if (s.strongerFixing) {

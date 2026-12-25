@@ -1,3 +1,4 @@
+import { forgetEdhrecCooldown } from '@/deck-builder/services/edhrec/request';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Deck } from '@/store/decks';
 import type { GapAnalysisCard } from '@/deck-builder/types';
@@ -529,6 +530,7 @@ export function useCommanderBracketAnalysis(args: Args): {
   const retryDeckId = deck?.id;
   const retry = useCallback(() => {
     setRetrying(true);
+    forgetEdhrecCooldown();
     if (retryDeckId) forgetPartialRuns(retryDeckId);
     rerunRef.current = null;
     setAgain(null);

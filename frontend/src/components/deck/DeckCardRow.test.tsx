@@ -52,8 +52,11 @@ describe('DeckCardRow', () => {
     expect(screen.getByText('Synergy')).toBeTruthy();
   });
 
-  it('renders "Off-meta" when inclusion is undefined', () => {
-    render(<DeckCardRow change={add({ inclusion: undefined })} />);
+  it('renders "Off-meta" only when the rate is known to be low, never when unread', () => {
+    const { unmount } = render(<DeckCardRow change={add({ inclusion: undefined })} />);
+    expect(screen.queryByText('Off-meta')).toBeNull();
+    unmount();
+    render(<DeckCardRow change={add({ inclusion: undefined, rare: true })} />);
     expect(screen.getByText('Off-meta')).toBeTruthy();
   });
 

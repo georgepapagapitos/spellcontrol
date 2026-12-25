@@ -86,6 +86,16 @@ export function NextBestMove({
             <div className="next-best-move-body">
               <p className="next-best-move-title">{move.title}</p>
               <p className="next-best-move-detail">{move.detail}</p>
+              {/* A card move that also has a place to look keeps the way there. */}
+              {canApply && showNav && move.navigateTo === 'power' && (
+                <Button
+                  variant="link"
+                  className="next-best-move-see"
+                  onClick={() => onNavigate!(move.navigateTo!, move.focus)}
+                >
+                  Go to {VIEW_LABELS[move.navigateTo!]}
+                </Button>
+              )}
             </div>
             {/* One button: the direct action wins over "go there". */}
             {canFill ? (

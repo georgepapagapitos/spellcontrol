@@ -18,6 +18,8 @@ export interface RowCopyContext {
   /** The deck's measured counts, for "One of 6 board wipes." */
   roleCounts?: Record<string, number>;
   landCount?: number;
+  /** Whether a card's text draws; `undefined` when the card isn't read yet. */
+  draws?: (name: string) => boolean | undefined;
   /** Copies of a card in the mainboard, keyed by name. */
   copies?: ReadonlyMap<string, number>;
 }
@@ -39,6 +41,28 @@ const and = (items: string[]): string =>
   items.length < 3
     ? items.join(' and ')
     : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+
+/** A theme's plain name: "Token cards", "your graveyard cards". */
+const SINGULAR: Record<string, string> = {
+  Tokens: 'Token',
+  Artifacts: 'Artifact',
+  Auras: 'Aura',
+  Vehicles: 'Vehicle',
+  'Extra turns': 'Extra turn',
+  'Group effects': 'Group effect',
+  '+1/+1 counters': '+1/+1 counter',
+};
+
+export function themeWord(label: string): string {
+  const first = label.replace(/ synergy$/i, '').split(' / ')[0];
+  return SINGULAR[first] ?? first;
+}
+
+/** The card's role, unless it is "card draw" and the card doesn't draw. */
+function shownRole(c: Change, ctx: RowCopyContext, key = c.role): string | undefined {
+  if (key !== 'cardDraw') return key;
+  return ctx.draws?.(c.name) ? key : undefined;
+}
 
 const BASIC_COLOR: Record<string, string> = {
   Plains: 'white',
@@ -72,17 +96,19 @@ const ROLE_PLURAL: Record<string, string> = {
 function landReason(c: Change): string {
   const out = c.inName ?? '';
   const lead = out ? `Replaces ${landArticle(out)}.` : '';
-  const { adds = [], short = [] } = c.landColors ?? {};
-  const colors = adds.length > 0 ? adds : short;
+  const { adds: colors = [] } = c.landColors ?? {};
   if (colors.length === 0) return lead;
   // The engine never drops a color the outgoing land made; a basic names which.
   const kept = BASIC_COLOR[out.replace(/^Snow-Covered /, '')];
   return `${lead} Adds ${and(colors)}${kept ? ` and keeps ${kept}` : ''}.`;
 }
 
-function optimizerReason(c: Change): string | null {
+function optimizerReason(c: Change, ctx: RowCopyContext): string | null {
   const cat = c.group ?? '';
-  if (cat.startsWith('fills:')) return ROLE_SENTENCE[c.role ?? cat.slice(6)] ?? null;
+  if (cat.startsWith('fills:')) {
+    const role = shownRole(c, ctx, c.role ?? cat.slice(6));
+    return (role && ROLE_SENTENCE[role]) || null;
+  }
   if (cat === 'mana-fix') return 'Adds a mana source.';
   if (cat === 'flex-land') return 'A land that also works as a spell.';
   if (cat.startsWith('curve:') && c.cmc !== undefined) return `Costs ${c.cmc} mana.`;
@@ -113,8 +139,9 @@ function cutReason(c: Change, ctx: RowCopyContext): string {
   // The play-rate sentence stands where the card isn't on the page at all.
   if (c.reason?.startsWith("Not on this commander's")) return c.reason;
   if (cat.startsWith('excess:')) {
-    const count = c.role ? ctx.roleCounts?.[c.role] : undefined;
-    const many = c.role ? ROLE_PLURAL[c.role] : undefined;
+    const role = shownRole(c, ctx);
+    const count = role ? ctx.roleCounts?.[role] : undefined;
+    const many = role ? ROLE_PLURAL[role] : undefined;
     return many && count && count > 1 ? `One of ${count} ${many}.` : '';
   }
   if (cat === 'excess-land') return ctx.landCount ? `One of ${ctx.landCount} lands.` : '';
@@ -136,10 +163,14 @@ function reasonFor(c: Change, ctx: RowCopyContext): string {
   switch (c.lane) {
     case 'lands':
       return landReason(c);
-    case 'budget':
+    case 'budget': {
+      // A "sidegrade" can be a mana value gap alone: compare the two rates.
+      const less =
+        !!c.inclusion && !!c.outInclusion && Math.round(c.inclusion) < Math.round(c.outInclusion);
       return `Cheaper than ${c.inName ? shortName(c.inName) : 'what it replaces'}.${
-        c.confidence === 'sidegrade' ? ' Played less.' : ''
+        less ? ' Played less.' : ''
       }`;
+    }
     case 'bracket-fit': {
       const n = typeof targetBracket === 'number' ? `Bracket ${targetBracket}` : 'your bracket';
       return c.type === 'swap' && c.inName
@@ -159,7 +190,8 @@ function reasonFor(c: Change, ctx: RowCopyContext): string {
     default:
       break;
   }
-  const role = c.role ? ROLE_SENTENCE[c.role] : undefined;
+  const key = shownRole(c, ctx);
+  const role = key ? ROLE_SENTENCE[key] : undefined;
   if (c.liftedBy?.length) {
     // "87% of Shelob decks" already covers the commander.
     const zone = new Set(commanders.map(front));
@@ -168,12 +200,12 @@ function reasonFor(c: Change, ctx: RowCopyContext): string {
     if (others.length) return `Often played with ${playedWith(others, commanders)}.`;
   }
   if (c.axis && c.group) {
-    const theme = c.group.toLowerCase();
+    const theme = themeWord(c.group).toLowerCase();
     return c.side === 'payoff'
       ? `Pays off your ${theme} cards.`
       : `Gives your ${theme} payoffs more to work with.`;
   }
-  return role ?? (c.lane === 'upgrade' ? optimizerReason(c) : null) ?? '';
+  return role ?? (c.lane === 'upgrade' ? optimizerReason(c, ctx) : null) ?? '';
 }
 
 /** The one reason under the name; empty when there is nothing measured to say. */

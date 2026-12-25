@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { buildOptimizeFactors } from '@/lib/coach/why-factors';
+import { buildLandUpgradeFactors, buildOptimizeFactors } from '@/lib/coach/why-factors';
 import type { Change } from '@/lib/coach/deck-change';
 import { CoachCardDetail } from './CoachCardDetail';
 
@@ -25,7 +25,7 @@ describe('CoachCardDetail', () => {
     const { container } = render(
       <CoachCardDetail
         change={change}
-        ctx={{ roleCounts: { cardDraw: 14 } }}
+        ctx={{ roleCounts: { cardDraw: 14 }, draws: () => true }}
         onPreview={vi.fn()}
         onAct={vi.fn()}
         acting={() => false}
@@ -83,5 +83,33 @@ describe('CoachCardDetail', () => {
       />
     );
     expect(container.querySelector('.coach-detail-reason')?.textContent).toBe(reason);
+  });
+
+  it('says a land swap and its color gain once', () => {
+    const { container } = render(
+      <CoachCardDetail
+        change={{
+          id: 'x',
+          type: 'swap',
+          lane: 'lands',
+          name: 'Tainted Wood',
+          inName: 'Swamp',
+          landColors: { adds: ['green'], short: [] },
+          whyFactors: buildLandUpgradeFactors({
+            fixesShortColors: [],
+            addsColors: ['green'],
+            strongerFixing: false,
+            owned: true,
+            outName: 'Swamp',
+          }),
+        }}
+        ctx={{}}
+        onPreview={vi.fn()}
+        onAct={vi.fn()}
+        acting={() => false}
+      />
+    );
+    expect(container.textContent?.match(/Replaces/g)).toHaveLength(1);
+    expect(container.textContent?.match(/Adds green/g)).toHaveLength(1);
   });
 });

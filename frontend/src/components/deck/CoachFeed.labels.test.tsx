@@ -143,6 +143,8 @@ describe('CoachFeed suggestion labels', () => {
   it('labels each swap of an "Apply all" with the card in and the card out', () => {
     render(<CoachFeed {...makeProps({ initialFilter: 'budget' })} />);
     fireEvent.click(screen.getByRole('button', { name: /Apply all 1 drop-in/ }));
+    // The list of what will change comes first.
+    fireEvent.click(screen.getByRole('button', { name: 'Apply 1 swap' }));
     expect(sent[sent.length - 1]).toMatchObject({
       surface: 'coach:budget',
       action: 'accept',
