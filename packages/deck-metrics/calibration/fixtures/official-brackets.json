@@ -1,0 +1,12 @@
+{
+  "about": "The restriction lines of the Commander Brackets Beta Update, one list per bracket, as the announcement prints them. officialRules.test.ts reads the limits out of these lines and holds every hard floor to them. Replace with each new announcement.",
+  "source": "https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026",
+  "date": "2026-12-14",
+  "brackets": {
+    "1": ["No Game Changers", "No intent to take multiple extra turns", "No two-card combos", "No mass land denial"],
+    "2": ["No Game Changers", "No intent to take multiple extra turns", "No two-card combos", "No mass land denial"],
+    "3": ["Up to three Game Changers", "No fast-mana Game Changers", "No intent to take multiple extra turns", "No two-card combos", "No mass land denial"],
+    "4": ["Up to six Game Changers, and up to three of them can be fast mana", "No mass land denial"],
+    "5": []
+  }
+}

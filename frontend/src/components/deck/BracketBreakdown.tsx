@@ -493,7 +493,7 @@ function judgmentFor(
         bracket: lo,
         why:
           lo >= 4
-            ? 'Bracket 4 is the floor the rules set. Nothing in the list is past what Bracket 4 allows, so Bracket 5 is a call on power alone.'
+            ? 'The cards set a floor of Bracket 4, and nothing in them forces Bracket 5, so that step is a call on power alone.'
             : `Nothing in the list sets a Bracket ${hi} floor.`,
       },
     ],
@@ -546,7 +546,8 @@ export function BracketBreakdown({
       ? {
           bracket: 3,
           reason: 'Two-card infinite combos',
-          detail: 'Bracket 3 allows them only when they come together late.',
+          detail:
+            'This estimate was made before the December 2026 update, when Bracket 3 allowed them late in a game.',
         }
       : f
   );

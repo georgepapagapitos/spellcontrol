@@ -496,9 +496,9 @@ export function PlayPage() {
       {pendingEnd && (
         <EndGameDialog
           game={pendingEnd === 'local' ? local : online}
-          onConfirm={(winnerSeat) => {
-            if (pendingEnd === 'local') endLocal(winnerSeat);
-            else void dispatchOnline({ type: 'end', winnerSeat });
+          onConfirm={(choice) => {
+            if (pendingEnd === 'local') endLocal(choice.winnerSeat);
+            else void dispatchOnline({ type: 'end', ...choice });
             setPendingEnd(null);
           }}
           onCancel={() => setPendingEnd(null)}

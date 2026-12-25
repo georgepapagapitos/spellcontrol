@@ -1,0 +1,93 @@
+{
+  "about": "Real oracle text (Scryfall, 2026-12-24) behind landDenial.ts. Each card in `notLandDenial` is in the upstream tag's scope but doesn't meet Wizards' definition; `untagged` meets it and the tag misses it; `landDenial` are controls the definition names or plainly covers.",
+  "notLandDenial": [
+    {
+      "name": "Pox Plague",
+      "oracleText": "Each player loses half their life, then discards half the cards in their hand, then sacrifices half the permanents they control of their choice. Round down each time."
+    },
+    {
+      "name": "Spelltithe Enforcer",
+      "oracleText": "Whenever an opponent casts a spell, that player sacrifices a permanent of their choice unless they pay {1}."
+    },
+    {
+      "name": "Curse of the Cabal",
+      "oracleText": "Target player sacrifices half the permanents they control of their choice, rounded down.\nSuspend 2—{2}{B}{B} (Rather than cast this card from your hand, you may pay {2}{B}{B} and exile it with two time counters on it. At the beginning of your upkeep, remove a time counter. When the last is removed, you may cast it without paying its mana cost.)\nAt the beginning of each player's upkeep, if this card is suspended, that player may sacrifice a permanent of their choice. If the player does, put two time counters on this card."
+    },
+    {
+      "name": "Tainted Aether",
+      "oracleText": "Whenever a creature enters, its controller sacrifices a creature or land of their choice."
+    },
+    {
+      "name": "Nature's Wrath",
+      "oracleText": "At the beginning of your upkeep, sacrifice this enchantment unless you pay {G}.\nWhenever a player puts an Island or blue permanent onto the battlefield, that player sacrifices an Island or blue permanent of their choice.\nWhenever a player puts a Swamp or black permanent onto the battlefield, that player sacrifices a Swamp or black permanent of their choice."
+    },
+    {
+      "name": "Liliana of the Veil",
+      "oracleText": "+1: Each player discards a card.\n−2: Target player sacrifices a creature.\n−6: Separate all permanents target player controls into two piles. That player sacrifices all permanents in the pile of their choice."
+    },
+    {
+      "name": "Liliana, Dreadhorde General",
+      "oracleText": "Whenever a creature you control dies, draw a card.\n+1: Create a 2/2 black Zombie creature token.\n−4: Each player sacrifices two creatures of their choice.\n−9: Each opponent chooses a permanent they control of each permanent type and sacrifices the rest."
+    },
+    {
+      "name": "Ajani Vengeant",
+      "oracleText": "+1: Target permanent doesn't untap during its controller's next untap step.\n−2: Ajani deals 3 damage to any target and you gain 3 life.\n−7: Destroy all lands target player controls."
+    },
+    {
+      "name": "Dovin Baan",
+      "oracleText": "+1: Until your next turn, up to one target creature gets -3/-0 and its activated abilities can't be activated.\n−1: You gain 2 life and draw a card.\n−7: You get an emblem with \"Your opponents can't untap more than two permanents during their untap steps.\""
+    },
+    {
+      "name": "Damping Sphere",
+      "oracleText": "If a land is tapped for two or more mana, it produces {C} instead of any other type and amount.\nEach spell a player casts costs {1} more to cast for each other spell that player has cast this turn."
+    },
+    {
+      "name": "Tsabo's Web",
+      "oracleText": "When this artifact enters, draw a card.\nEach land with an activated ability that isn't a mana ability doesn't untap during its controller's untap step."
+    },
+    {
+      "name": "Volcanic Awakening",
+      "oracleText": "Destroy target land.\nStorm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)"
+    }
+  ],
+  "untagged": [
+    {
+      "name": "Destructive Force",
+      "oracleText": "Each player sacrifices five lands of their choice. Destructive Force deals 5 damage to each creature."
+    },
+    {
+      "name": "Sway of the Stars",
+      "oracleText": "Each player shuffles their hand, graveyard, and all permanents they own into their library, then draws seven cards. Each player's life total becomes 7."
+    }
+  ],
+  "landDenial": [
+    {
+      "name": "Armageddon",
+      "oracleText": "Destroy all lands."
+    },
+    {
+      "name": "Ruination",
+      "oracleText": "Destroy all nonbasic lands."
+    },
+    {
+      "name": "Sunder",
+      "oracleText": "Return all lands to their owners' hands."
+    },
+    {
+      "name": "Winter Orb",
+      "oracleText": "As long as this artifact is untapped, players can't untap more than one land during their untap steps."
+    },
+    {
+      "name": "Blood Moon",
+      "oracleText": "Nonbasic lands are Mountains."
+    },
+    {
+      "name": "Balance",
+      "oracleText": "Each player chooses a number of lands they control equal to the number of lands controlled by the player who controls the fewest, then sacrifices the rest. Players discard cards and sacrifice creatures the same way."
+    },
+    {
+      "name": "Wildfire",
+      "oracleText": "Each player sacrifices four lands of their choice. Wildfire deals 4 damage to each creature."
+    }
+  ]
+}

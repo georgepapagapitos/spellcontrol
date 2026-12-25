@@ -165,8 +165,8 @@ export function deriveOnlineHorde(onlineHorde: OnlineHordeResult | null) {
   // groups them (STYLE_GUIDE "Horde at an online table") — 'reveal'/'combat'
   // are the horde's own turn, and 'ended' overrides all of it once the
   // replay has an outcome.
-  // A table the host ended by hand (E1210) is over with no co-op outcome,
-  // and its log can still sit on a reveal or an attack.
+  // A table the host ended by hand (E1210) is over with the replay reaching no
+  // outcome, and its log can still sit on a reveal or an attack.
   const over = onlineHorde?.over ?? false;
   const endedByHand = over && !onlineHorde?.replay?.outcome;
   const onlineHordePhase: 'setup' | 'survivors' | 'reveal' | 'combat' | 'ended' | null =
@@ -179,10 +179,13 @@ export function deriveOnlineHorde(onlineHorde: OnlineHordeResult | null) {
           : onlineHorde.team.phase;
   // The status half of HordeHalf's "Standard · <status>" line, and the
   // team-turn chip's readout copy — "team" instead of solo's "you" throughout.
+  // The result the host gave, or "Game over" for none.
+  const handResult =
+    onlineHorde?.result && onlineHorde.result !== 'No result' ? onlineHorde.result : null;
   const onlineHordeStatusText = !onlineHorde
     ? undefined
     : endedByHand
-      ? 'Game over'
+      ? (handResult ?? 'Game over')
       : onlineHordePhase === 'setup'
         ? `Arrives after team turn ${onlineHorde.team.setupTurns}`
         : onlineHordePhase === 'survivors'
@@ -207,7 +210,7 @@ export function deriveOnlineHorde(onlineHorde: OnlineHordeResult | null) {
   // every width.
   const bandView = onlineHorde?.replay?.view;
   const onlineHordeBandStatusText = endedByHand
-    ? `${bandView?.config.hordeName} · game over`
+    ? `${bandView?.config.hordeName} · ${handResult ?? 'game over'}`
     : onlineHorde && onlineHordePhase === 'setup'
       ? `${bandView?.config.hordeName} · arrives after team turn ${onlineHorde.team.setupTurns}`
       : onlineHordePhase === 'survivors' && bandView && onlineHorde?.replay?.nothingAttacked

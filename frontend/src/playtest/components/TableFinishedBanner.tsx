@@ -2,6 +2,7 @@ import { GAME_OVER_NO_WINNER } from '@/lib/play/shared-copy';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { usePlayStore } from '@/store/play';
+import { coopResultLabel } from '@/lib/horde/horde-records';
 import './TableFinishedBanner.css';
 import { Button } from '@/components/shared/Button';
 
@@ -22,15 +23,16 @@ import { Button } from '@/components/shared/Button';
  * mid-drag or with a menu open keeps whatever they're doing; this floats
  * above it without displacing or interrupting anything.
  */
-export function TableFinishedBanner() {
+export function TableFinishedBanner({ hordeSheet = false }: { hordeSheet?: boolean }) {
   const online = usePlayStore((s) => s.online);
   const leaveOnline = usePlayStore((s) => s.leaveOnline);
   const navigate = useNavigate();
 
-  // A horde game won or lost is announced by the Horde end sheet instead (its
+  // A horde fought to its end is announced by the Horde end sheet instead (its
   // own "Leave table" button covers this banner's one job), never both at once.
-  // One the host ended by hand has no outcome and no sheet (E1210).
-  if (!online || online.status !== 'finished' || online.coopOutcome) return null;
+  // One the host ended by hand has no sheet, whatever result they gave (E1210).
+  if (!online || online.status !== 'finished' || hordeSheet) return null;
+  const coop = coopResultLabel(online);
 
   const winner =
     online.winnerSeat == null
@@ -46,7 +48,7 @@ export function TableFinishedBanner() {
     <div className="playtest-finished-banner">
       <div className="playtest-finished-banner__panel" role="status">
         <span className="playtest-finished-banner__headline">
-          {winner ? `${winner.name} wins the game` : GAME_OVER_NO_WINNER}
+          {coop ?? (winner ? `${winner.name} wins the game` : GAME_OVER_NO_WINNER)}
         </span>
         <Button variant="primary" onClick={handleLeave} className="playtest-finished-banner__leave">
           Leave table
