@@ -732,7 +732,7 @@ describe('whyFactors wiring — every lane adapter carries a structured breakdow
       'owned'
     );
     const texts = (c.whyFactors ?? []).map((f) => f.text);
-    expect(texts.some((t) => /light on Ramp/.test(t))).toBe(true);
+    expect(texts.some((t) => t === 'Role: Ramp.')).toBe(true);
     expect(texts.some((t) => /Omnath, Locus of Rage/.test(t))).toBe(true);
     expect(texts.some((t) => /Already in your collection/.test(t))).toBe(true);
   });
@@ -765,9 +765,7 @@ describe('whyFactors wiring — every lane adapter carries a structured breakdow
       'add',
       'unowned'
     );
-    expect((add.whyFactors ?? []).some((f) => /Removal count is under target/.test(f.text))).toBe(
-      true
-    );
+    expect((add.whyFactors ?? []).some((f) => f.text === 'Role: Removal.')).toBe(true);
   });
 
   it('fromBracketFitMove grounds the breakdown in the bracket signal, on cut and swap', () => {
