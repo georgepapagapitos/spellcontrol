@@ -97,7 +97,8 @@ function landReason(c: Change): string {
   const out = c.inName ?? '';
   const lead = out ? `Replaces ${landArticle(out)}.` : '';
   const { adds: colors = [] } = c.landColors ?? {};
-  if (colors.length === 0) return lead;
+  // Exotic Orchard and Reflecting Pool make only what some other land could.
+  if (colors.length === 0 || /could produce/.test(c.card?.oracle_text ?? '')) return lead;
   // The engine never drops a color the outgoing land made; a basic names which.
   const kept = BASIC_COLOR[out.replace(/^Snow-Covered /, '')];
   return `${lead} Adds ${and(colors)}${kept ? ` and keeps ${kept}` : ''}.`;

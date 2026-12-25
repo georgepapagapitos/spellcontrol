@@ -51,6 +51,20 @@ describe('rowReason says only what the change holds, in plain words', () => {
     );
   });
 
+  it('promises no color from a land that only borrows them', () => {
+    const orchard = change({
+      type: 'swap',
+      lane: 'lands',
+      inName: 'Forest',
+      landColors: { adds: ['black'], short: [] },
+      card: {
+        oracle_text:
+          '{T}: Add one mana of any color that a land an opponent controls could produce.',
+      } as Change['card'],
+    });
+    expect(rowReason(orchard)).toBe('Replaces a Forest.');
+  });
+
   it('says how a cheaper card compares', () => {
     const c = change({ type: 'swap', lane: 'budget', inName: 'Sol Ring', confidence: 'drop-in' });
     expect(rowReason(c)).toBe('Cheaper than Sol Ring.');
