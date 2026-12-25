@@ -82,6 +82,7 @@ import {
   snapshotHasContent,
   type CollectionSnapshot,
 } from '@/lib/collection/collection-snapshot';
+import { holdBindings } from '@/lib/collection/removal-bindings';
 import { toast } from './toasts';
 import { noticeRestoredPrivate } from '@/lib/social/restored-visibility';
 
@@ -758,6 +759,7 @@ export const useCollectionStore = create<CollectionState>()(
           stateUpdate.activeTab = binder.id;
         }
 
+        const held = holdBindings(useCollectionStore);
         set(stateUpdate);
 
         // Re-resolve binder pins/exclusions from their durable key shadow. This
@@ -765,6 +767,7 @@ export const useCollectionStore = create<CollectionState>()(
         // loss mints new copyIds, and this re-binds the user's pins to the
         // equivalent new copies instead of silently dropping them.
         remapCollectionDependents(existing, newCards);
+        const putBindingsBack = held();
 
         try {
           // detachPush: resolve once the rows are on the device. A big import
@@ -799,9 +802,8 @@ export const useCollectionStore = create<CollectionState>()(
             message: 'Collection replaced on import.',
             tone: 'success',
             actionLabel: 'Undo',
-            onAction: () => {
-              void get().restoreCollectionSnapshot(replacedSnapshot);
-            },
+            onAction: () =>
+              putBindingsBack(() => void get().restoreCollectionSnapshot(replacedSnapshot)),
           });
         }
         priceUnpriced(beforeImport);
@@ -816,6 +818,7 @@ export const useCollectionStore = create<CollectionState>()(
         const remainingCards = s.cards.filter((c) => !c.importId || !idSet.has(c.importId));
         const remainingHistory = s.importHistory.filter((h) => !idSet.has(h.id));
         const removedCount = s.cards.length - remainingCards.length;
+        const held = holdBindings(useCollectionStore);
         set({
           cards: remainingCards,
           importHistory: remainingHistory,
@@ -835,6 +838,7 @@ export const useCollectionStore = create<CollectionState>()(
         if (remainingCards.length < s.cards.length) {
           remapCollectionDependents(s.cards, remainingCards);
         }
+        const putBindingsBack = held();
         const wiped = remainingCards.length === 0 && remainingHistory.length === 0;
         try {
           if (wiped) {
@@ -857,13 +861,14 @@ export const useCollectionStore = create<CollectionState>()(
             tone: 'success',
             actionLabel: 'Undo',
             // Removing the last import wipes the lists too; any other leaves them.
-            onAction: () => {
-              void get()
-                .restoreCollectionSnapshot(snap)
-                .then(() => {
-                  if (wiped) void noticeRestoredPrivate('list', snap.lists);
-                });
-            },
+            onAction: () =>
+              putBindingsBack(() => {
+                void get()
+                  .restoreCollectionSnapshot(snap)
+                  .then(() => {
+                    if (wiped) void noticeRestoredPrivate('list', snap.lists);
+                  });
+              }),
           });
         }
       },
@@ -1229,6 +1234,7 @@ export const useCollectionStore = create<CollectionState>()(
       clearCards: async () => {
         const snap = captureCollectionSnapshot(get());
         const prevCards = get().cards;
+        const held = holdBindings(useCollectionStore);
         set({
           cards: [],
           fileName: '',
@@ -1245,6 +1251,7 @@ export const useCollectionStore = create<CollectionState>()(
         // pinnedKeys, so re-importing the same collection restores the pins
         // rather than clearing them forever.
         remapCollectionDependents(prevCards, []);
+        const putBindingsBack = held();
         try {
           await clearCollection();
         } catch (err) {
@@ -1261,11 +1268,12 @@ export const useCollectionStore = create<CollectionState>()(
             tone: 'success',
             actionLabel: 'Undo',
             // The wipe deleted every list, so a public one comes back private.
-            onAction: () => {
-              void get()
-                .restoreCollectionSnapshot(snap)
-                .then(() => noticeRestoredPrivate('list', snap.lists));
-            },
+            onAction: () =>
+              putBindingsBack(() => {
+                void get()
+                  .restoreCollectionSnapshot(snap)
+                  .then(() => noticeRestoredPrivate('list', snap.lists));
+              }),
           });
         }
       },
