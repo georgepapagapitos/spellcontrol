@@ -66,6 +66,13 @@
   gap: var(--space-3);
 }
 
+/* A link and a button side by side read as one pair: one type size. */
+.bracket-update-notice-actions .text-link,
+.bracket-update-notice-actions .btn-link {
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
 /* "Got it" is alone on its line, not in a sentence, so under a coarse pointer
    it takes a real 44px row. On the shared `.btn-link` ghost alone, its box
    reached into the next block and lost the bottom to that row's info button

@@ -29,6 +29,7 @@ import { toClockLibrary } from '@/lib/mana-sim/hand-classify';
 import { Chip } from '@/components/shared/Chip';
 import { Surface } from '@/components/shared/Surface';
 import { LoadError } from '@/components/shared/LoadError';
+import { Button } from '@/components/shared/Button';
 
 export interface DeckCombosPanelHandle {
   /** Optionally switch to `tab`, scroll it into
@@ -74,7 +75,11 @@ interface Props {
 }
 
 type Tab = 'inDeck' | 'oneAway';
+
 type OwnershipFilter = 'all' | 'owned' | 'notOwned';
+
+/** Rows shown before "Show all": each is a screen's third on a phone. */
+const FOLDED_ROWS = 3;
 
 export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function DeckCombosPanel(
   { deckId: _deckId, deckOracleIds, mainboardOracleIds, format, colorIdentity, onAdd, combos },
@@ -121,6 +126,8 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
   // The owner's pick, once they make one; until then `tab` is derived below.
   const [pickedTab, setTab] = useState<Tab | null>(null);
   const [announce, setAnnounce] = useState('');
+  // The list whose rows are all showing; any other shows its first few.
+  const [unfolded, setUnfolded] = useState<Tab | null>(null);
   const firstButtonRef = useRef<HTMLButtonElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -464,7 +471,7 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
 
         {!error && matches.length > 0 && (
           <ul className="deck-combos-list" role="list">
-            {matches.map((match) => (
+            {(unfolded === tab ? matches : matches.slice(0, FOLDED_ROWS)).map((match) => (
               <ComboRow
                 key={match.combo.id}
                 match={match}
@@ -495,6 +502,12 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
               />
             ))}
           </ul>
+        )}
+
+        {!error && matches.length > FOLDED_ROWS && unfolded !== tab && (
+          <Button className="deck-combos-more" onClick={() => setUnfolded(tab)}>
+            Show all {matches.length} combos
+          </Button>
         )}
 
         <div className="sr-only" role="status" aria-live="polite">

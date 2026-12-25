@@ -154,6 +154,10 @@ function asStringArray(value: unknown, max: number): string[] | null {
   return out;
 }
 
+async function hasComboData(): Promise<boolean> {
+  return (await getDb().select({ id: combos.id }).from(combos).limit(1)).length > 0;
+}
+
 /**
  * Loads candidate combos that touch at least one of the supplied oracle
  * ids. Capped at MAX_CANDIDATE_COMBOS (most-popular first) so a request
@@ -271,12 +275,18 @@ combosRouter.post('/match', matchLimiter, async (req: Request, res: Response) =>
     return;
   }
 
-  // Only fetch combos that touch at least one card the user has present
-  // (deck ∪ collection). The seeded set is what `matchCombos` then buckets.
-  const seedIds = new Set<string>(ownedOracleIds);
-  if (deckOracleIds) for (const id of deckOracleIds) seedIds.add(id);
+  // With a deck, `matchCombos` buckets on the deck alone, so only its cards
+  // seed the candidates: seeding the collection too let other combos push the
+  // deck's own past the cap. Without one, the collection is the subject.
+  const seedIds = deckOracleIds ?? ownedOracleIds;
 
-  const { combos: relevant, truncated } = await loadRelevantCombosWithMeta(Array.from(seedIds));
+  const { combos: relevant, truncated } = await loadRelevantCombosWithMeta(seedIds);
+  // An empty dataset (never ingested) is not "no combos": say so, and don't
+  // cache it. A 200, so a fresh install logs no failed request.
+  if (relevant.length === 0 && seedIds.length > 0 && !(await hasComboData())) {
+    res.json({ ...matchCombos({ combos: [], ownedOracleIds }), unavailable: true });
+    return;
+  }
   const result = {
     ...matchCombos({
       combos: relevant,

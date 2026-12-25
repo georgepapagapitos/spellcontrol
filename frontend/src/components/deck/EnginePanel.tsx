@@ -21,6 +21,10 @@ export interface EnginePanelProps {
   axisSummaries?: AxisSummary[];
   /** All deck cards — required for the tappable drill-through. */
   allCards?: ScryfallCard[];
+  /** The creature type the deck shares, to name its creature-type theme. */
+  tribe?: string | null;
+  /** A theme the surface already names, left out of the list. */
+  omit?: string | null;
 }
 
 const feeds = (n: number) => `${n} ${n === 1 ? 'feeds' : 'feed'} it`;
@@ -39,7 +43,9 @@ function AxisBalance({
   axis,
   maxTotal,
   onTap,
+  label,
 }: {
+  label: string;
   axis: SynergyAxisView;
   maxTotal: number;
   /** When present: row is tappable; opens the axis card drill-through. */
@@ -48,7 +54,7 @@ function AxisBalance({
   const inner = (
     <>
       <div className="engine-axis-head">
-        <span className="engine-axis-label">{plainAxisLabel(axis)}</span>
+        <span className="engine-axis-label">{label}</span>
         <span className="engine-axis-counts">
           <span className="is-prod">{feeds(axis.producers)}</span>
           {', '}
@@ -76,7 +82,7 @@ function AxisBalance({
           type="button"
           className="engine-axis-btn"
           onClick={onTap}
-          aria-label={`Show ${plainAxisLabel(axis)} cards: ${feeds(axis.producers)}, ${rewards(axis.payoffs)}`}
+          aria-label={`Show ${label} cards: ${feeds(axis.producers)}, ${rewards(axis.payoffs)}`}
         >
           {inner}
         </button>
@@ -87,7 +93,13 @@ function AxisBalance({
   );
 }
 
-export function EnginePanel({ analysis, axisSummaries, allCards }: EnginePanelProps): JSX.Element {
+export function EnginePanel({
+  analysis,
+  axisSummaries,
+  allCards,
+  tribe,
+  omit,
+}: EnginePanelProps): JSX.Element {
   const carousel = useCardCarousel('Theme cards');
 
   // Tap-through state: holds the tally + annotate fn for the open sheet.
@@ -119,11 +131,13 @@ export function EnginePanel({ analysis, axisSummaries, allCards }: EnginePanelPr
         chips.push({ tone: 'success', label: 'Rewards it', reason: rewarding.get(t.name) });
       return chips.length === 1 ? chips[0] : chips.length > 1 ? chips : null;
     };
-    setAxisGroup({ title: plainAxisLabel(summary), tally, annotate });
+    setAxisGroup({ title: plainAxisLabel(summary, tribe), tally, annotate });
   };
 
   // Only themes the deck has at least one card in.
-  const axes = analysis.axes.filter((a) => a.producers + a.payoffs > 0);
+  const axes = analysis.axes.filter(
+    (a) => a.producers + a.payoffs > 0 && plainAxisLabel(a, tribe) !== omit
+  );
   // Shared scale for the balance bars — the busiest theme spans the full track.
   const maxAxisTotal = axes.reduce((m, a) => Math.max(m, a.producers + a.payoffs), 0);
 
@@ -134,7 +148,15 @@ export function EnginePanel({ analysis, axisSummaries, allCards }: EnginePanelPr
           {axes.map((a) => {
             const summary = axisSummaryMap?.get(a.axis);
             const onTap = summary && allCards ? () => openAxis(summary) : undefined;
-            return <AxisBalance key={a.axis} axis={a} maxTotal={maxAxisTotal} onTap={onTap} />;
+            return (
+              <AxisBalance
+                key={a.axis}
+                axis={a}
+                label={plainAxisLabel(a, tribe)}
+                maxTotal={maxAxisTotal}
+                onTap={onTap}
+              />
+            );
           })}
         </ul>
       )}

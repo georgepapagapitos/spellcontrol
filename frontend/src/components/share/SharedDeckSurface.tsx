@@ -50,6 +50,7 @@ import { PregameCard } from './PregameCard';
 import { useAuth } from '../../store/auth';
 import { useCollectionStore } from '../../store/collection';
 import { useDeckCombos } from '@/lib/deck-analysis/use-deck-combos';
+import { isWholeAnswer } from '@/lib/deck-analysis/combo-answer';
 import { partitionCombosByZone } from '@/lib/deck-analysis/combo-zone-partition';
 import type { ChangeOwnership } from '@/lib/coach/deck-change';
 import type { CardOwnership } from './SharedCardTile';
@@ -242,13 +243,17 @@ export function SharedDeckSurface({
   // What the head may say about combos: only a finished answer.
   const podCombos = useMemo(
     () =>
-      comboData.data && !combosPending && combosUnchecked === 0
+      comboData.data &&
+      isWholeAnswer(comboData.data) &&
+      deckOracleIds.length > 0 &&
+      !combosPending &&
+      combosUnchecked === 0
         ? completeCombos.complete.map((m) => ({
             cards: m.combo.cards.map((c) => c.cardName),
             produces: m.combo.produces,
           }))
         : undefined,
-    [comboData.data, combosPending, combosUnchecked, completeCombos]
+    [comboData.data, deckOracleIds, combosPending, combosUnchecked, completeCombos]
   );
 
   // Bridge the share page's ownership lens into the shape DeckDisplay's rows

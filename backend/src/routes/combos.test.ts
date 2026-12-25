@@ -125,7 +125,7 @@ describe('POST /api/combos/match with a huge candidate set', () => {
 
     const res = await request(app)
       .post('/api/combos/match')
-      .send({ ownedOracleIds: ['oracle-bulk'], deckOracleIds: [], format: 'commander' });
+      .send({ ownedOracleIds: ['oracle-bulk'], format: 'commander' });
 
     expect(res.status).toBe(200);
     expect(res.body.truncated).toBe(true);
@@ -345,5 +345,58 @@ describe('POST /api/combos/admin/refresh', () => {
       await holder.query('ROLLBACK');
       holder.release();
     }
+  });
+});
+
+describe('what a match may be read as', () => {
+  it("never lets combos of the collection push the deck's own past the cap", async () => {
+    // 2,001 more popular combos on a card only the collection holds.
+    const filler = Array.from({ length: 2001 }, (_, i) => `filler-${i}`);
+    await getDb()
+      .insert(combos)
+      .values(
+        filler.map((id) => ({
+          id,
+          identity: 'c',
+          produces: ['Infinite mana'],
+          popularity: 100_000,
+          legalities: { commander: 'legal' },
+          cardCount: 1,
+          updatedAt: Date.now(),
+        }))
+      );
+    await getDb()
+      .insert(comboCards)
+      .values(
+        filler.map((comboId) => ({
+          comboId,
+          oracleId: 'oracle-filler',
+          cardName: 'F',
+          position: 0,
+        }))
+      );
+    const res = await request(app)
+      .post('/api/combos/match')
+      .send({ ownedOracleIds: ['oracle-filler'], deckOracleIds: ['oracle-consult'] });
+    expect(res.body.truncated).toBe(false);
+    expect(res.body.oneAway.map((m: { combo: { id: string } }) => m.combo.id)).toEqual([
+      'combo-thoracle',
+    ]);
+  });
+
+  it('says it has no combo data rather than "no combos" on an empty dataset', async () => {
+    const db = getDb();
+    await db.delete(comboCards);
+    await db.delete(combos);
+    __resetMatchCacheForTesting();
+    const body = { ownedOracleIds: [], deckOracleIds: ['oracle-thassa', 'oracle-consult'] };
+    const res = await request(app).post('/api/combos/match').send(body);
+    expect(res.status).toBe(200);
+    expect(res.body.unavailable).toBe(true);
+    // Not cached: the answer appears as soon as the data does.
+    await seedCombos();
+    const after = await request(app).post('/api/combos/match').send(body);
+    expect(after.body.inDeck).toHaveLength(1);
+    expect(after.body.unavailable).toBeUndefined();
   });
 });

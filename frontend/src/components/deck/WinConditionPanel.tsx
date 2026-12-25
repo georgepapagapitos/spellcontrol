@@ -121,24 +121,28 @@ function WinConRow({
   onTapCard: (entries: CarouselEntry[], tappedName: string) => void;
 }): JSX.Element {
   const entries = wincon.evidence.map((name) => ({ name, label: wincon.label }));
+  // Combat is the detector's fallback off a creature count: never the main way,
+  // and the count is all its row says.
+  const main = primary && wincon.category !== 'combat';
+  const summary = main ? '' : winSentence(wincon, voice);
 
   return (
-    <div className={`win-con-row${primary ? ' win-con-row--primary' : ''}`}>
+    <div className={`win-con-row${main ? ' win-con-row--primary' : ''}`}>
       <div className="win-con-row-head">
-        {primary && (
+        {main && (
           <Trophy className="win-con-trophy" width={14} height={14} strokeWidth={1.8} aria-hidden />
         )}
         <span className="win-con-label">
           {wincon.label === 'Combo' ? wincon.label : PLAIN_PATH[wincon.category]}
         </span>
-        {primary && (
+        {main && (
           <Chip className="win-con-tag" tone="accent">
             Main way
           </Chip>
         )}
       </div>
       {/* The main way's sentence is "How it wins" at the top of the tab. */}
-      {!primary && <p className="win-con-summary">{winSentence(wincon, voice)}</p>}
+      {summary && <p className="win-con-summary">{summary}</p>}
       {wincon.evidence.length > 0 && (
         <ul className="win-con-evidence" aria-label={`Evidence for ${wincon.label}`}>
           {wincon.evidence.map((name) => (

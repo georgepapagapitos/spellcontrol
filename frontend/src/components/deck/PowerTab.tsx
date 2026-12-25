@@ -1,5 +1,5 @@
 import './PowerTab.css';
-import { useMemo, type JSX, type ReactNode } from 'react';
+import { cloneElement, isValidElement, useMemo, type JSX, type ReactNode } from 'react';
 import type { Archetype, DeckFormat, ScryfallCard } from '@/deck-builder/types';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import type { BracketEstimation } from '@/deck-builder/services/deckBuilder/bracketEstimator';
@@ -14,7 +14,7 @@ import type { WinConditionAnalysis } from '@/deck-builder/services/winConditions
 import type { BuildReport } from '@/deck-builder/types';
 import type { PodCombo } from '@/lib/deck-analysis/bracket-pod-line';
 import { sharedCreatureType } from '@/lib/deck-analysis/shared-creature-type';
-import { plainAxisLabel, type Voice } from '@/lib/deck-analysis/power-words';
+import { howItWins, plainAxisLabel, type Voice } from '@/lib/deck-analysis/power-words';
 import { formatChance, roleOdds, type OddsRole } from '@/lib/deck-analysis/role-odds';
 import { ARCHETYPE_LABEL } from '@/deck-builder/services/deckBuilder/strategyVocabulary';
 import type { ClockCard } from '@/lib/mana-sim/opening-hand-sim';
@@ -108,12 +108,11 @@ export function PowerTab(props: PowerTabProps): JSX.Element {
   const config = DECK_FORMAT_CONFIGS[format as DeckFormat];
   const noCommander = !!config?.hasCommander && commandZone.length === 0;
 
-  const name = useMemo(() => {
-    const type = sharedCreatureType(commandZone, cards);
-    if (type) return type;
-    const label = identity?.archetypeLabel;
-    return label && !UNNAMED.has(label) ? label : null;
-  }, [commandZone, cards, identity]);
+  const tribe = useMemo(() => sharedCreatureType(commandZone, cards), [commandZone, cards]);
+  const label = identity?.archetypeLabel;
+  const name = tribe ?? (label && !UNNAMED.has(label) ? label : null);
+  // The name heads "How it plays", which is there only with something to say.
+  const heading = howItWins(winConditions, voice) ? name : null;
 
   const archetype = useMemo(
     () =>
@@ -141,8 +140,11 @@ export function PowerTab(props: PowerTabProps): JSX.Element {
     });
   }, [cards, roleCounts]);
 
-  const themes = (engineAxes ?? []).filter((a) => a.producers + a.payoffs > 0);
-  const otherThemes = themes.map(plainAxisLabel).filter((l) => l !== name);
+  // Every theme but the one the heading already names.
+  const otherThemes = (engineAxes ?? [])
+    .filter((a) => a.producers + a.payoffs > 0)
+    .map((a) => plainAxisLabel(a, tribe))
+    .filter((l) => l !== heading);
   const themeSummary =
     otherThemes.length > 2
       ? `${otherThemes.slice(0, 2).join(', ')}, ${otherThemes.length - 2} more`
@@ -200,6 +202,7 @@ export function PowerTab(props: PowerTabProps): JSX.Element {
             combosError={props.combosError}
             onRetryCombos={props.onRetryCombos}
             podCombos={props.podCombos}
+            deckCardsByName={deckCardsByName}
             onSetBracket={props.onSetBracketOverride}
             legalityNote={props.legalityNote}
             pending={analysisState === 'pending'}
@@ -263,9 +266,9 @@ export function PowerTab(props: PowerTabProps): JSX.Element {
         {props.winConditionSlot && (
           <PowerFold title="Ways to win">{props.winConditionSlot}</PowerFold>
         )}
-        {themes.length > 0 && props.engineSlot && (
-          <PowerFold title="Other themes in the deck" summary={themeSummary || undefined}>
-            {props.engineSlot}
+        {otherThemes.length > 0 && isValidElement(props.engineSlot) && (
+          <PowerFold title="Other themes in the deck" summary={themeSummary}>
+            {cloneElement(props.engineSlot, { tribe, omit: heading } as object)}
           </PowerFold>
         )}
         {checks.length > 0 && archetype && (

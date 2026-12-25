@@ -23,8 +23,13 @@ const PLAIN_AXIS: Partial<Record<AxisKey, string>> = {
   landfall: 'Lands',
 };
 
-/** A theme's plain name: "Tokens / go-wide" reads "Tokens". */
-export function plainAxisLabel(axis: { axis: AxisKey; label: string }): string {
+/** A theme's plain name: "Tokens / go-wide" reads "Tokens". A known creature
+ *  type names the creature-type theme. */
+export function plainAxisLabel(
+  axis: { axis: AxisKey; label: string },
+  tribe?: string | null
+): string {
+  if (axis.axis === 'tribal' && tribe) return tribe;
   return PLAIN_AXIS[axis.axis] ?? axis.label.split(' / ')[0];
 }
 
@@ -52,7 +57,8 @@ const BY_PATH: Record<WinConCategory, string> = {
   aristocrats: 'sacrificing creatures',
   burn: 'direct damage',
   voltron: 'commander damage',
-  combat: 'attacking with creatures',
+  // A creature count is not a way the deck wins.
+  combat: '',
   none: '',
 };
 
@@ -70,6 +76,16 @@ const sentence = (parts: Array<string | false>, joiner: string, tail = '.') => {
   return said.length > 0 ? ` ${said.join(joiner)}${tail}` : '';
 };
 
+/** "Thassa's Oracle says you win the game." */
+function saysYouWin(names: readonly string[]): string {
+  if (names.length === 0) return '';
+  if (names.length === 1) return `${names[0]} says you win the game.`;
+  const shown =
+    names.length > 3 ? [...names.slice(0, 3), plural(names.length - 3, 'more card')] : [...names];
+  const last = shown.pop();
+  return `${shown.join(', ')} and ${last} say you win the game.`;
+}
+
 /**
  * One plain sentence on how the deck wins, from the detector's path and its
  * summary's counts. A summary that no longer parses falls back to the path
@@ -81,17 +97,15 @@ export function winSentence(path: WinCondition, voice: Voice): string {
     case 'infinite-combo':
       // Already plain: how many lines, and one of them by name.
       return `${path.label === 'Combo' ? 'Wins with a combo.' : 'Wins with an infinite combo.'} ${s}`;
-    case 'alt-win': {
-      const n = figure(s, 'alternate');
-      return `Wins with a card that says you win the game.${n ? ` ${cards(n)} can.` : ''}`;
-    }
+    case 'alt-win':
+      return saysYouWin(path.evidence);
     case 'mill': {
       const n = figure(s, 'mill');
-      return `Wins by running opponents out of cards.${n ? ` ${cards(n)} mill them.` : ''}`;
+      return `Wins by running opponents out of cards.${n ? ` ${cards(n)} mill or add to it.` : ''}`;
     }
     case 'poison': {
       const n = figure(s, 'infect');
-      return `Wins with poison counters.${n ? ` ${cards(n)} give them.` : ''}`;
+      return `Wins with poison counters.${n ? ` ${cards(n)} use them.` : ''}`;
     }
     case 'go-wide': {
       const makers = figure(s, 'token maker');
@@ -132,16 +146,17 @@ export function winSentence(path: WinCondition, voice: Voice): string {
     case 'voltron': {
       const gear = figure(s, 'equipment');
       const auras = figure(s, 'aura');
-      const commander = voice === 'owner' ? 'your commander' : 'the commander';
-      return `Wins with commander damage.${sentence(
+      // An "enchant creature" Aura may be removal, so no claim about who wears it.
+      const owned = sentence(
         [gear > 0 && `${gear} Equipment`, auras > 0 && plural(auras, 'Aura')],
-        ' and ',
-        ` suit up ${commander}.`
-      )}`;
+        ' and '
+      );
+      return `Wins with commander damage.${owned && ` The deck has${owned}`}`;
     }
     case 'combat': {
       const n = figure(s, 'creature');
-      return n ? `Wins by attacking with ${n} creatures.` : 'Wins by attacking.';
+      // The count is all that is known; "How it wins" leaves this path out.
+      return n ? `${n} of the cards are creatures.` : '';
     }
     default:
       return '';
@@ -150,11 +165,26 @@ export function winSentence(path: WinCondition, voice: Voice): string {
 
 /** Paths the page lists without calling any of them the way the deck wins. */
 export function otherWaysSentence(paths: readonly WinCondition[]): string {
-  const ways = paths.map((p) => BY_PATH[p.category]).filter(Boolean);
-  if (ways.length === 0) return '';
+  const ways = paths
+    .filter((p) => p.category !== 'alt-win')
+    .map((p) => BY_PATH[p.category])
+    .filter(Boolean);
   const joined =
-    ways.length === 1 ? ways[0] : `${ways.slice(0, -1).join(', ')} or ${ways[ways.length - 1]}`;
-  return `It can win by ${joined}.`;
+    ways.length > 1
+      ? `${ways.slice(0, -1).join(', ')} or ${ways[ways.length - 1]}`
+      : (ways[0] ?? '');
+  const named = saysYouWin(paths.find((p) => p.category === 'alt-win')?.evidence ?? []);
+  return [joined && `It can win by ${joined}.`, named].filter(Boolean).join(' ');
+}
+
+/** The one sentence on how the deck wins, or '' when nothing certain is known. */
+export function howItWins(
+  win: { primary: WinCondition | null; secondary: readonly WinCondition[] } | undefined,
+  voice: Voice
+): string {
+  if (!win) return '';
+  if (!win.primary) return otherWaysSentence(win.secondary);
+  return win.primary.category === 'combat' ? '' : winSentence(win.primary, voice);
 }
 
 /**
@@ -175,17 +205,36 @@ export function borderlineSentence(est: BracketEstimation): string | null {
     : `Close call with Bracket ${other}: strong cards push it up, though no rule in the list does.`;
 }
 
+const OURS = "Wizards' rules don't cover this: it is SpellControl's own reading.";
+
+/** Each floor reason's rule, in one short sentence. */
+const RULE: ReadonlyArray<[RegExp, (bracket: number) => string]> = [
+  [/fast mana/i, (b) => `Bracket ${b - 1} allows ${b === 5 ? 'up to three' : 'none'} of these.`],
+  [
+    /game changer/i,
+    (b) =>
+      b === 3
+        ? 'Brackets 1 and 2 allow no Game Changers.'
+        : `Bracket ${b - 1} allows up to ${b === 5 ? 'six' : 'three'} Game Changers.`,
+  ],
+  [/land denial/i, () => 'Brackets 1 to 4 allow no mass land denial.'],
+  [/two-card \+|multi-card/i, () => OURS],
+  [/two-card/i, () => 'Brackets 1 to 3 allow no two-card combos.'],
+  [/extra turn/i, () => "Brackets 1 to 3 aren't for taking several extra turns."],
+  [/stax/i, () => OURS],
+];
+
 /**
- * Why the estimate sits above Bracket 2: the estimator's own words for each
- * rule at that level (they say which are official and which are SpellControl's
- * reading), or that strength alone did it. Empty at Bracket 2.
+ * Why the estimate sits above Bracket 2, in one short sentence: the rule that
+ * decides it (the fold holds every rule in full), or that strength alone did
+ * it. Null at Bracket 2.
  */
-export function raisedBecause(est: BracketEstimation): string[] {
+export function raisedBecause(est: BracketEstimation): string | null {
+  if (est.bracket <= 2) return null;
   if (est.bracket > floorOf(est.hardFloors)) {
-    return est.bracket > 2
-      ? ['No single rule does this: the strength of the cards raised it.']
-      : [];
+    return 'No single rule does this: the strength of the cards raised it.';
   }
-  if (est.bracket <= 2) return [];
-  return est.hardFloors.filter((f) => f.bracket === est.bracket).map((f) => f.detail ?? f.reason);
+  const floor = est.hardFloors.find((f) => f.bracket === est.bracket);
+  if (!floor) return null;
+  return RULE.find(([re]) => re.test(floor.reason))?.[1](est.bracket) ?? floor.detail ?? null;
 }

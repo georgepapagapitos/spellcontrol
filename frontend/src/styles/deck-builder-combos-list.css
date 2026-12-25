@@ -504,3 +504,8 @@
     text-decoration: underline;
   }
 }
+
+/* The rest of a long combo list is one tap away. */
+.deck-combos-more {
+  align-self: flex-start;
+}

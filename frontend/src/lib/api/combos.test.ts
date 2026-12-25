@@ -233,3 +233,14 @@ describe('fetchOracleIds', () => {
     await expect(fetchOracleIds(['x'])).rejects.toThrow(/scryfallIds/);
   });
 });
+
+describe('a server with no combo data', () => {
+  it('is a failed match, never an empty one', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse({ inDeck: [], oneAway: [], almostInCollection: [], unavailable: true })
+    );
+    await expect(matchCombos({ ownedOracleIds: [], deckOracleIds: ['a'] })).rejects.toThrow(
+      /couldn't load combos/i
+    );
+  });
+});

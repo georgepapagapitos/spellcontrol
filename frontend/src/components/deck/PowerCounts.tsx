@@ -53,7 +53,7 @@ const TARGET_LABEL: Record<AnswerTarget, string> = {
   enchantment: 'Enchantments',
   planeswalker: 'Planeswalkers',
   graveyard: 'Graveyards',
-  stack: 'Spells on the stack',
+  stack: 'Spells',
 };
 
 /** The stored count's older keys, read until the live count takes over. */
@@ -81,7 +81,10 @@ function tallyFor(cards: readonly ScryfallCard[], names: ReadonlySet<string>): C
 
 /** "Nothing here deals with artifacts or graveyards." */
 function nothingLine(targets: AnswerTarget[], whose: string): string {
-  const words = targets.map((t) => TARGET_LABEL[t].toLowerCase());
+  // "Spells" fits a tile; a sentence says which spells.
+  const words = targets.map((t) =>
+    t === 'stack' ? 'spells on the stack' : TARGET_LABEL[t].toLowerCase()
+  );
   const list =
     words.length === 1 ? words[0] : `${words.slice(0, -1).join(', ')} or ${words.at(-1)}`;
   return `Nothing ${whose} deals with ${list}.`;

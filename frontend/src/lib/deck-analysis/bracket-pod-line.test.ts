@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { BracketEstimation } from '@/deck-builder/services/deckBuilder/bracketEstimator';
-import { bracketPodLine } from './bracket-pod-line';
+import { bracketPodLine, bracketPodParts } from './bracket-pod-line';
 
 const scepter = ["Magistrate's Scepter", 'Ichormoon Gauntlet'];
 
@@ -88,7 +88,8 @@ describe('bracketPodLine', () => {
         combo(['A', 'B'], result),
       ]);
       expect(line).toContain('1 combo.');
-      expect(line).toMatch(/no infinite combos/i);
+      // A pod hearing "no infinite combos" beside a winning combo would relax.
+      expect(line).not.toMatch(/no infinite combos/i);
     }
   );
 
@@ -122,5 +123,37 @@ describe('bracketPodLine', () => {
     const stax = est({ staxPieceCount: 3 }, [{ bracket: 3, reason: '3 stax / lock pieces' }]);
     expect(bracketPodLine(stax, null, null)).toContain('3 stax pieces.');
     expect(bracketPodLine(est({ staxPieceCount: 1 }), null, null)).not.toContain('stax');
+  });
+});
+
+describe('bracketPodParts', () => {
+  it('puts what decides the bracket first', () => {
+    const moon = est(
+      {
+        gameChangerCount: 1,
+        gameChangerNames: ['Rhystic Study'],
+        massLandDenialCount: 1,
+        massLandDenialNames: ['Blood Moon'],
+      },
+      [
+        { bracket: 3, reason: '1 Game Changer card' },
+        { bracket: 5, reason: 'Mass land denial (Blood Moon)' },
+      ],
+      5
+    );
+    expect(bracketPodParts(moon, []).facts.map((f) => f.kind)).toEqual([
+      'landDenial',
+      'gameChangers',
+    ]);
+  });
+
+  it('names the two cards of a single combo, and claims nothing absent beside it', () => {
+    const { facts, absent } = bracketPodParts(
+      est({}),
+      [combo(["Thassa's Oracle", 'Demonic Consultation'], 'Win the game')],
+      true
+    );
+    expect(facts.map((f) => f.lead)).toEqual(["Combo: Thassa's Oracle + Demonic Consultation"]);
+    expect(absent).not.toMatch(/combo/);
   });
 });

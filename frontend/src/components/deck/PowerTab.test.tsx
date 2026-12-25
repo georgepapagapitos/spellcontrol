@@ -194,7 +194,7 @@ describe('Power tab', () => {
     });
     tab({ bracketEstimation: est });
     expect(screen.getByText(/1 Game Changer: Rhystic Study\./)).toBeTruthy();
-    expect(screen.getByText('Bracket 3 allows three.')).toBeTruthy();
+    expect(screen.getByText('Brackets 1 and 2 allow no Game Changers.')).toBeTruthy();
   });
 
   it('says how it wins plainly, with the cards as buttons', () => {
@@ -293,5 +293,88 @@ describe('Power tab', () => {
   it('says an unfinished list can still change', () => {
     tab();
     expect(screen.getByText('4 of 100 cards so far, so this can change.')).toBeTruthy();
+  });
+});
+
+describe('Power tab, short facts', () => {
+  const changers = Array.from({ length: 9 }, (_, i) => `Changer ${i + 1}`);
+  const stacked = estimation({
+    bracket: 5,
+    hardFloors: [
+      {
+        bracket: 5,
+        reason: '9 Game Changer cards',
+        detail: 'These cards take over a game on their own. Bracket 4 allows up to six.',
+      },
+    ],
+    breakdown: { ...estimation().breakdown, gameChangerCount: 9, gameChangerNames: changers },
+  });
+
+  it('names three cards, holds the rest a tap away and gives one sentence why', () => {
+    const { container } = tab({ bracketEstimation: stacked });
+    const head = container.querySelector('.power-head')!;
+    expect(head.textContent).toContain('Changer 1, Changer 2, Changer 3 and 6 more.');
+    expect(head.textContent).not.toContain('Changer 4');
+    expect(head.textContent).toContain('Bracket 4 allows up to six Game Changers.');
+    expect(head.textContent).not.toContain('take over a game');
+    fireEvent.click(screen.getByRole('button', { name: '6 more: show all of Game Changers' }));
+    expect(screen.getByRole('dialog', { name: 'Game Changers' }).textContent).toContain(
+      'Changer 9'
+    );
+  });
+
+  it('names the card that wins, and states no way to win off a creature count', () => {
+    const path = (category: 'alt-win' | 'combat', summary: string, evidence: string[]) => ({
+      category,
+      label: category,
+      summary,
+      evidence,
+      score: 1,
+    });
+    const oracle = tab({
+      winConditions: {
+        primary: null,
+        secondary: [path('alt-win', '1 alternate win-condition card', ["Thassa's Oracle"])],
+        noClearWinCondition: false,
+      },
+    });
+    expect(screen.getByText(/Thassa's Oracle says you win the game\./)).toBeTruthy();
+    oracle.unmount();
+    const { container } = tab({
+      winConditions: {
+        primary: path('combat', '30 creatures for combat', []),
+        secondary: [],
+        noClearWinCondition: false,
+      },
+    });
+    expect(container.querySelector('.power-plays')).toBeNull();
+    expect(container.textContent).not.toMatch(/wins by|attacking/i);
+  });
+
+  it('names the shared creature type instead of "Creature types", and only once', () => {
+    const elves = Array.from({ length: 12 }, (_, i) => card(`Elf ${i}`, 'Creature — Elf'));
+    const listed = () =>
+      [...document.querySelectorAll('.engine-axis-label')].map((n) => n.textContent);
+    const headed = tab({ cards: [...cards, ...elves] });
+    openAll(headed.container);
+    expect(screen.getByRole('heading', { name: 'Elves' })).toBeTruthy();
+    expect(listed()).toEqual(['Tokens']);
+    headed.unmount();
+    // With no "How it plays" heading, the theme list is what names the type.
+    const quiet = tab({
+      cards: [...cards, ...elves],
+      winConditions: { primary: null, secondary: [], noClearWinCondition: true },
+    });
+    openAll(quiet.container);
+    expect(listed()).toEqual(['Elves', 'Tokens']);
+  });
+
+  it('labels the stack tile to fit a phone, and says which spells in a sentence', () => {
+    const { container } = tab({
+      colorIdentity: ['U'],
+      cards: [...cards, card('Counterspell', 'Instant', 'Counter target spell.')],
+    });
+    expect(screen.getByRole('button', { name: 'Spells, 1 card' })).toBeTruthy();
+    expect(container.textContent).not.toContain('Spells on the stack');
   });
 });

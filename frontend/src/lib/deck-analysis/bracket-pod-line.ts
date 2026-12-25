@@ -19,23 +19,65 @@ const isInfinite = (c: PodCombo) => c.produces.some((r) => /infinite/i.test(r));
 const sameCards = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((n) => b.includes(n));
 
+type FactKind = 'gameChangers' | 'combos' | 'landDenial' | 'extraTurns' | 'stax';
+
+/** One thing the deck runs: a lead, the cards it names (if any) and a period. */
+export interface PodFact {
+  kind: FactKind;
+  lead: string;
+  names: readonly string[];
+  /** Between names: ", ", or " + " for the pieces of one combo. */
+  joiner: string;
+  /** What the full list is called where a surface holds it back. */
+  title: string;
+}
+
+const FLOOR_KIND: ReadonlyArray<[RegExp, FactKind]> = [
+  [/game changer/i, 'gameChangers'],
+  [/land denial/i, 'landDenial'],
+  [/combo/i, 'combos'],
+  [/extra turn/i, 'extraTurns'],
+  [/stax/i, 'stax'],
+];
+
+/** The kinds whose rule sets the estimate, in the estimator's order. */
+function decidingKinds(est: BracketEstimation): FactKind[] {
+  return est.hardFloors
+    .filter((f) => f.bracket === est.bracket)
+    .flatMap((f) => FLOOR_KIND.filter(([re]) => re.test(f.reason)).map(([, kind]) => kind));
+}
+
 /**
- * The facts a pod asks about, without the bracket: what the deck runs and does
- * not run. `nameCards` also names the cards behind extra turns, stax and combos,
- * for the Power tab, where those cards may be what raised the bracket.
+ * The facts a pod asks about, without the bracket: what the deck runs (whatever
+ * decides the bracket first) and what it does not. `nameCards` also names the
+ * cards behind extra turns, stax and combos, for the Power tab, where those
+ * cards may be what raised the bracket.
  */
-export function bracketPodFacts(
+export function bracketPodParts(
   est: BracketEstimation,
   /** The deck's complete combos; omitted while any of them is still unknown. */
   deckCombos?: readonly PodCombo[],
   nameCards = false
-): string {
+): { facts: PodFact[]; absent: string | null } {
   const b = est.breakdown;
-  const parts: string[] = [];
+  const facts: PodFact[] = [];
   const absent: string[] = [];
+  const fact = (
+    kind: FactKind,
+    lead: string,
+    names: readonly string[] = [],
+    title = '',
+    joiner = ', '
+  ) => facts.push({ kind, lead, names, joiner, title });
+  const listed = (names: string[]) => (nameCards ? names : []);
 
   if (b.gameChangerCount > 0) {
-    parts.push(`${count(b.gameChangerCount, 'Game Changer')}: ${b.gameChangerNames.join(', ')}.`);
+    fact(
+      'gameChangers',
+      `${count(b.gameChangerCount, 'Game Changer')}: `,
+      b.gameChangerNames,
+      'Game Changers'
+    );
   } else absent.push('Game Changers');
 
   // "Infinite" is what a combo's own results say: a lock or a library draw is a
@@ -52,35 +94,71 @@ export function bracketPodFacts(
     const all = allInfinite || (total <= 1 && !!lead && isInfinite(lead));
     const more = total - 1;
     const named = ruthless[0].join(' + ');
-    parts.push(
+    fact(
+      'combos',
       more > 0
-        ? `${all ? 'Infinite combos' : 'Combos'}: ${named} and ${more} more.`
-        : `${all ? 'Infinite combo' : 'Combo'}: ${named}.`
+        ? `${all ? 'Infinite combos' : 'Combos'}: ${named} and ${more} more`
+        : `${all ? 'Infinite combo' : 'Combo'}: ${named}`
+    );
+  } else if (nameCards && deckCombos?.length === 1) {
+    // One combo is named whole, so a pod hears which it is, loop or not.
+    fact(
+      'combos',
+      `${allInfinite ? 'Infinite combo' : 'Combo'}: ${deckCombos[0].cards.join(' + ')}`
     );
   } else if (total > 0) {
     const mixed = infinite > 0 && !allInfinite ? `, ${infinite} infinite` : '';
-    const pieces = nameCards ? (b.comboPieceNames ?? []) : [];
-    const named = pieces.length > 0 ? ` with ${pieces.join(', ')}` : '';
-    parts.push(`${count(total, allInfinite ? 'infinite combo' : 'combo')}${mixed}${named}.`);
+    const pieces = listed(b.comboPieceNames ?? []);
+    fact(
+      'combos',
+      `${count(total, allInfinite ? 'infinite combo' : 'combo')}${mixed}${pieces.length > 0 ? ' with ' : ''}`,
+      pieces,
+      'Combo pieces'
+    );
   }
-  if (deckCombos && infinite === 0) absent.push('infinite combos');
+  // Only a deck with no combo at all is told apart: beside a combo that wins
+  // without looping, "no infinite combos" reads as "no combo to fear".
+  if (deckCombos && total === 0) absent.push('infinite combos');
 
   if (b.massLandDenialCount > 0) {
-    parts.push(`Mass land denial: ${b.massLandDenialNames.join(', ')}.`);
+    fact('landDenial', 'Mass land denial: ', b.massLandDenialNames, 'Mass land denial');
   } else absent.push('mass land denial');
 
-  const listed = (names: string[]) =>
-    nameCards && names.length > 0 ? `: ${names.join(', ')}` : '';
   if (b.extraTurnCount > 0) {
-    parts.push(`${count(b.extraTurnCount, 'extra turn card')}${listed(b.extraTurnNames)}.`);
+    const names = listed(b.extraTurnNames);
+    fact(
+      'extraTurns',
+      `${count(b.extraTurnCount, 'extra turn card')}${names.length > 0 ? ': ' : ''}`,
+      names,
+      'Extra turn cards'
+    );
   } else absent.push('extra turns');
 
   if (est.hardFloors.some((f) => /stax/i.test(f.reason))) {
-    parts.push(`${count(b.staxPieceCount, 'stax piece')}${listed(b.staxPieceNames)}.`);
+    const names = listed(b.staxPieceNames);
+    fact(
+      'stax',
+      `${count(b.staxPieceCount, 'stax piece')}${names.length > 0 ? ': ' : ''}`,
+      names,
+      'Stax pieces'
+    );
   }
 
-  if (absent.length > 0) parts.push(`No ${absent.join(', no ')}.`);
-  return parts.join(' ');
+  const deciding = decidingKinds(est);
+  const rank = (f: PodFact) => {
+    const i = deciding.indexOf(f.kind);
+    return i < 0 ? deciding.length : i;
+  };
+  facts.sort((x, y) => rank(x) - rank(y));
+
+  return { facts, absent: absent.length > 0 ? `No ${absent.join(', no ')}.` : null };
+}
+
+/** `bracketPodParts` as one string, every name in it. */
+export function bracketPodFacts(est: BracketEstimation, deckCombos?: readonly PodCombo[]): string {
+  const { facts, absent } = bracketPodParts(est, deckCombos);
+  const said = facts.map((f) => `${f.lead}${f.names.join(f.joiner)}.`);
+  return [...said, ...(absent ? [absent] : [])].join(' ');
 }
 
 /**

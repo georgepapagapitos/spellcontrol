@@ -1424,29 +1424,41 @@ The tab is open sections on the page, not framed panels, in this order
 certain to say: never a filler heading, never "No combos".
 
 1. **The head.** "Bracket 2 · Battlecruiser" as the heading, once. Under it the
-   pod line's facts in plain words (`bracketPodFacts`: what the list runs and
-   what it doesn't, naming the cards behind anything that raises it), the
-   estimator's own sentence for each rule at that level (which says whether it
-   is official or SpellControl's reading), a close-call line when borderline,
-   and, for the owner, "Share with your pod" (the whole pod line: the share
-   sheet, else the clipboard with a toast) and "Change bracket" (the stated
-   bracket control; its closed label is the action, not the number).
+   pod line's facts (`bracketPodParts`: what the list runs, whatever decides
+   the bracket first, and what it doesn't). At most three names per fact, then
+   "and N more", which opens the full list in the card sheet; the two halves of
+   a single combo are always both named. Then one short sentence on the rule
+   that decides it (`raisedBecause`; every rule in full is in the fold), a
+   close-call line when borderline, and, for the owner, "Share with your pod"
+   (the whole pod line: the share sheet, else the clipboard with a toast) and
+   "Change bracket" (the stated bracket control; its closed label is the
+   action, not the number).
 2. **How it plays** (`PowerPlays`): a name only when certain (a creature type
    most creatures share, or the archetype `resolveAutoArchetype` gives), one
-   plain sentence on how it wins (`winSentence`), and the cards that do it as a
-   sideways strip of whole card images that open the carousel. Absent when the
-   detector states no path.
-3. **Combos**, only when one is in the deck or a card away.
+   plain sentence on how it wins (`howItWins`), and the cards that do it as a
+   sideways strip of whole card images that open the carousel. A card that
+   wins is named ("Thassa's Oracle says you win the game."). Absent when the
+   detector states no path, and for plain combat: a creature count is not a way
+   the deck wins.
+3. **Combos**, only when one is in the deck or a card away. Three rows, then
+   "Show all N combos".
 4. **What your cards do**: Ramp, Card draw, Removal, Board wipes, Protection,
    Gets cards back, Tutors, Mana sinks. Two across on a phone, four on a
    computer; a tap opens the cards (`CardGroupSheet`). No targets, no warning
    colors, empty ones left out.
 5. **What you can answer**: the same for Creatures, Artifacts, Enchantments,
-   Planeswalkers, Graveyards and Spells on the stack, then one line naming what
+   Planeswalkers, Graveyards and Spells (on the stack; "Spells" fits a tile),
+   then one line naming what
    nothing answers (only what the colors could answer).
 6. **Folded, closed** (`PowerFold`, body mounted on first open): How the
    bracket is estimated, Odds by turn, Ways to win, Other themes in the deck,
    the archetype checks, Your games with this deck.
+
+**Absence is claimed only from a whole answer.** "No infinite combos" needs a
+combo match that finished, about the whole dataset: nothing is said while it
+loads, when it failed or the server has no combo data, when the server's cap
+cut it short, or while a combo still needs checking. Beside a combo that wins
+without looping it is not said either: the combo is named.
 
 **No score reaches a person.** No "12/100", no points, no distance to the next
 bracket, anywhere the estimate is shown (the bracket checker too). The
@@ -1454,7 +1466,10 @@ estimator is unchanged; "What else it looks at" lists the cards in words.
 
 **Plain words.** Not "enablers", "payoffs", "producers", "Settled", "hard
 floors" or "tribal / typal". A theme row says "31 feed it, 30 reward it"; its
-name is `plainAxisLabel`. A visitor reads "this deck" and "the cards", and gets
+name is `plainAxisLabel`, which names the creature-type theme by the type the
+deck shares; the theme the heading names is not listed again under "Other
+themes". A folded row's summary sits at the row's end, and starts under the
+title, left aligned, when it wraps. A visitor reads "this deck" and "the cards", and gets
 no owner controls.
 
 **How it is estimated** lists "What sets it" (one hairline row per rule, `tag |

@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { type Deck } from '@/store/decks';
 import { type DeckCombosPanelHandle } from '@/components/deck/DeckCombosPanel';
 import { useDeckCombos } from '@/lib/deck-analysis/use-deck-combos';
+import { isWholeAnswer } from '@/lib/deck-analysis/combo-answer';
 import {
   partitionCombosByZone,
   toMainboardComboData,
@@ -76,8 +77,15 @@ export function useDeckCombosView({
   const combosPending = inDeckSplit.pending.length + oneAwaySplit.pending.length > 0;
   const combosUnchecked = inDeckSplit.unchecked.length + oneAwaySplit.unchecked.length;
 
-  // What "Tell your pod" may say about combos: only a finished answer.
-  const known = !!zoneComboData && !combosPending && combosUnchecked === 0;
+  // What "Tell your pod" may say about combos: only a finished, whole answer
+  // about cards the matcher could identify.
+  const known =
+    !!comboData.data &&
+    !!zoneComboData &&
+    isWholeAnswer(comboData.data) &&
+    deckOracleIds.length > 0 &&
+    !combosPending &&
+    combosUnchecked === 0;
   const podCombos = useMemo(
     () =>
       known
