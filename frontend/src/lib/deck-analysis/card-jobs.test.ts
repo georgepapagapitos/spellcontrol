@@ -184,3 +184,25 @@ describe('a third sample', () => {
     expect(makesMana(card('Fertilid'))).toBe(true);
   });
 });
+
+describe('lands and spells that only look like it', () => {
+  const made = (oracle_text: string, type_line = 'Instant') =>
+    ({ name: 'Test', oracle_text, type_line, keywords: [] }) as unknown as ScryfallCard;
+
+  it('says nothing is denied by a land that only gains a type', () => {
+    const urborg = made('Each land is a Swamp in addition to its other land types.', 'Land');
+    expect(mightDenyLands(urborg)).toBe(false);
+  });
+
+  it('counts "target spell or nonland permanent" as both', () => {
+    const stupor = made(
+      "Return target spell or nonland permanent an opponent controls to its owner's hand."
+    );
+    expect(removesOne(stupor)).toBe(true);
+    expect(answersOf(stupor).single.has('stack')).toBe(true);
+  });
+
+  it('does not call a land for a land ramp', () => {
+    expect(makesMana(card('Crop Rotation'))).toBe(false);
+  });
+});
