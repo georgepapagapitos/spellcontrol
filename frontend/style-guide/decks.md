@@ -1564,8 +1564,8 @@ Top to bottom, and nothing else comes above the first card:
 4. **Cards you could cut**, when the engine has cuts: the same rows, each with
    its reason.
 5. **Have a budget?**, one box with **Plan upgrades** (opens the plan sheet).
-6. **Folds** (the kit's `Disclosure`, closed): Less common picks, Cards for
-   {theme}, Cheaper versions, Cards you own that stand in, From your other
+6. **Folds** (the kit's `Disclosure`, closed): Less common picks, {Theme}
+   cards, Cheaper versions, Cards you own that stand in, From your other
    decks, Finishes a combo, Fit your bracket, Also worth doing, Everything
    EDHREC lists for {commander}, Hidden for this deck. A fold renders only when
    it has something, and mounts nothing until opened. The folds are **views** of
@@ -1940,7 +1940,7 @@ Lift and similar alone filled the lane with fast mana any deck takes.
 
 Cuts never sit among the cards to try: they have their own section, and "Only
 cards I own" never applies to it (every cut is a card already in the deck). The
-themes ("Cards for lifegain", E260) are folds that list the rows serving them.
+themes ("Lifegain cards", E260) are folds that list the rows serving them.
 They are a view of the list, never a filter on the AI refine pool: pool names
 feed `hashRefineInput`, so narrowing it would spend a reading
 (`CoachFeed.lean.test.tsx` pins that the refine request is byte-identical).

@@ -128,6 +128,23 @@
   }
 }
 
+/* A very narrow feed (320px at 200% text): beside the picture a name broke
+   inside its word, so the words take the whole width under it. */
+@container coach-feed (max-width: 13em) {
+  .coach-row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'art'
+      'text'
+      'act';
+  }
+
+  .coach-row-art {
+    width: 5.75rem;
+    max-width: 60%;
+  }
+}
+
 .coach-row-art:focus-visible,
 .coach-row-name button:focus-visible {
   outline: 2px solid var(--accent);
