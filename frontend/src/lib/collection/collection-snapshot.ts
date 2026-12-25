@@ -3,8 +3,8 @@
  *
  * The collection-page "danger" actions — clearing the collection, deleting an
  * import batch, replacing the collection on import — are one-shot, hard-to-undo
- * moments. Before each, the store captures a {@link CollectionSnapshot} and
- * surfaces an "Undo" toast that restores it.
+ * moments. The store captures a {@link CollectionSnapshot} on each side and
+ * surfaces an "Undo" toast that reverts the difference (removal-undo.ts).
  *
  * Crucially the snapshot holds only the collection-owned slice. Deck card→copy
  * allocations and binder pins/exclusions are NOT snapshotted: they re-derive
@@ -15,7 +15,7 @@
  * collection slice reproduces the prior deck/binder state without threading
  * those entities through every undo.
  */
-import type { EnrichedCard, ListDef } from '@/types/index';
+import type { EnrichedCard, FetchErrorRow, ListDef } from '@/types/index';
 import type { ImportHistoryEntry } from '@/lib/sync/local-cards';
 
 /** The restorable slice of collection state captured before a destructive op. */
@@ -27,6 +27,7 @@ export interface CollectionSnapshot {
   uploadedAt: number | null;
   unresolvedNames: string[];
   detectedFormat: string;
+  fetchErrors: FetchErrorRow[];
   importHistory: ImportHistoryEntry[];
   lists: ListDef[];
 }
@@ -47,6 +48,7 @@ export function captureCollectionSnapshot(state: CollectionSnapshot): Collection
     uploadedAt: state.uploadedAt,
     unresolvedNames: state.unresolvedNames,
     detectedFormat: state.detectedFormat,
+    fetchErrors: state.fetchErrors,
     importHistory: state.importHistory,
     lists: state.lists,
   };

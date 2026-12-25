@@ -154,3 +154,105 @@ describe('a Food commander', () => {
     expect(paths.map((p) => p.category)).not.toContain('aristocrats');
   });
 });
+
+// Real card text. A listed win with no loop counts when the pieces show it.
+describe('certain wins', () => {
+  const oracle = card(
+    "Thassa's Oracle",
+    'Creature — Merfolk Wizard',
+    'When this creature enters, look at the top X cards of your library, where X is your devotion to blue. Put up to one of them on top of your library and the rest on the bottom of your library in a random order. If X is greater than or equal to the number of cards in your library, you win the game. (Each {U} in the mana costs of permanents you control counts toward your devotion to blue.)'
+  );
+  const maniac = card(
+    'Laboratory Maniac',
+    'Creature — Human Wizard',
+    'If you would draw a card while your library has no cards in it, you win the game instead.'
+  );
+  const consult = card(
+    'Demonic Consultation',
+    'Instant',
+    'Choose a card name. Exile the top six cards of your library, then reveal cards from the top of your library until you reveal a card with the chosen name. Put that card into your hand and exile all other cards revealed this way.'
+  );
+  const pact = card(
+    'Tainted Pact',
+    'Instant',
+    'Exile the top card of your library. You may put that card into your hand unless it has the same name as another card exiled this way. Repeat this process until you put a card into your hand or you exile two cards with the same name, whichever comes first.'
+  );
+  const hermit = card(
+    'Hermit Druid',
+    'Creature — Human Druid',
+    '{G}, {T}: Reveal cards from the top of your library until you reveal a basic land card. Put that card into your hand and all other cards revealed this way into your graveyard.'
+  );
+  const doomsday = card(
+    'Doomsday',
+    'Sorcery',
+    'Search your library and graveyard for five cards and exile the rest. Put the chosen cards on top of your library in any order. You lose half your life, rounded up.'
+  );
+  const shift = card(
+    'Paradigm Shift',
+    'Sorcery',
+    'Exile all cards from your library. Then shuffle your graveyard into your library.'
+  );
+  const leveler = card(
+    'Leveler',
+    'Artifact Creature — Juggernaut',
+    'When this creature enters, exile all cards from your library.'
+  );
+  const guildmage = card(
+    'Duskmantle Guildmage',
+    'Creature — Human Wizard',
+    "{1}{U}{B}: Whenever a card is put into an opponent's graveyard from anywhere this turn, that player loses 1 life.\n{2}{U}{B}: Target player mills two cards."
+  );
+  const mindcrank = card(
+    'Mindcrank',
+    'Artifact',
+    'Whenever an opponent loses life, that player mills that many cards. (Damage causes loss of life.)'
+  );
+  const approach = card(
+    'Approach of the Second Sun',
+    'Sorcery',
+    "If this spell was cast from your hand and you've cast another spell named Approach of the Second Sun this game, you win the game. Otherwise, put Approach of the Second Sun into its owner's library seventh from the top and you gain 7 life."
+  );
+  const island = card('Island', 'Basic Land — Island');
+  const win = 'Win the game';
+  const lineOf = (pieces: CardLike[], results: string[], rest: CardLike[] = []) => {
+    const names = pieces.map((c) => c.name);
+    return read([...pieces, ...rest], [combo(names, ...results)]).paths.find(
+      (p) => p.category === 'infinite-combo'
+    )!.summary;
+  };
+
+  it.each([
+    ['Consultation', [oracle, consult], [win]],
+    ['Tainted Pact', [maniac, pact], [win]],
+    ['Hermit Druid', [oracle, hermit], [win]],
+    ['Leveler', [maniac, leveler], ['Exile your library', win]],
+    [
+      'the mill loop',
+      [guildmage, mindcrank],
+      ['Each opponent loses the game', 'Infinite mill', 'Near-infinite lifeloss'],
+    ],
+  ])('counts %s', (_, pieces, results) => {
+    expect(lineOf(pieces, results)).toContain('1 combo here ends the game');
+  });
+
+  it.each([
+    ['Approach of the Second Sun', [approach, consult], [win], []],
+    ['Doomsday, which leaves five cards', [oracle, doomsday], [win], []],
+    ['a shift that shuffles the graveyard back', [oracle, shift], [win], []],
+    ['Tainted Pact with two Islands', [oracle, pact], [win], [island, island]],
+    ['Hermit Druid with a basic land', [oracle, hermit], [win], [island]],
+    ['a one-time mill', [guildmage, mindcrank], ['Each opponent loses the game'], []],
+    ['one target opponent', [guildmage, mindcrank], ['Target opponent loses', 'Infinite mill'], []],
+  ])('does not count %s', (_, pieces, results, rest) => {
+    expect(lineOf(pieces, results, rest)).toContain('1 complete combo here');
+  });
+
+  it('names how the deck wins from two such lines', () => {
+    const { win: found } = read(
+      [oracle, consult, pact],
+      [combo([oracle.name, consult.name], win), combo([oracle.name, pact.name], win)]
+    );
+    expect(found.primary?.category).toBe('infinite-combo');
+    expect(found.primary?.label).toBe('Combo');
+  });
+});

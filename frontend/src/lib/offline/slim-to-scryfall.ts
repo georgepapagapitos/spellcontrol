@@ -33,7 +33,9 @@ export function slimToScryfall(s: SlimCard): ScryfallCard {
     mana_cost: s.manaCost,
     cmc: s.cmc,
     type_line: s.typeLine,
-    oracle_text: s.oracleText,
+    // Payloads stored before E1247 dropped empty text. A card with a type line
+    // and no faces to hold its text has none.
+    oracle_text: s.oracleText ?? (s.typeLine && !s.faces ? '' : undefined),
     colors: s.colors,
     color_identity: s.colorIdentity,
     keywords: s.keywords ?? [],
@@ -83,7 +85,7 @@ function slimFaceToScryfall(f: SlimCardFace): NonNullable<ScryfallCard['card_fac
     name: f.name,
     mana_cost: f.manaCost,
     type_line: f.typeLine ?? '',
-    oracle_text: f.oracleText,
+    oracle_text: f.oracleText ?? (f.typeLine ? '' : undefined),
     colors: f.colors,
     image_uris: f.imageNormal
       ? {

@@ -190,7 +190,9 @@ function slimCard(card: ScryfallBulkCard, gameChangerNames: ReadonlySet<string>)
     manaCost: card.mana_cost || undefined,
     cmc: typeof card.cmc === 'number' ? card.cmc : 0,
     typeLine: card.type_line || '',
-    oracleText: card.oracle_text || undefined,
+    // "" is a card with no rules text, and must stay one: only a missing field
+    // is text nobody has.
+    oracleText: card.oracle_text,
     colors: card.colors ?? [],
     colorIdentity: card.color_identity ?? [],
     keywords: card.keywords ?? [],
@@ -212,7 +214,7 @@ function slimCard(card: ScryfallBulkCard, gameChangerNames: ReadonlySet<string>)
         name: f.name,
         manaCost: f.mana_cost || undefined,
         typeLine: f.type_line || undefined,
-        oracleText: f.oracle_text || undefined,
+        oracleText: f.oracle_text,
         colors: f.colors,
         imageSmall: faceImages?.small,
         imageNormal: faceImages?.normal,
