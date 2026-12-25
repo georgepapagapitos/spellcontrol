@@ -190,3 +190,25 @@ describe('freshenDeckImages', () => {
     expect(deckPrintingIds([d]).sort()).toEqual([CHIMERA, 'p', 's'].sort());
   });
 });
+
+describe('a row already found fresh', () => {
+  const url = `https://cards.scryfall.io/grid/front/8/1/${CHIMERA}.webp?${OLD}`;
+
+  it('is not read again until a stamp moves', () => {
+    let reads = 0;
+    const cards = [
+      {
+        get imageNormal() {
+          reads++;
+          return url;
+        },
+      },
+    ];
+    expect(freshenCollectionImages(cards)).toBe(cards);
+    const first = reads;
+    expect(freshenCollectionImages(cards)).toBe(cards);
+    expect(reads).toBe(first);
+    setImageVersions({ [CHIMERA]: String(NEW) });
+    expect(freshenCollectionImages(cards)[0].imageNormal).toContain(`?${NEW}`);
+  });
+});

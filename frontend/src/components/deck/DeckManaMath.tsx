@@ -92,9 +92,7 @@ function Rows({
             <span className="deck-manamath-unit"> mana-turns</span>
           </dd>
           <dd className="deck-manamath-sub">
-            {tapped.lands === 0
-              ? 'No land here can enter tapped.'
-              : `Lost on turns 1 to ${TAPPED_TURNS}, ${tapped.lands} ${tapped.lands === 1 ? 'land' : 'lands'} can enter tapped.`}
+            Lost on turns 1 to {TAPPED_TURNS} to lands entering tapped.
           </dd>
         </div>
         <div className="deck-manamath-row">
@@ -124,10 +122,9 @@ function Rows({
         <div className="deck-manamath-body">
           <h6>Tapped lands</h6>
           <p>
-            The deck is played twice on the same shuffles, once as built and once with{' '}
-            {tapped.lands === 1 ? 'its' : `its ${tapped.lands}`} tapped-or-conditional{' '}
-            {tapped.lands === 1 ? 'land' : 'lands'} entering untapped. The loss is the mana the
-            second deck has on turns 1 to {TAPPED_TURNS} that the first doesn't, added up.
+            The deck is played twice on the same shuffles, once as built and once with every land
+            that can enter tapped entering untapped. The loss is the mana the second deck has on
+            turns 1 to {TAPPED_TURNS} that the first doesn't, added up.
           </p>
           <Table
             head={range(TAPPED_TURNS)}

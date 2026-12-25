@@ -2532,3 +2532,19 @@ raised false alarms. When the data can't support a statement, say nothing.
   more infinite lines and no army. With no headline, the paths are listed
   without a "primary" or "Backup paths"; with nothing listed, no section.
   Never "No clear win condition": the detector can't prove there is none.
+- **A few measured facts sit under Deck checks, as "Early game" (E1232).**
+  Three plain sentences at most: when the commander can be cast and how often
+  the first three land drops happen, both "before mulligans" in those words; and
+  how many lands can enter tapped, with the lands one tap away. A chance reads
+  "about 7 games in 10", never a percentage and never "10 in 10". One quiet line
+  says what it assumes (no opponents, draw or play; Brawl is two players, so on
+  the play). A sentence that can't be known is absent, not "n/a": an unfinished
+  deck has no odds; a deck that gets its mana mostly from other cards has no
+  land-drop line. There is no commander line for a commander with X, a cost cut,
+  another way in, a command-zone ability or a cost of seven or more, nor for a
+  deck with a land that costs a land (a bounce land, Lotus Field). Mana that
+  needs something first is left out of those games (`goldfish-limits.ts`). The
+  count of tapped lands is stated here only, so Mana math no longer repeats it.
+  Castable on curve marks a commander's percentage as colors only, so it doesn't
+  read as this figure. The
+  shared page says "this deck", never "your".

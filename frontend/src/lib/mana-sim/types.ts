@@ -268,6 +268,12 @@ export interface ManaSimOptions {
    * candidates. Results come back in `ManaSimResult.probes`, in this order.
    */
   probes?: readonly ManaCost[];
+  /**
+   * Ask only "when can the commanders be cast?": the goldfish never casts them,
+   * so what would pay for them (a one-shot included) is still there on the turn
+   * measured, and no other cost is measured.
+   */
+  holdCommanders?: boolean;
   /** Last turn simulated. Default 10. Castability is measured for mana values up to this turn. */
   maxTurn?: number;
   /**

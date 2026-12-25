@@ -118,3 +118,14 @@ describe('DeckCastability', () => {
     expect(onShowCard).toHaveBeenCalledWith('Massacre Wurm');
   });
 });
+
+describe('DeckCastability and the deck facts', () => {
+  it("says a commander's percentage is about colors only", () => {
+    render(<DeckCastability report={report()} owner />);
+    // The deck facts say how often the commander can be cast; this row's 91% is
+    // a narrower figure and must not read as that one.
+    const notes = screen.getAllByText(/Colors only, once the mana is there/);
+    expect(notes).toHaveLength(1);
+    expect(notes[0].closest('li')?.textContent).toContain('Henzie "Toolbox" Torre');
+  });
+});

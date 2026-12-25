@@ -343,7 +343,8 @@ function landFaceOf(
   deckPage: boolean
 ): LandFace {
   const text = normalise(face.text);
-  const names = [face.name, card.name];
+  // A legend's text calls it by its short name ("Boseiju enters tapped.").
+  const names = [face.name, card.name, face.name.split(',')[0]];
   const identitySet = new Set(['W', 'U', 'B', 'R', 'G'].filter((_, i) => identity & (1 << i)));
   // The deck page counts restricted mana card by card, so its full reading keeps
   // it: left in, the restriction drops the ability, and Unclaimed Territory
