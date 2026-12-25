@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { NextBestMove } from './NextBestMove';
+import { isActionable, NextBestMove } from './NextBestMove';
 import type { NextBestMove as Move } from '@/deck-builder/services/deckBuilder/nextBestMove';
 
 const moves: Move[] = [
@@ -59,65 +59,11 @@ describe('NextBestMove', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('caps the list at 3 rows', () => {
-    const many: Move[] = [1, 2, 3, 4].map((n) => ({
-      id: `m${n}`,
-      tier: 2,
-      title: `Move ${n}`,
-      detail: 'd',
-    }));
-    render(<NextBestMove moves={many} />);
-    expect(screen.queryByText('Move 4')).toBeNull();
-    expect(screen.getByText('Move 3')).toBeTruthy();
+  it('renders nothing when there are no moves: no empty hero', () => {
+    const { container } = render(<NextBestMove moves={[]} />);
+    expect(container.innerHTML).toBe('');
   });
 
-  it('renders the healthy state when there are no moves', () => {
-    render(<NextBestMove moves={[]} />);
-    expect(screen.getByText(/No changes to suggest/)).toBeTruthy();
-  });
-
-  it('holds a placeholder slot while combos are loading', () => {
-    render(<NextBestMove moves={moves} combosLoading />);
-    expect(screen.getByText(/Checking for combos/)).toBeTruthy();
-  });
-
-  it('shows the combo placeholder even with no other moves yet', () => {
-    render(<NextBestMove moves={[]} combosLoading />);
-    expect(screen.getByText(/Checking for combos/)).toBeTruthy();
-    // Not the healthy state — the check is still in flight.
-    expect(screen.queryByText(/No changes to suggest/)).toBeNull();
-  });
-
-  it('drops the placeholder once a combo move is present', () => {
-    const withCombo: Move[] = [
-      ...moves,
-      {
-        id: 'combo-x',
-        tier: 3,
-        title: 'Complete a combo',
-        detail: "You're one card from Infinite mana.",
-        navigateTo: 'power',
-        focus: 'combos',
-      },
-    ];
-    render(<NextBestMove moves={withCombo} combosLoading />);
-    expect(screen.queryByText(/Checking for combos/)).toBeNull();
-  });
-
-  it('omits the placeholder when the list is already full (no room)', () => {
-    const three: Move[] = [1, 2, 3].map((n) => ({
-      id: `m${n}`,
-      tier: 2,
-      title: `Move ${n}`,
-      detail: 'd',
-    }));
-    render(<NextBestMove moves={three} combosLoading />);
-    expect(screen.queryByText(/Checking for combos/)).toBeNull();
-  });
-
-  // E415: every numbered step has an action. On the tab a move points at, a
-  // move with a focus opens that part of the tab instead of losing its button;
-  // a move with nowhere to go is a note under the steps, not a numbered step.
   it('gives a same-tab move with a focus a Show action', () => {
     const onNavigate = vi.fn();
     const fit: Move[] = [
@@ -131,27 +77,14 @@ describe('NextBestMove', () => {
       },
     ];
     render(<NextBestMove moves={fit} onNavigate={onNavigate} currentView="tune" />);
-    fireEvent.click(screen.getByRole('button', { name: /Show upgrades/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Show cards/ }));
     expect(onNavigate).toHaveBeenCalledWith('tune', 'upgrade');
   });
 
-  it('renders a move with no action as a note, not a numbered step', () => {
-    const withNote: Move[] = [
-      ...moves,
-      {
-        id: 'limited-data',
-        tier: 3,
-        title: 'Limited data',
-        detail: 'Some sub-scores were excluded.',
-      },
-    ];
-    const { container } = render(
-      <NextBestMove moves={withNote} onNavigate={vi.fn()} currentView="stats" />
-    );
-    expect(container.querySelectorAll('.next-best-move-row')).toHaveLength(2);
-    expect(container.querySelector('.next-best-move-note')?.textContent).toContain('Limited data');
-    for (const row of container.querySelectorAll('.next-best-move-row')) {
-      expect(row.querySelector('button')).toBeTruthy();
+  it('gives every row at most one button', () => {
+    render(<NextBestMove moves={moves} onNavigate={vi.fn()} onApply={vi.fn()} />);
+    for (const row of document.querySelectorAll('.next-best-move-row')) {
+      expect(row.querySelectorAll('button').length).toBeLessThanOrEqual(1);
     }
   });
 
@@ -222,11 +155,20 @@ describe('NextBestMove', () => {
       navigateTo: 'deck',
     };
     const { rerender } = render(<NextBestMove moves={[under]} onFill={onFill} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Fill' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fill the deck' }));
     expect(onFill).toHaveBeenCalledOnce();
 
     rerender(<NextBestMove moves={moves} onFill={onFill} />);
-    expect(screen.queryByRole('button', { name: 'Fill' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Fill the deck' })).toBeNull();
+  });
+});
+
+describe('isActionable', () => {
+  // A move with nothing to do is never shown as a row.
+  it('keeps a move with a card, a fill or a place to go', () => {
+    expect(isActionable(moves[0], 'tune')).toBe(true);
+    expect(isActionable(moves[1], 'tune')).toBe(true);
+    expect(isActionable({ id: 'x', tier: 3, title: 't', detail: 'd' }, 'tune')).toBe(false);
   });
 });
 

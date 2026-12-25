@@ -53,6 +53,12 @@ export function noteEdhrecOutage(down: boolean): void {
   outageUntil = down ? Date.now() + OUTAGE_MS : 0;
 }
 
+/** A Retry the user pressed: ask our backend again now, whatever the last answer. */
+export function forgetEdhrecCooldown(): void {
+  proxyDownUntil = 0;
+  outageUntil = 0;
+}
+
 /** Tests only: forget that the backend was unreachable, the outage window,
  *  and the request spacing, which a fake-timer test leaves ahead of the real
  *  clock. */

@@ -149,8 +149,8 @@ the pure `lib/coach/upgrade-plan.ts`.
   untouched is the failure this rules out.
 - **Basics are protected:** a fetch land never replaces a basic, and basics
   stay at or above the fetch lands that need them.
-- **Entry is one 48px row at the top of Coach** (`.upgrade-plan-entry`), never a
-  panel above the feed ([§ Index-page insight strips](components.md#index-page-insight-strips-ux-334)). A precon added to the
+- **Entry is the "Have a budget?" box** on Coach, after the card sections, with
+  **Plan upgrades**: never above the cards. A precon added to the
   collection offers "Plan upgrades" beside "Open deck", which lands on
   `?view=tune&plan=1`.
 - **The Add cards shell:** a fixed-height bottom sheet below 1024px, two panes
@@ -1546,104 +1546,83 @@ The mapping is a pure exported function `saltBandWord(salt)` in `SaltiestPanel.t
 
 ## Suggestion feeds (Coach tab — UX-401)
 
-The Coach tab (`?view=tune`) is the one prescriptive surface: a ranked,
-filterable list of moves the user can apply to improve their deck. The
-design rulings below are binding for any future work on the feed.
+The Coach tab (`?view=tune`) is the one prescriptive surface. It opens on cards,
+not on filters (owner-approved rebuild, 2026-12-25). `components/deck/CoachFeed.tsx`
+composes it.
 
 ### Tab posture (UX-402)
 
-The tab reads top-to-bottom as **verdict → work surface → catalog → extras**,
-and every zone wears the panel vocabulary the other analysis tabs already use:
+Top to bottom, and nothing else comes above the first card:
 
-1. **Next best move** hero — the verdict. Always expanded, max 3 moves.
-   **Every numbered step has an action** (2026-09-25, E415): Add, Fill, a
-   jump to another tab, or, when the move points at the tab you are on, a
-   "Show upgrades" / "Show gaps" button that opens that lane. A move with
-   nothing to do ("Limited data") is a muted note under the steps, never a
-   numbered step with an empty right edge.
-   The steps are hairline rows inside the hero, not boxes inside a box; the
-   first step leads by its filled, tier-colored rank chip and a larger
-   title, not by a lifted card with a colored edge.
-2. **"Suggestions" panel** — the feed (chips + strips + rows) sits inside the
-   shared `.deck-stats-panel--wide` chrome with a `.deck-stats-panel-title`
-   header. A bare chips-and-rows zone on the bento reads as an unstructured
-   wall; the panel chrome is what gives the tab the same scannable hierarchy
-   as the Stats/Power bentos.
-3. **Browse catalog** (`Browse all EDHREC suggestions` disclosure) — sits
-   **after** the Suggestions panel, never between the filter chips and the
-   rows they filter (there its summary read as a heading for the
-   feed below it).
-4. **AI strips** — both Coach-tab AI panels take the E244 insight-strip
-   posture (see "AI-written content"); a list surface never mounts a full AI
-   panel uninvited.
+1. **The fact-based move**, only when there is one (too many or too few cards, a
+   color nothing makes, a combo one card short, Bracket Fit): one plain row, a
+   3px tier edge and one button (`NextBestMove`). No hero, no rank number, no
+   "nothing to do" box. A second or third move folds into "Also worth doing".
+2. **Cards to try** (`h2`) with the switch **Only cards I own** (`SwitchRow`
+   with `track`: beside a title the word "Off" alone does not read as a control).
+   Every lane except lands, in the order the ranker gives, as `CoachRow`s. A
+   land that has a swap under "Better lands" is not also listed here as an add.
+3. **Better lands**: the same rows.
 
-**The feed shows one bounded page.** `ROW_CAP` (8) rows render, then a
-full-width quiet **"Show all N suggestions"** expander (chevron flips,
-`aria-expanded`, 44px coarse target) reveals the rest; it re-collapses
-whenever the lane or a cross-cutting toggle changes. An unbounded "All" lane
-rendered 30–60 rows and buried the catalog and the AI surfaces — progressive
-disclosure is the overflow-ladder rung for a ranked feed: the ranking already
-promises the best rows are the first ones.
+The tab runs the page width (no bento cap), so it lines up with the header and
+the tab line. Fold titles are bold. 4. **Cards you could cut**, when the engine has cuts: the same rows, each with
+its reason. 5. **Have a budget?**, one box with **Plan upgrades** (opens the plan sheet). 6. **Folds** (the kit's `Disclosure`, closed): Less common picks, {Theme}
+cards, Cheaper versions, Cards you own that stand in, From your other
+decks, Finishes a combo, Fit your bracket, Also worth doing, Everything
+EDHREC lists for {commander}, Hidden for this deck. A fold renders only when
+it has something, and mounts nothing until opened. The folds are **views** of
+the ranked list, so a card can show in "Cards to try" and in one fold. 7. **AI strips** (the E244 insight-strip posture, see "AI-written content") sit
+below the folds.
+
+A deep link (`tuneFocusLane`: fill-gaps, upgrade, lands, budget, collection,
+bracket-fit) scrolls to its section or opens its fold.
+
+**Four rows, then "Show N more"** (`btn-link`, `aria-expanded`), per section and
+per fold. Rows never reorder after paint.
 
 ### Row anatomy
 
-Every suggestion row is a `DeckCardRow` instance and contains, from left to
-right:
+`components/deck/CoachRow.tsx` is the Coach's own row. `DeckCardRow` stays the
+dense anatomy of the Add panel, similar cards and the upgrade plan; do not bend
+one into the other.
 
-1. **Thumbnail** — card art (CDN, cached via `useCardThumb`). Tap opens the
-   card carousel (the complement view). On a swap row, the outgoing card art
-   sits left of an arrow, dimmed.
-2. **Body** — card name (bold, `--text-sm`) + verdict chip(s) (shared
-   `VerdictBadge`) + plain-English reason (`--text-xs`, `--text-secondary`,
-   3-line clamp). Inclusion % is hue-tinted per the verdict badge's
-   red-<10%-only rule. The body text is **non-interactive** — only the
-   thumbnail, action buttons, and the optional **Why disclosure** toggle
-   (below) are tap targets. The reason line gets an optional expandable
-   breakdown when the change carries `whyFactors` (see Why disclosure).
-3. **Secondary action (Fit?)** — an outline rect button (secondary-action
-   style: `--surface` bg, `--border` border, `--radius`) rendered just before
-   the primary action on every **add** and **swap** row. Absent on cut rows.
-   Aria-label: "Will {name} fit this deck?". Minimum 36px touch target on
-   coarse pointers. Tapping opens the `CardFitPanel` audition for the incoming
-   card; on swap rows the outgoing card is pre-seeded as the first cut
-   suggestion (`pinnedCutName` prop).
-4. **Primary action** — accent-fill rect (`deck-card-row-act`). Verb = "Add",
-   "Swap", or "Cut" per the `change.type`. On apply-success the row exits with
-   the **row-leave animation** (see Motion below).
+1. **The whole card** (5.75rem wide, lazy), not an art crop. It and the name open
+   the card preview; the name is the keyboard's way in (the picture is
+   `aria-hidden`, `tabIndex -1`).
+2. **The name** (`h3`).
+3. **One measured fact, or no line at all** (`lib/coach/coach-row-copy.ts`,
+   `rowReason`): "Adds ramp.", "Often played with Beast Whisperer.", "Replaces a
+   Forest. Adds black and keeps green.", "One of 6 board wipes.", "Cheaper than
+   Sol Ring." No grade ("a staple", "a better land"), no ranking ("the weakest")
+   and no target ("more than the deck needs"). Every line ends with a full stop.
+   The commander is never named in "Often played with" (the facts line covers
+   it), and two names with commas of their own are cut to one.
+   A paired cut's row holds one sentence about the card leaving, then "Swap in
+   X"; the case for the incoming card is in the preview. A theme fold is named
+   by its first word ("Graveyard cards").
+4. **One line of facts** (`rowFacts`, a `SeparatedList`): "34% of Lathril decks ·
+   $17.84", or "You own this", or "In another of your decks"; "Game Changer" and
+   "AI agrees" when true. A committed copy whose loss leaves another deck short
+   says that line in the warn ink instead.
+5. **One button**: Add (filled), Swap, Cut or Move in (outlined). Its accessible
+   name includes the card ("Add Seedborn Muse", "Cut Skull Prophet and add
+   Gilded Lotus").
 
-Never hand-roll a suggestion row outside `DeckCardRow` — the primitive owns
-the thumb, badges, reason, and action layout.
+Two-up from a 52rem feed; below 21em (a 320px phone, or 200% text) the button
+takes its own line under the words.
 
-**Suggestion row badges (2026-12-15, E1164).** The row reads name first: the
-name and its mana cost lead, and the badges (Game Changer, role, Synergy,
-Owned, In other deck, confidence, Combo) follow as one group
-(`.deck-card-row-badges`) in that order. From 600px the group sits beside the
-name where it fits; below 600px it always takes the line under the name, so
-every row's badges start at the same edge and one badge ("Owned") never drops
-alone under a long name. A badge wraps whole inside the group, never
-mid-label.
+**Everything else is in the preview** (`CoachCardDetail` as the panel's lead
+section, the actions in its bar): why in full with its factors, what it
+replaces, the price, the other owned stand-ins, Compare with the replaced card,
+Fit & cut, and **Not for this deck**. Nothing the row dropped may be further than
+two taps. The preview drops any factor marked `claim` in `why-factors.ts`.
 
-### The feed is a table (2026-09-25, E415)
+**The row menu has no ⋮.** Right-click, the Context Menu key and Shift+F10 on a
+row open it (§ Verbs, Menus); its item is **Not for this deck**.
 
-The Suggestions panel's rows are hairline rows, not bordered cards inside the
-panel ([§ Surfaces: one frame](../STYLE_GUIDE.md#layout-system-t135--one-build-of-each-pattern-every-screen)). From a 48rem feed each row is a grid with a
-quiet column header (Card / Why / Played in): the art, the name with its
-chips, the why (reason, "AI agrees", Why this?), the played-in cell (the
-tinted "In 71% of Sram decks" over a `MeterBar` in the same `inclusionColor`,
-one scale down the column), then Fit & cut and the primary action. The row
-body steps aside with `display: contents` so its parts land in their columns;
-the art column widens to fit a swap's out → in pair when the list has one.
-Under 30rem the body takes the row's full width and the actions sit on their
-own line at the right.
-
-- **The thumb is the art crop** (`DeckCardRow artThumb`, 52px wide at 4:3),
-  not a whole card shrunk to 42px. The swap panels keep the card.
-- **Synergy is a chip, only above zero:** `Synergy +34%` in the accent
-  `VerdictBadge`. EDHREC's synergy is a −1..1 fraction; `synergyPct` in
-  `lib/coach/why-factors.ts` is the one conversion. Printing it rounded bare put a
-  green "+0% synergy" on every row.
-- **The rows name the commander by its short name** ("Sram", not "Sram,
-  Senior Edificer"), so the played-in line holds one line in its column.
+**Words.** A Coach string says only what the data holds, in a player's words:
+"Often played with X" (lift), never "Lifted by"; no "Synergy +28%", "Off-meta",
+"Fix gaps", "Lean into" or "Stand-ins". `CoachFeed.test.tsx` guards this.
 
 ### Add cards rows: a problem segment, only when there is one (2026-10-10, E356)
 
@@ -1968,59 +1947,14 @@ engine live in the deck's own cards (the synergy classifier, three or more on
 the axis), or this commander's decks play it more than others in its colors.
 Lift and similar alone filled the lane with fast mana any deck takes.
 
-### Filter-chip row
-
-A row of `var(--radius)`-rect toggle chips (aria-pressed — these ACT on the
-feed, so shape-language puts them in the rect tier, not the 999px label
-tier) sits above the feed. Rules:
-
-- Chips wrap (`flex-wrap: wrap`), never clip — a narrow phone adds a second
-  line, not horizontal overflow (control-row rule from the Toolbars section).
-- A chip is hidden when its count is zero (except "All").
-- Count badges inside chips are `--text-muted` when inactive, `--accent` when
-  the chip is pressed.
-- The `f` key cycles chips in order (All → first non-zero chip → … → wrap),
-  guarded by `isTypingTarget`. Register it under the "Coach" section of the
-  `?` overlay via `useRegisterShortcuts`.
-
-**Cross-cutting toggles join the same row, styled identically, but stay out
-of the lane set (E64).** "Off-meta" (spicy/off-the-beaten-path picks,
-`lib/deck-analysis/inclusion-label.ts`'s `classifyInclusion(...).kind === 'offmeta'`) can
-appear in _any_ lane, not one of them, so it isn't a `FilterId` — it's an
-independent boolean that narrows whichever lane is active, the same
-relationship "Owned only" already has to the lane set. It reuses
-`.coach-feed-filter-chip` verbatim (same rect, same count-badge treatment)
-rather than inventing a second toggle style, but: it does **not** join the
-`f`-key cycle (that cycles lanes only), and it gets its own
-`isOffMetaEmpty`-style empty-state branch (mirroring `isOwnedEmpty`'s "name
-what actually hid it + one-tap relax" pattern) rather than falling through to
-the generic "no suggestions" message when it's the toggle, not the lane,
-that emptied the view. Renders nothing at zero count, same as any lane chip.
-A future cross-lane toggle (not a new lane) follows this precedent, not the
-lane-chip one.
-
-**"Lean into" is a free re-order, and says so (E260).** A second chip row under
-the filters (`CoachLeanStrip`) offers up to three themes the visible rows
-serve: the commander's abilities (labelled as the why-it-fits pills are,
-matched by the pill text or by tagger tag for thin rows) and the deck's own
-engine axes. Choosing one moves the rows that serve it to the top (stable,
-cuts untouched) and prints "Leans into ..." on each. It is a re-rank of rows
-the feed already holds, never a filter on the AI refine pool: pool names feed
-`hashRefineInput`, so narrowing it would spend a reading. The resting hint
-reads "Free. Re-orders this list and doesn't use an AI reading", and the row
-carries no AI marker, so it never reads as a spend. `CoachFeed.lean.test.tsx`
-pins that the refine request is byte-identical with the lever on.
-
 ### Cuts are separated
 
-Cut suggestions **never interleave** with add/swap rows. They live behind the
-**"Cuts" filter chip** — a pseudo-lane keyed on `change.type`, deliberately
-excluded from "All" (trimming is a different intent than improving), and
-`ownedOnly` never applies to it (every cut is a card already in the deck).
-Mixing cuts into an adds feed reads as noise and makes it unclear whether a
-row is an opportunity or a warning. (An earlier revision described a
-`<details>` disclosure at the feed's end; the shipped design has always been
-the chip lane — this section was stale until the UX-402 posture pass.)
+Cuts never sit among the cards to try: they have their own section, and "Only
+cards I own" never applies to it (every cut is a card already in the deck). The
+themes ("Lifegain cards", E260) are folds that list the rows serving them.
+They are a view of the list, never a filter on the AI refine pool: pool names
+feed `hashRefineInput`, so narrowing it would spend a reading
+(`CoachFeed.lean.test.tsx` pins that the refine request is byte-identical).
 
 ### The Cuts lane shows each cut with its best replacement (E540 S6, 2026-10-06 ruling)
 
@@ -2028,13 +1962,11 @@ the chip lane — this section was stale until the UX-402 posture pass.)
 cut on its own appears only to fix a broken rule: over the card count, over
 budget, over a bracket or Game Changer limit, or a banned card."
 
-- **The row is a swap that leads with the cut.** It is a `DeckCardRow` swap
-  (`change.pairedCut`): the cut card's dimmed art, an arrow, the replacement's
-  art, and a line above the replacement's name reading "Cut {X}, add". One
-  action, aria-labeled "Cut {X} and add {Y}", does both through the page's
-  swap path; the leave animation and Undo are the ordinary ones. There is no
-  "Fit & cut" on it (the cut is already chosen), and its Why disclosure reads
-  "Why this swap?".
+- **The row leads with the cut.** It is a `CoachRow` of the card leaving, the
+  reason under it, the facts line starting "Swap in {Y}", and one Swap button
+  named "Cut {X} and add {Y}" that does both through the page's swap path; the
+  leave animation and Undo are the ordinary ones. There is no "Fit & cut" on it
+  (the cut is already chosen).
 - **The words are at most two plain sentences**: why the cut is the weaker card,
   then why the replacement is better ("Awakening is rarely played with this
   commander. Starfield of Nyx is in 18% of this commander's decks."). The
@@ -2067,30 +1999,30 @@ budget, over a bracket or Game Changer limit, or a banned card."
   measured as a wash, so only the pairing is new. Rows are scored in that order
   and scored rows come first; anything unscored by the budget keeps today's
   order below them.
-- **Loading.** The lane shows the existing skeleton until the pairing lands, at
-  most about 4 s (`CUT_PAIRING_BUDGET_MS`), the scorer yielding to the page every
-  40 ms. The verdicts land in one batch, so **rows never reorder after paint**.
-  The chip shows no number while it runs, then the lane's count. After an apply
-  the last verdicts stay on screen until the new ones land.
+- **Loading.** The section shows the existing skeleton until the pairing lands,
+  at most about 4 s (`CUT_PAIRING_BUDGET_MS`), the scorer yielding to the page
+  every 40 ms. The verdicts land in one batch, so **rows never reorder after
+  paint**. After an apply the last verdicts stay on screen until the new ones
+  land.
 - **States.** Loading: the skeleton. Empty (every cut lacked a replacement):
-  "Nothing to cut. No weak card here has a better one to take its place." while
-  the lane is open (the chip itself disappears at zero, like every lane). Can't
+  "Nothing to cut. No weak card here has a better one to take its place." A
+  deck with no cuts at all has no section. Can't
   score this deck (no EDHREC page, a thin page, no commander): today's cut rows
   with a one-line note, never a blank lane. Error: today's rows, a note and
   "Retry".
 
 ### Collection lane — owned alternatives
 
-The collection lane ("Stand-ins") shows one **primary** row per missing staple —
+The collection lane (the "Cards you own that stand in" fold) shows one **primary** row per missing staple —
 the single best owned card that fills it — to keep the feed scannable. When the
 collection holds runner-up owned cards for the same staple, the primary row
 carries an **"N other owned options"** disclosure (`SubstituteOptions`),
 collapsed by default, that expands the ranked alternatives as nested
 `DeckCardRow`s (each with its own grounded `WhyBreakdown`). Rules:
 
-- **Best pick stays in the flat feed; alternatives are opt-in** under the
-  expander — never flatten all owned options into the feed (it buries the
-  recommendation and double-lists the same physical copy).
+- **Best pick stays in the list; alternatives are opt-in** under the expander,
+  which lives in the row's preview — never flatten all owned options into the
+  list (it buries the recommendation and double-lists the same physical copy).
 - The expander toggle matches the Why-disclosure vocabulary (chevron, sentence
   case, 44px coarse target, hover-gated, focus ring); the alternatives sit under
   a logical-inline grouping rail (`border-inline-start`), modest indent — no deep
@@ -2143,24 +2075,17 @@ animation entirely:
 Every suggestion row (Coach, Swap this card, Similar cards, the Add panel's
 suggestions, combos and Hidden gems) can be turned down for the open deck.
 
-- **It is the row's own ⋮ menu, one item: `Not for this deck`.** Not a second
-  always-visible button beside the apply: the apply stays the one loud action,
-  and a dismissal is a quiet, rarer verb. That is the right-click contract
-  (§ Verbs, Menus) applied as written: the menu opens on a right-click, the
-  Context Menu key and Shift+F10 too, and `SuggestionDismissMenu` is the one
-  component that renders it. The ⋮ rests hidden under a fine pointer and shows
-  on row hover or focus; it is always visible on touch. Its slot keeps its
-  width, so nothing shifts when it appears. It **closes the row**, after the
-  meta and the apply, in every list: in the Add panel it used to sit before
-  the meta, whose width varies by card, and wandered from x 384 to 560 down
-  one list (2026-12-15). It sits inside the row's trailing group, so under
-  480px, where that group takes the row's second line, the ⋮ goes with it.
-- **The Coach table's action tracks have floors, not `auto`.** Each row is its
-  own grid, so an `auto` track sized to its own row: a Move in row with no
-  Fit & cut handed the two `fr` tracks 24px and its reason started right of
-  every other row's. `minmax(5rem, auto)` and `minmax(5.5rem, auto)` fit the
-  labels, so an empty cell keeps its track and the columns hold down the
-  list; the buttons sit at their track's end.
+- **A Coach row has no menu**: "Not for this deck" is in the preview its name and
+  picture open (2026-12-25). Elsewhere (Swap this card, Similar cards, the Add
+  panel) it is the row's own ⋮ menu, one item, not a second always-visible
+  button beside the apply: a dismissal is a quiet, rarer verb. The menu opens on
+  a right-click, the Context Menu key and Shift+F10 too (§ Verbs, Menus), and
+  `SuggestionDismissMenu` is the one component that renders it. The ⋮ rests
+  hidden under a fine pointer and shows on row hover or focus; it is always
+  visible on touch. Its slot keeps its width, so nothing shifts when it appears.
+  It **closes the row**, after the meta and the apply. In the Add panel it sits
+  inside the row's trailing group, so under 480px, where that group takes the
+  row's second line, the ⋮ goes with it.
 - **44px is a ghost, not a box** (dense-row rule): 24px at a fine pointer, a 44px
   `::after` on touch, inside a row that is already 44px tall.
 - **It hides at once and says so with Undo**: a toast `Hid {card} from this
@@ -2190,8 +2115,8 @@ deck names, so the `In other deck` chip is dropped on that row (it stays where
 there is no line). Only the role-loss case takes the warn ink; `Taking it leaves
 a slot to refill there.` is plain secondary text. Cube-only holds say nothing.
 
-Under the lane's rows, `Best buys for these slots` lists at most two cards the
-player does not own, ranked by the objective's gain per dollar (price floored at
+Under the cut rows, the fold "Cards worth buying for these slots" lists at most
+two cards the player does not own, ranked by the objective's gain per dollar (price floored at
 $0.25). A card with no price is never guessed: it is counted in a closing line
 (`1 more has no price yet and isn't ranked.`). Each row states its price plainly under it (`Costs $3.72 · Best gain per dollar`), never as a signed delta. Loading reads `Looking for buys
 worth the money.`; nothing found reads `Nothing you'd have to buy beats what you
@@ -2200,11 +2125,14 @@ already stands on its own.
 
 ### Empty states
 
-| Situation                                            | Copy                                                                                                                                         |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| No suggestions at all (deck is tuned)                | "Nothing to coach — this deck looks tuned." + hint: "Your deck is well-covered. Try adjusting your bracket target or browsing themes below." |
-| A filter chip returns zero rows but other rows exist | "No {filter} suggestions right now." (inline, no doors)                                                                                      |
-| Analysis still pending and no changes yet            | Skeleton (`deck-analysis-skeleton` pattern — see Deck-analysis tabs section)                                                                 |
+| Situation                                 | Copy                                                                                        |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------- |
+| No suggestions at all (deck is tuned)     | "Nothing to coach. This deck looks tuned." + "Try another power bracket, or browse themes." |
+| The deck's settings hid them all          | "Nothing to coach within this deck's settings." + the setting                               |
+| The player hid them all                   | "You hid every suggestion for this deck." + "Show them again under Hidden for this deck."   |
+| "Only cards I own" emptied a section      | "All N suggestions are cards you don't own yet." + "Show cards I don't own"                 |
+| Lookups didn't finish                     | `LoadError` partial, with Retry                                                             |
+| Analysis still pending and no changes yet | Skeleton (`deck-analysis-skeleton` pattern), the move above it when there is one            |
 
 ## AI-written content (T96, extended T102)
 

@@ -125,6 +125,11 @@ export interface Change {
    *  Optional: budget-swap rows convey tier + savings via the confidence badge
    *  and price delta instead, so they carry no reason. */
   reason?: string;
+  /** A paired cut: the one sentence about the card leaving. `reason` adds why the
+   *  card coming in, which only the preview shows. */
+  cutFact?: string;
+  /** A bare cut that fixes a rule the deck breaks: `reason` is the rule. */
+  repair?: boolean;
   /** Optional structured breakdown behind `reason` — the engine's grounded,
    *  tone-tagged factors, rendered as the tappable <WhyBreakdown> disclosure.
    *  Every lane adapter populates it from its engine's own signals. */
@@ -188,8 +193,20 @@ export interface Change {
   comboPieces?: number;
   /** Combos lane: a two-card line that counts toward the combo floor (not one Spellbook rates Exhibition or Core), which floors a deck at Bracket 4 by itself (deck-metrics' floorsAtFourAlone). */
   comboEarly?: boolean;
+  /** No rate on the row, but the commander's page was read and the card is under
+   *  2% there or not listed (an engine pick found by card text). */
+  rare?: boolean;
+  /** Budget swaps: the play rate of the card being replaced. */
+  outInclusion?: number;
   /** EDHREC synergy delta. Secondary signal; can be negative. */
   synergy?: number;
+  /** Gap staples: cards in this deck that decks play it alongside, strongest first (lift). */
+  liftedBy?: string[];
+  /** Collection lane: the staple this owned card does the job of. */
+  standsInFor?: string;
+  /** Lands lane: color words the incoming land adds over the one it replaces,
+   *  and the ones the deck is short on. */
+  landColors?: { adds: string[]; short: string[] };
   /** Game-changer (bracket-relevant high-power) — must survive (protection + correctness). */
   isGameChanger?: boolean;
   /** Native-engine load-bearing synergy axis card — drives the "Synergy" accent. */
@@ -292,6 +309,7 @@ export function fromSynergySuggestion(s: SynergySuggestion, ownership?: ChangeOw
     deltaPrice: parsePrice(s.price ?? null) ?? undefined,
     priceCurrency: s.priceCurrency,
     inclusion: s.inclusion,
+    rare: s.inclusion === undefined || undefined,
     isThemeSynergy: true,
     group: s.axisLabel,
     axis: s.axis,
@@ -333,6 +351,7 @@ export function fromGapCard(g: GapAnalysisCard, ownership?: ChangeOwnership): Ch
     roleLabel: g.roleLabel,
     inclusion: g.inclusion,
     synergy: g.synergy,
+    liftedBy: g.liftedBy,
     cmc: g.cmc,
     typeLine: g.typeLine,
     imageUrl: g.imageUrl,
@@ -512,6 +531,7 @@ export function fromSubstituteRow(r: SubstituteRow): Change {
     lane: 'collection',
     name: r.usedName,
     reason: r.reason,
+    standsInFor: r.wantedName,
     whyFactors: r.whyFactors,
     ownership: 'owned',
     role: r.wantedRole,
@@ -543,17 +563,17 @@ export function fromCrossDeckMove(move: CrossDeckMove): Change {
 }
 
 /**
- * A genuine "spicy" off-meta pick (E88): no EDHREC play-rate evidence. Only
- * lanes that come FROM EDHREC-rated candidates can be off-meta; a combo
- * completion is proven by the combo, a Your-decks move is a card you already
- * own moving over, and a basic land is in every deck, so none of them carries
- * a play-rate to be missing.
- * The one rule behind both the row's "Off-meta" chip and the feed's count.
+ * A card really known to be rare or absent with this commander: a measured rate
+ * under 1%, or an engine pick the page was read for (`rare`). A rate nobody
+ * looked up (a stand-in, a land) is unknown, not rare. A combo completion is
+ * proven by the combo, a Your-decks move is a card you already own moving over,
+ * and a basic land is in every deck, so none of those is called rare either.
+ * The one rule behind both the row's "Off-meta" chip and the feed's fold.
  */
 export function isOffMetaChange(change: Change): boolean {
   if (change.lane === 'combos' || change.lane === 'decks') return false;
-  // A basic land has no play rate to be missing: every deck runs them.
   if (/\bBasic\b/.test(change.typeLine ?? change.card?.type_line ?? '')) return false;
+  if (typeof change.inclusion !== 'number') return !!change.rare;
   return classifyInclusion(change.inclusion).kind === 'offmeta';
 }
 
@@ -592,6 +612,7 @@ export function mergeImprove(changes: readonly Change[]): Change[] {
       ...winner,
       isThemeSynergy: prior.isThemeSynergy || c.isThemeSynergy || undefined,
       inclusion: winner.inclusion ?? prior.inclusion ?? c.inclusion,
+      rare: prior.rare || c.rare || undefined,
       synergy: winner.synergy ?? prior.synergy ?? c.synergy,
     });
   }
@@ -708,6 +729,10 @@ export function fromLandUpgradeMove(move: LandUpgradeMove, ownership: ChangeOwne
       outName: move.outName,
     }),
     ownership,
+    landColors: {
+      adds: move.addsColors.map((c) => COLOR_NAME[c] ?? c),
+      short: move.fixesShortColors.map((c) => COLOR_NAME[c] ?? c),
+    },
     role: 'land',
     roleLabel: 'Lands',
     deltaScore: move.inScore - move.outScore,
@@ -826,6 +851,7 @@ export function fromCostSwapRow(row: CostSwapRow, ownership?: ChangeOwnership): 
     priceCurrency: row.currency,
     confidence: row.confidence,
     inclusion: row.suggestionInclusion,
+    outInclusion: row.currentInclusion,
     cmc: row.suggestionCmc,
     whyFactors: buildBudgetSwapFactors({
       confidence: row.confidence,

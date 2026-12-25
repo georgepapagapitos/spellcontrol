@@ -52,20 +52,11 @@ describe('DeckCardRow', () => {
     expect(screen.getByText('Synergy')).toBeTruthy();
   });
 
-  it('shows the art crop when asked, for the Coach table', () => {
-    const { container } = render(
-      <DeckCardRow
-        artThumb
-        change={add({ imageUrl: 'https://cards.scryfall.io/normal/front/a/b/sol.jpg' })}
-      />
-    );
-    expect(container.querySelector('.deck-card-row-art--crop img')?.getAttribute('src')).toBe(
-      'https://cards.scryfall.io/art/front/a/b/sol.webp'
-    );
-  });
-
-  it('renders "Off-meta" when inclusion is undefined', () => {
-    render(<DeckCardRow change={add({ inclusion: undefined })} />);
+  it('renders "Off-meta" only when the rate is known to be low, never when unread', () => {
+    const { unmount } = render(<DeckCardRow change={add({ inclusion: undefined })} />);
+    expect(screen.queryByText('Off-meta')).toBeNull();
+    unmount();
+    render(<DeckCardRow change={add({ inclusion: undefined, rare: true })} />);
     expect(screen.getByText('Off-meta')).toBeTruthy();
   });
 
@@ -237,7 +228,6 @@ describe('DeckCardRow thumbnail printing', () => {
     useCollectionStore.setState({ cards: [sld] });
     const { container } = render(
       <DeckCardRow
-        artThumb
         change={add({
           name: 'Tireless Provisioner',
           imageUrl: 'https://cards.scryfall.io/normal/front/d/e/default.jpg',
@@ -245,7 +235,7 @@ describe('DeckCardRow thumbnail printing', () => {
       />
     );
     expect(container.querySelector('.deck-card-row-art img')?.getAttribute('src')).toBe(
-      'https://cards.scryfall.io/art/front/a/b/ab12cd34.webp?1'
+      'https://cards.scryfall.io/grid/front/a/b/ab12cd34.webp?1'
     );
     // The carousel resolves through the same function, so it opens on this copy.
     expect(bestOwnedCopyByName('Tireless Provisioner')?.scryfallId).toBe(sld.scryfallId);

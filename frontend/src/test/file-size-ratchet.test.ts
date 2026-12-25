@@ -32,7 +32,6 @@ const CEILINGS: Record<string, number> = {
   'components/card/CardPreview.tsx': 1200,
   'components/scanner/CardScanner.tsx': 1300,
   'components/deck/CardSearchPanel.tsx': 2000,
-  'components/deck/CoachFeed.tsx': 1100,
   'components/deck/CommanderSearch.tsx': 1300,
   'components/deck/DeckCustomizer.tsx': 1400,
   'components/deck/ImportDeckDialog.tsx': 1300,

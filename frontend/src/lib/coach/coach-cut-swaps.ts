@@ -158,42 +158,49 @@ export function repairCopy(repairs: readonly string[]): string {
   return 'The deck breaks a rule you set, and this cut fixes it.';
 }
 
+const MORE_HERE = 'is played more with this commander than in other decks of its colors';
+
 /** The swap record is written for a move already made; a proposal reads in the present. */
 function present(s: string): string {
   return (
     s
-      .replace(/was in only 0% of this commander's decks/, "isn't played with this commander")
+      .replace(/was in only 0% of this commander's decks/, "isn't on this commander's EDHREC page")
       // The generation copy's article: "an static-speed answer".
       .replace(/\ban ([b-df-hj-np-tv-z]\w*-speed)/, 'a $1')
       // The feeders are a list of up to three names: the row has no room for it (a 3-line reason).
       .replace(/ \(fed by [^)]*\)/, '')
-      .replace(/\bwas in only\b/, 'is in only')
+      .replace(/\bwas in only\b/, 'is in')
+      .replace(/\bis rarely played with this commander\b/, "isn't on this commander's EDHREC page")
       .replace(
-        /\bsat in a part of the curve that was already crowded\b/,
-        'sits in a part of the curve that is already crowded'
+        /\bis played more than its colors usually are here\b/,
+        'is played more with this commander than in other decks of its colors'
       )
+      // With a second reason beside it, that long one is left out: the row is short.
+      .replace(new RegExp(`^.+? ${MORE_HERE} and the swap`), 'The swap')
+      .replace(new RegExp(`${MORE_HERE} and `), '')
+      .replace(new RegExp(` and ${MORE_HERE}`), '')
+      // The count it moves is measured; the number it aims for is a target.
+      .replace(/ \(aiming for \d+\)/g, '')
       .replace(/\bwould have cost\b/, 'would cost')
   );
 }
 
-/** Why the card leaving is the weaker one, from the legacy cut's own label when the record has none. */
+/**
+ * The measured fact about the card leaving, from the legacy cut's own label when
+ * the record has none; empty when the label is only the analysis's verdict.
+ */
 function weakerFromLegacy(cut: Change, outName: string): string {
   const reason = cut.reason ?? '';
-  const excess = reason.match(/^Excess (.+)$/i);
-  if (excess) return `${outName} is more ${excess[1].toLowerCase()} than the deck needs.`;
   if (/^tapland$/i.test(reason)) return `${outName} enters tapped.`;
-  const basics = reason.match(/too many (\w+) basics/i);
-  if (basics) return `The deck has more ${basics[1].toLowerCase()} basics than it needs.`;
   if (/^off-package/i.test(reason))
-    return `${outName} isn't played alongside this deck's key cards.`;
-  if (/low synergy/i.test(reason)) return `${outName} does little for this deck's plan.`;
-  if (typeof cut.inclusion === 'number' && cut.inclusion < 1)
-    return `${outName} isn't played with this commander.`;
-  if (typeof cut.inclusion === 'number' && cut.inclusion < 30)
-    return `${outName} is in only ${Math.round(cut.inclusion)}% of this commander's decks.`;
-  if (/low inclusion|not played/i.test(reason))
-    return `${outName} is rarely played with this commander.`;
-  return `${outName} is the weakest fit in this slot.`;
+    return `${outName} isn't often played with this deck's other cards.`;
+  if (/^Not on this commander's/.test(reason) || cut.inclusion === 0)
+    return `${outName} isn't on this commander's EDHREC page.`;
+  if (typeof cut.inclusion === 'number' && cut.inclusion < 30) {
+    const pct = cut.inclusion < 1 ? 'under 1%' : `${Math.round(cut.inclusion)}%`;
+    return `${outName} is in ${pct} of this commander's decks.`;
+  }
+  return '';
 }
 
 /** Feeders a payoff needs before the reason calls it a theme. */
@@ -208,17 +215,40 @@ export function cutSwapReason(
   inName: string,
   reasons: SwapReason[]
 ): string {
+  return cutSwapParts(cut, outName, inName, reasons).filter(Boolean).join(' ');
+}
+
+/** The two sentences apart, either empty when nothing measured is left to say. */
+export function cutSwapParts(
+  cut: Change,
+  outName: string,
+  inName: string,
+  reasons: SwapReason[]
+): [out: string, incoming: string] {
   // The role counts a swap moves belong to the swap, not to the card coming in
   // (Animate Dead does not "move the deck's ramp"): they are said as the swap's.
   const roles = reasons.find((r) => r.term === 'roles');
   const counts = roles ? countsClause(roles.note) : null;
   // "Pays off the deck's X theme" needs a deck that is about X: two incidental
   // producers are not a theme (Meren is no lifegain deck for having High Market).
-  const rest = reasons.filter(
-    (r) =>
-      r !== roles &&
-      !(r.term === 'synergy' && /^pays off/.test(r.note) && (r.names?.length ?? 0) < THEME_FEEDERS)
-  );
+  const rest = reasons
+    .filter(
+      (r) =>
+        r !== roles &&
+        !(
+          r.term === 'synergy' &&
+          /^pays off/.test(r.note) &&
+          (r.names?.length ?? 0) < THEME_FEEDERS
+        ) &&
+        // "A crowded part of the curve" is measured against a target.
+        !/phase is heavy/.test(r.note)
+    )
+    // Two names with commas of their own run together: name one.
+    .map((r) =>
+      /^lifted by /.test(r.note) && r.names?.some((n) => n.includes(','))
+        ? { ...r, names: r.names.slice(0, 1) }
+        : r
+    );
   const say = (rs: SwapReason[]) =>
     swapSentences({ in: [inName], out: [outName], kind: 'improve', reasons: rs, named: true });
   const fallback = `${inName} fits this deck better overall.`;
@@ -233,7 +263,8 @@ export function cutSwapReason(
       : counts && !why.includes(' and ')
         ? `${why.slice(0, -1)} and the swap ${counts}.`
         : why;
-  return [weaker ? present(weaker) : weakerFromLegacy(cut, outName), present(better)].join(' ');
+  const out = weaker ? present(weaker) : weakerFromLegacy(cut, outName);
+  return [out, better === fallback ? '' : present(better)];
 }
 
 interface PairEnv {
@@ -266,10 +297,11 @@ function swapRow(cut: Change, s: ScoredRow, env: PairEnv): Change | null {
         env.objective.ctx.edhrec.get(frontFaceName(inName)))
       : undefined;
   const ownership = env.ownership(inName);
+  const [cutFact, incoming] = cutSwapParts(cut, outName, inName, s.reasons);
   const base = fromSwap({
     inCard,
     outName,
-    reason: cutSwapReason(cut, outName, inName, s.reasons),
+    reason: [cutFact, incoming].filter(Boolean).join(' '),
     ownership,
     lane: cut.lane,
     inclusion: row?.inclusion,
@@ -281,6 +313,7 @@ function swapRow(cut: Change, s: ScoredRow, env: PairEnv): Change | null {
     // The cut's id: the feed's leave/depart bookkeeping and its React key already follow it.
     id: cut.id,
     pairedCut: true,
+    cutFact,
     synergy: row?.synergy,
     rarity: inCard.rarity,
     // The cut's why (about the card leaving), then why the replacement is a fair one.
@@ -346,7 +379,7 @@ export async function pairCuts(
     if (s.kind === 'bare-cut') {
       out.set(cut.id, {
         status: 'repair',
-        change: { ...cut, reason: repairCopy(s.repairs ?? []) },
+        change: { ...cut, reason: repairCopy(s.repairs ?? []), repair: true },
       });
       return;
     }

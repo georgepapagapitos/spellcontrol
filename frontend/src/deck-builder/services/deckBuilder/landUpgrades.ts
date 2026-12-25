@@ -339,8 +339,13 @@ export function computeLandUpgrades(
       })[0];
     if (!pick) continue;
 
+    // For the words only, never the pick: a color the outgoing land can make or
+    // fetch is nothing the deck gains.
+    const fetched = fetchedColors(out.card);
+    const had = new Set([...out.colors, ...(out.card.produced_mana ?? []), ...fetched]);
     const moveFor = (cand: Candidate): LandUpgradeMove => {
-      const fixesShort = [...cand.colors].filter((c) => shortColors.has(c));
+      const gain = [...cand.colors].filter((c) => !had.has(c));
+      const fixesShort = [...cand.colors].filter((c) => shortColors.has(c) && !fetched.has(c));
       return {
         outName: out.card.name,
         outCard: out.card,
@@ -350,8 +355,8 @@ export function computeLandUpgrades(
         outScore: out.score,
         inScore: cand.score,
         fixesShortColors: fixesShort,
-        addsColors: [...cand.colors].filter((c) => !out.colors.has(c)),
-        reason: buildReason(out, cand, fixesShort),
+        addsColors: gain,
+        reason: buildReason(out, cand.owned, gain, fixesShort),
       };
     };
     const alternatives = fits.filter((cand) => cand !== pick).map(moveFor);
@@ -362,6 +367,24 @@ export function computeLandUpgrades(
   }
 
   return moves;
+}
+
+/** The colors a land can go and get: a fetch, a search for a basic, landcycling. */
+function fetchedColors(card: ScryfallCard): Set<string> {
+  const reach = new Set<string>();
+  const text = wholeText(card);
+  const add = (words: string) => {
+    const named = BASIC_TYPES.filter((t) => new RegExp(`\\b${t}`).test(words));
+    for (const t of named) reach.add(WUBRG_ORDER[BASIC_TYPES.indexOf(t)]);
+    return named.length;
+  };
+  const all = () => WUBRG_ORDER.forEach((c) => reach.add(c));
+  for (const [, clause] of text.matchAll(/search your library for ([^.]*)/g))
+    if (!add(clause) && /\bland\b/.test(clause)) all();
+  for (const [, kind] of text.matchAll(/\b(\w*)(?: land)?cycling\b/g))
+    if (kind === 'basic' || kind === 'land') all();
+    else add(kind);
+  return reach;
 }
 
 /** Worth of a land with every color of the deck, untapped. */
@@ -488,16 +511,16 @@ export function createLandWorth(
 // fixing fact, and only the unowned case gets a lead sentence ("Worth picking
 // up.") since that framing isn't shown anywhere else on the row.
 function buildReason(
-  out: { card: ScryfallCard; colors: Set<string> },
-  pick: Candidate,
+  out: { card: ScryfallCard },
+  owned: boolean,
+  extra: string[],
   fixesShort: string[]
 ): string {
-  const lead = pick.owned ? '' : 'Not owned. ';
+  const lead = owned ? '' : 'Not owned. ';
   if (fixesShort.length > 0) {
     const names = fixesShort.map((c) => COLOR_NAME[c] ?? c).join(' and ');
     return `${lead}Adds ${names} fixing you're short on, over ${out.card.name}.`;
   }
-  const extra = [...pick.colors].filter((c) => !out.colors.has(c));
   if (extra.length > 0) {
     const names = extra.map((c) => COLOR_NAME[c] ?? c).join(' and ');
     return `${lead}Keeps your colors and adds ${names}, over ${out.card.name}.`;

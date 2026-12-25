@@ -245,7 +245,11 @@ describe('useCardCarousel actions', () => {
     const wired = previewGetActions.mock.calls.at(-1)![0];
     expect(wired).toBeDefined();
     expect(wired!(1)).toMatchObject([{ key: 'add', label: 'Add Counterspell' }]);
-    expect(getActions).toHaveBeenCalledWith(expect.objectContaining({ name: 'Counterspell' }), 1);
+    expect(getActions).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Counterspell' }),
+      1,
+      expect.anything()
+    );
     // Out-of-range slide (defensive) → an empty icon bar, not a crash.
     expect(wired!(9)).toEqual([]);
   });

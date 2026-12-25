@@ -110,20 +110,17 @@ function props(withCombo: boolean): CoachFeedProps {
 }
 
 const rowNames = () =>
-  Array.from(document.querySelectorAll('.coach-feed-rows > li')).map(
+  Array.from(document.querySelectorAll('[aria-label="Cards to try"] > li')).map(
     (li) => /Priest of Titania|Cultivate/.exec(li.textContent ?? '')?.[0]
   );
 
 describe('CoachFeed: a winning combo completion that is also another lane add', () => {
-  it('lists Priest of Titania in the Combos filter with the combo reason', () => {
+  it('lists Priest of Titania under "Finishes a combo" with the combo reason', () => {
     render(<CoachFeed {...props(true)} />);
-    fireEvent.click(screen.getByRole('button', { name: /Combos/ }));
-    expect(screen.getByText('Priest of Titania')).toBeTruthy();
-    expect(
-      screen.getByText(
-        /Commander Spellbook lists a combo with Priest of Titania \+ Staff of Domination/
-      )
-    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Finishes a combo/ }));
+    const fold = screen.getByRole('list', { name: 'Finishes a combo' });
+    expect(fold.textContent).toContain('Priest of Titania');
+    expect(fold.textContent).toContain('Completes a combo with Staff of Domination.');
   });
 
   it('shows the card once, at the slot the ramp row earned', () => {
@@ -132,6 +129,6 @@ describe('CoachFeed: a winning combo completion that is also another lane add', 
     unmount();
     render(<CoachFeed {...props(true)} />);
     expect(rowNames()).toEqual(before);
-    expect(screen.getAllByText('Priest of Titania')).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { name: 'Priest of Titania' })).toHaveLength(1);
   });
 });
