@@ -248,6 +248,7 @@ function* playGames(
   const nextAt: number[][] = Array.from({ length: maxTurn + 1 }, () => []);
   if (!goal) {
     costStats.forEach((s, i) => {
+      if (options.commandersOnly && !commanderCost.includes(i)) return;
       if (s.onTurn <= maxTurn) onAt[s.onTurn].push(i);
       if (s.onTurn + 1 <= maxTurn) nextAt[s.onTurn + 1].push(i);
     });

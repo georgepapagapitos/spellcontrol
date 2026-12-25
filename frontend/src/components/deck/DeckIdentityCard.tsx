@@ -6,6 +6,7 @@ import type { ScryfallCard } from '@/deck-builder/types';
 import { buildCommanderKey } from '@/lib/deck/commander-key';
 import { getCommanderStats } from '@/lib/discover/aggregates-client';
 import { CommanderPopularityStat } from './CommanderPopularityStat';
+import { DeckFacts } from './DeckFacts';
 import type {
   CheckStatus,
   ValidationResult,
@@ -289,6 +290,13 @@ export function DeckIdentityCard({
               })}
             </ul>
           </div>
+          {/* The owner's page is the one that can change the archetype. */}
+          <DeckFacts
+            cards={cards}
+            commandCount={inCommandZone}
+            format={format}
+            owner={!!onSetArchetypeOverride}
+          />
         </div>
       </div>
     </Surface>

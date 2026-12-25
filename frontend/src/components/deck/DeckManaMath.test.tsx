@@ -56,7 +56,7 @@ describe('DeckManaMath', () => {
     expect(within(math).getByText(/Bracket 3 expects games to last to turn 6/)).toBeTruthy();
   });
 
-  it('says so when no land can enter tapped', () => {
+  it('leaves the count of tapped lands to the deck facts, which state it once', () => {
     const m = metrics();
     render(
       <DeckManaMath
@@ -66,7 +66,8 @@ describe('DeckManaMath', () => {
         bracket={null}
       />
     );
-    expect(screen.getByText('No land here can enter tapped.')).toBeTruthy();
+    expect(screen.getByText('Lost on turns 1 to 5 to lands entering tapped.')).toBeTruthy();
+    expect(screen.queryByText(/can enter tapped/)).toBeNull();
     expect(screen.getByText('0')).toBeTruthy();
   });
 

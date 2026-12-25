@@ -268,6 +268,12 @@ export interface ManaSimOptions {
    * candidates. Results come back in `ManaSimResult.probes`, in this order.
    */
   probes?: readonly ManaCost[];
+  /**
+   * Measure only the commanders' costs. The games play the same (nothing about
+   * how they go depends on what is measured), so the commanders' rows match a
+   * full run at a fraction of the work.
+   */
+  commandersOnly?: boolean;
   /** Last turn simulated. Default 10. Castability is measured for mana values up to this turn. */
   maxTurn?: number;
   /**

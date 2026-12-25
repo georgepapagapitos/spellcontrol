@@ -290,7 +290,7 @@ export async function analyzeCastabilitySliced(
 }
 
 /** One deck-page run in slices; null once cancelled. */
-async function simulateSliced(
+export async function simulateSliced(
   deck: ManaDeck,
   options: ManaSimOptions,
   isCancelled: () => boolean
