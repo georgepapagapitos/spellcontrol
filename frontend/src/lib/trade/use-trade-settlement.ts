@@ -301,6 +301,8 @@ async function sayIfLanded(key: string, note: TradeNote, session: number): Promi
     return;
   }
   clearNote(key);
+  // A list still showing the offer should stop saying "Adding…".
+  notifyTradesChanged();
   const now = stillApplies(
     note,
     useCollectionStore.getState().cards,

@@ -25,13 +25,14 @@ const spies = vi.hoisted(() => ({
   mark: vi.fn(async () => {}),
   list: vi.fn(),
   lookup: vi.fn(),
+  changed: vi.fn(),
 }));
 
 vi.mock('@/lib/account/auth-api', async () => (await import('@/test/fake-sync-server')).authApi);
 vi.mock('@/lib/trade/trades-client', async (original) => ({
   ...(await original<typeof import('@/lib/trade/trades-client')>()),
   markTradeSettled: spies.mark,
-  notifyTradesChanged: () => {},
+  notifyTradesChanged: spies.changed,
   listTrades: spies.list,
 }));
 vi.mock('@/lib/api', async (original) => ({
@@ -48,6 +49,7 @@ const study = { id: 'sf-study', name: 'Rhystic Study', set: 'jud', set_name: 'Ju
 beforeEach(async () => {
   spies.mark.mockClear();
   spies.list.mockReset();
+  spies.changed.mockReset();
   spies.lookup.mockReset().mockResolvedValue(study);
   await resetFake();
 });
@@ -291,6 +293,8 @@ describe('what a lost answer leaves to say', () => {
     );
     expect(cardIds()).toEqual(['trade-t1-0']);
     expect(localStorage.getItem('spellcontrol-trade-notes')).toBe('{}');
+    // The open list is told to stop saying "Adding…".
+    expect(spies.changed).toHaveBeenCalled();
   });
 
   it('says nothing of a deck that has a copy again', async () => {
