@@ -218,3 +218,36 @@
   max-width: 100%;
   margin-inline-start: auto;
 }
+
+/* Narrower still (a 320px phone at 200% text, E1235 sweep): the meta had 41px
+   beside the cost, so the set chip was cut and the name line's badges ran off
+   its end. The name line wraps, and the meta and the cost take a line each.
+   Guard: styles/narrow-large-text.test.ts. */
+@media (max-width: 599px) {
+  @container card-row (max-width: 10rem) {
+    .collection-list:not(.is-compact) .collection-list-name {
+      flex-wrap: wrap;
+      row-gap: var(--space-0-5);
+    }
+
+    .collection-list:not(.is-compact) .collection-list-meta {
+      grid-column: 3 / 6;
+    }
+
+    .collection-list:not(.is-compact)
+      .collection-list-row:not(.collection-table-row)
+      > .mana-cost-row {
+      grid-row: 3;
+      grid-column: 3 / 6;
+    }
+
+    .collection-list:not(.is-compact) .collection-list-figures {
+      grid-row: 4;
+    }
+
+    .collection-list:not(.is-compact) .collection-list-surplus,
+    .collection-list:not(.is-compact) .collection-list-right > .list-target-price {
+      grid-row: 5;
+    }
+  }
+}

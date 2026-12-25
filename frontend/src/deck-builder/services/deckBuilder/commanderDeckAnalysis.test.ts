@@ -5,9 +5,9 @@ import {
   buildCardInclusionMap,
   comboMatchesToDetected,
   computeGradeAndBracket,
-  buildStrategyEngineInput,
   computeRoleCounts,
 } from './commanderDeckAnalysis';
+import { buildStrategyEngineInput } from './strategyEngineInput';
 import * as taggerClient from '@/deck-builder/services/tagger/client';
 import type { DeckSynergy } from '../synergy/deckSynergy';
 import type { EDHRECCommanderData, ScryfallCard } from '@/deck-builder/types';
@@ -426,19 +426,14 @@ describe('buildStrategyEngineInput', () => {
       warnings: [],
       headline: '',
     };
-    const input = buildStrategyEngineInput(synergy, 60);
-    expect(input).toEqual({
+    expect(buildStrategyEngineInput(synergy, 60)).toEqual({
       primaryLabel: 'Tokens / go-wide',
       primaryProducers: 2,
       primaryPayoffs: 1,
       engineCards: 3,
       nonLandCount: 60,
     });
-  });
-
-  it('returns a null primaryLabel when nothing is invested', () => {
-    const synergy: DeckSynergy = { axes: [], invested: [], warnings: [], headline: '' };
-    expect(buildStrategyEngineInput(synergy, 50).primaryLabel).toBeNull();
+    expect(buildStrategyEngineInput({ ...synergy, invested: [] }, 60).primaryLabel).toBeNull();
   });
 });
 

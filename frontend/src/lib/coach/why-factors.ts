@@ -140,7 +140,7 @@ export function buildBudgetSwapFactors(s: BudgetSwapSignals): WhyFactor[] {
 }
 
 export interface GapAddSignals {
-  /** Display label of the role the deck is short on, e.g. "Ramp". */
+  /** Display label of the role the card fills, e.g. "Ramp". */
   roleLabel?: string;
   /** EDHREC inclusion % (0–100). */
   inclusion?: number;
@@ -158,13 +158,13 @@ export interface GapAddSignals {
 
 /**
  * Why a missing staple belongs in this deck (the Fill-the-gaps lane and the
- * in-context same-role alternatives). Leads with the gap it closes, then the
+ * in-context same-role alternatives). Leads with the role it fills, then the
  * package evidence (lift co-play), then how established the card is.
  */
 export function buildGapAddFactors(s: GapAddSignals): WhyFactor[] {
   const out: WhyFactor[] = [];
   if (s.roleLabel) {
-    out.push({ text: `Your deck is light on ${s.roleLabel}.`, tone: 'pro' });
+    out.push({ text: `Role: ${s.roleLabel}.`, tone: 'pro' });
   }
   if (s.liftedBy?.length) {
     out.push({
@@ -244,8 +244,7 @@ function optimizeCutLine(s: OptimizeSignals): WhyFactor | null {
   const cat = s.reasonCategory ?? '';
   if (cat === 'tapland')
     return { text: 'Enters tapped: a tempo tax every time you draw it', tone: 'pro' };
-  if (cat === 'excess-land')
-    return { text: 'Over your land target. A land is the safest cut.', tone: 'pro' };
+  if (cat === 'excess-land') return { text: 'Cuts a land.', tone: 'pro' };
   if (cat === 'oversupplied-basic')
     return { text: 'More basics of this color than you need', tone: 'pro' };
   if (cat === 'color-rebalance')
@@ -254,10 +253,7 @@ function optimizeCutLine(s: OptimizeSignals): WhyFactor | null {
       tone: 'pro',
     };
   if (cat.startsWith('excess:'))
-    return {
-      text: `You're oversupplied on ${s.roleLabel ?? 'this role'}. This is the weakest copy.`,
-      tone: 'pro',
-    };
+    return { text: `Role: ${s.roleLabel ?? 'this one'}. The weakest card in it.`, tone: 'pro' };
   if (cat === 'off-package')
     return {
       text: 'Nothing else here plays with it.',
@@ -265,25 +261,19 @@ function optimizeCutLine(s: OptimizeSignals): WhyFactor | null {
     };
   if (cat === 'low-synergy')
     return { text: "Underperforms in this commander's decks", tone: 'pro' };
-  if (cat === 'curve-fix')
-    return {
-      text: `Your curve is top-heavy. A ${s.cmc ?? 'high'}-drop is the pressure point.`,
-      tone: 'pro',
-    };
+  if (cat === 'curve-fix' && s.cmc !== undefined)
+    return { text: `Costs ${s.cmc} mana.`, tone: 'pro' };
   return null; // low-inclusion & unknown: the inclusion line below carries it
 }
 
 /** Category → interpretation for an Optimize ADD. */
 function optimizeAddLine(s: OptimizeSignals): WhyFactor | null {
   const cat = s.reasonCategory ?? '';
-  if (cat.startsWith('fills:'))
-    return {
-      text: `Your ${s.roleLabel ?? 'role'} count is under target.`,
-      tone: 'pro',
-    };
+  if (cat.startsWith('fills:') && s.roleLabel)
+    return { text: `Role: ${s.roleLabel}.`, tone: 'pro' };
   if (cat === 'mana-fix')
     return {
-      text: 'Your mana base graded low. This adds a source.',
+      text: 'Adds a mana source.',
       tone: 'pro',
     };
   if (cat === 'color-fix') return { text: "Fixes a color you're short on", tone: 'pro' };
@@ -294,7 +284,8 @@ function optimizeAddLine(s: OptimizeSignals): WhyFactor | null {
     };
   if (cat === 'flex-land')
     return { text: "A land that's also a spell, so flooding costs less.", tone: 'pro' };
-  if (cat.startsWith('curve:')) return { text: 'Fills a gap in your curve', tone: 'pro' };
+  if (cat.startsWith('curve:') && s.cmc !== undefined)
+    return { text: `Costs ${s.cmc} mana.`, tone: 'pro' };
   if (cat === 'theme' || cat === 'synergy')
     return {
       text: 'Picked for synergy with this commander',
@@ -363,7 +354,7 @@ const BRACKET_SIGNAL_LINES: Record<string, string> = {
   'fast-mana': 'Mana acceleration, above your target bracket',
   tutor: 'A tutor, above your target bracket',
   'upshift-gc': 'A Game Changer, more power toward your target',
-  'upshift-combo': 'Completes a compact combo, a real win line at your target',
+  'upshift-combo': 'Completes a compact combo',
   'upshift-fill': 'A proven staple that adds power',
 };
 

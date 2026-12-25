@@ -1,10 +1,13 @@
+import type { WinConditionAnalysis } from '../winConditions/types';
 import { isBasicLandName } from '@/lib/collection/allocations';
-import { isTopHeavyAvgMv } from '@/lib/deck-analysis/average-mana-value';
 import type { DeckFormatConfig } from '@/deck-builder/types';
 import { getMaxCopies, illegalPairSentence, type IllegalPair } from '@/lib/deck/deck-validation';
 
-/** A single deck-health gate. `fail` = hard rule (legality); `warn` = soft target. */
-export type CheckStatus = 'pass' | 'warn' | 'fail';
+/**
+ * One rule of the deck. There is no soft target: a count against a role or
+ * curve target is information the Roles and curve panels show, never a miss.
+ */
+export type CheckStatus = 'pass' | 'fail' | 'pending';
 
 export interface ValidationCheck {
   id: string;
@@ -17,13 +20,10 @@ export interface ValidationResult {
   checks: ValidationCheck[];
   passCount: number;
   total: number;
-  /** Hard-rule failures (size / sideboard size / identity / singleton / card legality). */
+  /** Rules broken (size / sideboard size / identity / singleton / legality / colors). */
   hardFails: number;
-  /** Soft-target shortfalls (role counts / curve). */
-  softWarns: number;
-  /** The deck should have role targets and none are known (EDHREC unreachable,
-   *  no page, still loading): the role counts were not checked at all. */
-  rolesUnchecked: boolean;
+  /** A check is still being worked out, so nothing can be called clear. */
+  pending?: boolean;
 }
 
 /**
@@ -36,28 +36,19 @@ export type ValidationTone = 'success' | 'warn' | 'err';
 export interface ValidationSummary {
   tone: ValidationTone;
   label: string;
-  reason: string;
 }
 
 /**
- * Roll the checklist up into one headline verdict: tone + a short label
- * ("All clear" / "N to tune" / "N to fix") + the pass-ratio reason. Shared by the
- * ValidationChecklist chip and the Stats-tab hero so there's one verdict roll-up.
+ * Roll the checklist up into one line: tone + a short label ("All clear" /
+ * "N to fix"), with no score of passes. Shared by the ValidationChecklist chip
+ * and the Stats-tab hero so there's one roll-up.
  */
 export function summarizeValidation(result: ValidationResult): ValidationSummary {
-  const { passCount, total, hardFails, softWarns, rolesUnchecked } = result;
-  const reason = `${passCount} of ${total} checks pass.${
-    rolesUnchecked ? " Role counts weren't checked." : ''
-  }`;
-  if (hardFails > 0) {
-    return { tone: 'err', label: `${hardFails} to fix`, reason };
-  }
-  if (softWarns > 0) {
-    return { tone: 'warn', label: `${softWarns} to tune`, reason };
-  }
-  // "All clear" would claim the role counts passed when nobody looked.
-  if (rolesUnchecked) return { tone: 'warn', label: 'Roles unchecked', reason };
-  return { tone: 'success', label: 'All clear', reason };
+  const { hardFails } = result;
+  if (hardFails > 0) return { tone: 'err', label: `${hardFails} to fix` };
+  // Unfinished is neither a pass nor clear.
+  if (result.pending) return { tone: 'warn', label: 'Checking…' };
+  return { tone: 'success', label: 'All clear' };
 }
 
 export interface ValidationInput {
@@ -72,12 +63,10 @@ export interface ValidationInput {
   }>;
   /** The deck's legal color identity (commander union). Omit to skip the identity gate. */
   commanderIdentity?: string[];
-  roleCounts?: Record<string, number>;
-  roleTargets?: Record<string, number>;
-  /** True for a deck that gets role targets (it has a commander). */
-  expectsRoleTargets?: boolean;
-  /** Average mana value of the deck (from the mana analysis). */
-  averageCmc?: number;
+  /** Colors some spell needs and nothing produces, as words ("blue"). */
+  unsourcedColors?: string[];
+  /** That read is still running: unknown is neither a pass nor a fail. */
+  colorsPending?: boolean;
   /** The deck's format rules — total size (commander[s] included) and the
    *  per-name copy limit. Omit to gate as Commander (100 cards, singleton). */
   format?: Pick<DeckFormatConfig, 'deckSize' | 'maxCopies'> & { label?: string };
@@ -92,23 +81,27 @@ export interface ValidationInput {
   sideboard?: { count: number; limit: number };
 }
 
+/** A deck that wins with its own board: a wipe works against it, so no screen
+ *  leads with one. */
+export function coachRoleTargets(
+  targets: Record<string, number>,
+  winConditions: WinConditionAnalysis | undefined
+): Record<string, number> {
+  const win = winConditions?.primary?.category;
+  if (win !== 'go-wide' && win !== 'combat') return targets;
+  return { ...targets, boardwipe: 0 };
+}
+
 /** Fallback format rules when no config is passed: Commander (commander[s] + 99). */
 const DEFAULT_FORMAT: Required<ValidationInput>['format'] = { deckSize: 100, maxCopies: 1 };
 
-/** Tolerant role lookup — counts/targets share keys but casing varies by source. */
-function roleValue(map: Record<string, number> | undefined, ...keys: string[]): number | undefined {
-  if (!map) return undefined;
-  for (const k of keys) if (typeof map[k] === 'number') return map[k];
-  return undefined;
-}
-
 /**
- * A pass/fail deck-health checklist for the Stats board: a legality gate
- * (size / sideboard size / color identity / singleton / card legality) plus the soft role + curve targets. Pure —
- * derived from the live card list and the role analysis, no decision logic.
+ * The deck checks for the Stats board: size, sideboard size, color identity,
+ * copy limit, card legality, and that every color a spell needs is produced.
+ * Pure — derived from the live card list, no decision logic.
  */
 export function buildValidationChecklist(input: ValidationInput): ValidationResult {
-  const { cards, commanderIdentity, roleCounts, roleTargets, averageCmc } = input;
+  const { cards, commanderIdentity } = input;
   const { deckSize, maxCopies, label: formatLabel = 'Commander' } = input.format ?? DEFAULT_FORMAT;
   const checks: ValidationCheck[] = [];
 
@@ -186,58 +179,25 @@ export function buildValidationChecklist(input: ValidationInput): ValidationResu
     });
   }
 
-  // ── Soft targets ────────────────────────────────────────────────────────
-  const roleSpecs: Array<{ id: string; label: string; have?: number; want?: number }> = [
-    {
-      id: 'ramp',
-      label: 'Ramp count',
-      have: roleValue(roleCounts, 'ramp'),
-      want: roleValue(roleTargets, 'ramp'),
-    },
-    {
-      id: 'removal',
-      label: 'Removal count',
-      have: roleValue(roleCounts, 'singleRemoval', 'removal'),
-      want: roleValue(roleTargets, 'singleRemoval', 'removal'),
-    },
-    {
-      id: 'cardDraw',
-      label: 'Card draw count',
-      have: roleValue(roleCounts, 'cardDraw', 'cardAdvantage'),
-      want: roleValue(roleTargets, 'cardDraw', 'cardAdvantage'),
-    },
-    {
-      id: 'boardwipe',
-      label: 'Board wipe count',
-      have: roleValue(roleCounts, 'boardWipes', 'boardwipe'),
-      want: roleValue(roleTargets, 'boardWipes', 'boardwipe'),
-    },
-  ];
-  const rolesUnchecked =
-    !!input.expectsRoleTargets && roleSpecs.every((s) => typeof s.want !== 'number');
-  for (const spec of roleSpecs) {
-    if (typeof spec.want !== 'number') continue; // no target → nothing to gate
-    const have = spec.have ?? 0;
+  if (input.colorsPending) {
+    checks.push({ id: 'colors', label: 'Mana colors', status: 'pending', detail: 'Checking…' });
+  } else if (input.unsourcedColors) {
+    const missing = input.unsourcedColors;
     checks.push({
-      id: spec.id,
-      label: spec.label,
-      status: have >= spec.want ? 'pass' : 'warn',
-      detail: `${have} / ${spec.want}`,
-    });
-  }
-
-  if (typeof averageCmc === 'number') {
-    checks.push({
-      id: 'curve',
-      label: 'Curve',
-      // Same cutoff as the analysis verdict and the summary (E1078); this was 3.5.
-      status: isTopHeavyAvgMv(averageCmc) ? 'warn' : 'pass',
-      detail: `Avg mana value ${averageCmc.toFixed(2)}${isTopHeavyAvgMv(averageCmc) ? ', top-heavy' : ''}`,
+      id: 'colors',
+      label: 'Mana colors',
+      status: missing.length ? 'fail' : 'pass',
+      detail: missing.length ? `no ${missing.join(' or ')} source` : 'each color can be made',
     });
   }
 
   const passCount = checks.filter((c) => c.status === 'pass').length;
   const hardFails = checks.filter((c) => c.status === 'fail').length;
-  const softWarns = checks.filter((c) => c.status === 'warn').length;
-  return { checks, passCount, total: checks.length, hardFails, softWarns, rolesUnchecked };
+  return {
+    checks,
+    passCount,
+    total: checks.filter((c) => c.status !== 'pending').length,
+    hardFails,
+    pending: input.colorsPending,
+  };
 }

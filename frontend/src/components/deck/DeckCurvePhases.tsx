@@ -5,27 +5,9 @@ import { type CardTally } from '@/lib/deck-analysis/card-tally';
 import { CardGroupSheet } from './CardGroupSheet';
 import type { CurveColorBucket } from '@/lib/deck-analysis/deck-mana-types';
 import { gradeCurve } from '@/deck-builder/services/deckBuilder/curveGrading';
-import type { Pacing } from '@/deck-builder/services/deckBuilder/pacingDetector';
 import { InfoTip } from '@/components/overlays/InfoTip';
 import { SegmentedControl } from '@/components/shared/form';
 import './DeckCurvePhases.css';
-
-/**
- * Maps a pacing label to a compact avg-CMC band word for the curve summary.
- * Exported for unit testing.
- */
-export function avgCmcBandWord(pacing: Pacing): 'lean' | 'balanced' | 'top-heavy' {
-  switch (pacing) {
-    case 'aggressive-early':
-    case 'fast-tempo':
-      return 'lean';
-    case 'midrange':
-    case 'balanced':
-      return 'balanced';
-    case 'late-game':
-      return 'top-heavy';
-  }
-}
 
 /**
  * The deck's mana curve, reimagined as a "color-stacked curve hero".
@@ -35,8 +17,7 @@ export function avgCmcBandWord(pacing: Pacing): 'lean' | 'balanced' | 'top-heavy
  * category's share. A toggle flips between "by color" (stacked, default) and
  * "count" (solid accent bars, the classic histogram). Below the bars, the
  * counts roll up into three play-phases — Early (CMC 0-2), Mid (3-4), Late
- * (5+) — each with a transparent on-target/a-little-off/off-target band (no
- * letter grades — STYLE_GUIDE ## One scoring vocabulary).
+ * (5+). Counts only: no target and no band word (§ Analysis states facts).
  *
  * `manaCurve` is keyed by CMC where the key 7 is the "7+" bucket; `curveByColor`
  * mirrors it with per-color counts.
@@ -135,7 +116,7 @@ export function DeckCurvePhases({
   // Fall back to "count" if there's no per-color data to show.
   const effectiveMode: CurveMode = mode === 'color' && hasColorData ? 'color' : 'count';
 
-  // Pacing-aware phase grades — the deck's own curve picks the target band.
+  // Phase counts.
   const grading = useMemo(() => gradeCurve(manaCurve), [manaCurve]);
   const phaseTotals = grading.phases;
   const total = grading.total;
@@ -149,18 +130,6 @@ export function DeckCurvePhases({
     const maxCount = slots.reduce((m, s) => Math.max(m, s.count), 0);
     return { slots, maxCount };
   }, [manaCurve]);
-
-  // Per-CMC target heights for the pacing-aware target-band overlay.
-  // Maps each CMC slot to the average target count for its phase.
-  const targetByCmc = useMemo<Record<number, number>>(() => {
-    if (total === 0 || maxCount === 0) return {};
-    return Object.fromEntries(
-      phaseTotals.flatMap((phase) => {
-        const avgTarget = (phase.target * total) / phase.cmcs.length;
-        return phase.cmcs.map((cmc) => [cmc, avgTarget]);
-      })
-    );
-  }, [phaseTotals, total, maxCount]);
 
   // Which color categories actually appear, for the legend.
   const legendKeys = useMemo<SegmentKey[]>(() => {
@@ -179,25 +148,6 @@ export function DeckCurvePhases({
                 value (it read 2.09 there and 2.1 here). */}
             <span className="deck-curve-phases-avg-num">{averageCmc.toFixed(2)}</span>{' '}
             <span className="deck-curve-phases-avg-label">avg mana value</span>
-            <InfoTip
-              label="avg mana value"
-              text={
-                <>
-                  <ul className="info-tip-list">
-                    <li>
-                      <strong>lean</strong>: avg 2.7 or less, with many cards at 2 or less
-                    </li>
-                    <li>
-                      <strong>top-heavy</strong>: avg 3.8 or more, or over a quarter of cards at 5+
-                    </li>
-                    <li>
-                      <strong>balanced</strong>: anything in between
-                    </li>
-                  </ul>
-                </>
-              }
-            />
-            {total > 0 && ` · ${avgCmcBandWord(grading.pacing)}`}
           </span>
         </div>
         {hasColorData && (
@@ -224,33 +174,18 @@ export function DeckCurvePhases({
           const cards = cardsByCmc?.[slot.cmc] ?? [];
           const interactive = cards.length > 0;
           const bucket = curveByColor?.[slot.cmc];
-          const targetPct =
-            total > 0 && maxCount > 0 && targetByCmc[slot.cmc] != null
-              ? (targetByCmc[slot.cmc] / maxCount) * 100
-              : 0;
 
           return (
             <li key={slot.cmc} className="deck-curve-phases-bar-col">
               <div className="deck-curve-phases-bar-track">
-                {/* The count rides on its bar (or on the target mark, when
-                    that sits higher), so it reads as the bar's own number
-                    rather than a separate row of figures above the chart. */}
+                {/* The count rides on its bar, so it reads as the bar's own
+                    number rather than a row of figures above the chart. */}
                 <span
                   className="deck-curve-phases-bar-count"
-                  style={{ bottom: `calc(${Math.max(heightPct, targetPct)}% + var(--space-1))` }}
+                  style={{ bottom: `calc(${heightPct}% + var(--space-1))` }}
                 >
                   {slot.count}
                 </span>
-                {/* Target-height marker: a small dash at the pacing-aware target
-                    count for this CMC slot's phase. Rendered before the bar fill
-                    so it sits behind the fill in paint order. Static — no motion. */}
-                {total > 0 && maxCount > 0 && targetByCmc[slot.cmc] != null && (
-                  <div
-                    className="deck-curve-phases-bar-target"
-                    style={{ bottom: `${(targetByCmc[slot.cmc] / maxCount) * 100}%` }}
-                    aria-hidden="true"
-                  />
-                )}
                 {effectiveMode === 'color' && bucket ? (
                   // Stacked bar. DOM order W..colorless; CSS column-reverse puts
                   // W at the baseline so the stack reads bottom→top W,U,B,R,G,
@@ -332,44 +267,36 @@ export function DeckCurvePhases({
         })}
       </ul>
 
-      {total > 0 && (
+      {effectiveMode === 'color' && legendKeys.length > 0 && (
         <ul className="deck-curve-phases-legend" aria-label="Chart legend">
-          {effectiveMode === 'color' &&
-            legendKeys.map((k) => (
-              <li key={k} className="deck-curve-phases-legend-item">
-                <span
-                  className="deck-curve-phases-legend-swatch"
-                  style={{ background: segmentColor(k) }}
-                  aria-hidden="true"
-                />
-                {SEGMENT_LABEL[k]}
-              </li>
-            ))}
-          {/* The dashes on the bars are this deck's pacing targets; without
-              a legend they read as stray lines. */}
-          <li className="deck-curve-phases-legend-item deck-curve-phases-legend-target">
-            <span className="deck-curve-phases-legend-dash" aria-hidden="true" />
-            Target for this pacing
-          </li>
+          {legendKeys.map((k) => (
+            <li key={k} className="deck-curve-phases-legend-item">
+              <span
+                className="deck-curve-phases-legend-swatch"
+                style={{ background: segmentColor(k) }}
+                aria-hidden="true"
+              />
+              {SEGMENT_LABEL[k]}
+            </li>
+          ))}
         </ul>
       )}
 
-      {/* ── Phase rollup with grades ── */}
+      {/* ── Phase rollup: counts, no grade ── */}
       {total > 0 && (
         <div className="deck-curve-phases-grade-head">
-          <span className="deck-curve-phases-grade-head-label">Curve balance by phase</span>
+          <span className="deck-curve-phases-grade-head-label">Curve by phase</span>
           <InfoTip
-            label="curve balance"
+            label="curve phases"
             wide
             text={
               <>
-                <span className="info-tip-lead">What the band means</span>
+                <span className="info-tip-lead">What the phases are</span>
                 <ul className="info-tip-list">
                   <li>
                     <strong>Early</strong> is mana value 0–2, <strong>Mid</strong> 3–4,{' '}
                     <strong>Late</strong> 5+.
                   </li>
-                  <li>The band shows how close each phase is to a healthy Commander curve.</li>
                 </ul>
               </>
             }
@@ -384,13 +311,6 @@ export function DeckCurvePhases({
             <>
               <span className="deck-curve-phases-phase-label">{phase.label}</span>
               <span className="deck-curve-phases-phase-count">{phase.count}</span>
-              <span
-                className={`deck-curve-phases-grade deck-curve-phases-grade-${phase.grade.replace(/ /g, '-')}`}
-                aria-label={`${phase.label}: ${phase.grade}`}
-                role="img"
-              >
-                {phase.grade}
-              </span>
             </>
           );
           return (
@@ -398,7 +318,7 @@ export function DeckCurvePhases({
             // 0–2, Mid under 3–4, Late under 5+), not a tile of its own.
             <li
               key={phase.key}
-              className={`deck-curve-phases-phase deck-curve-phases-phase--${phase.grade.replace(/ /g, '-')}`}
+              className="deck-curve-phases-phase"
               style={{ gridColumn: `span ${phase.cmcs.length}` }}
             >
               {interactive ? (

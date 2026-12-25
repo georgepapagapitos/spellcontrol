@@ -119,7 +119,6 @@ describe('UX-312 — deckGrade letter grade absent from stat-strip', () => {
           deckId="deck-1"
           format="commander"
           activeView="deck"
-          deckGrade={{ letter: 'A', headline: 'Excellent' }}
         />
       </MemoryRouter>
     );

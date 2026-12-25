@@ -114,3 +114,53 @@
     min-height: 44px;
   }
 }
+
+/* A dialog too narrow for its words (E1235 sweep): the header, total and three
+   buttons left the card list no height, and "Buy on TCGPlayer" was wider than
+   the dialog. The whole dialog scrolls, a name takes a line of its own, and the
+   button labels wrap. No match at the default text size. */
+/* The query asks the backdrop, the dialog's own width plus its margin: a
+   container can't style itself. */
+.buy-list-backdrop {
+  container: buy-list / inline-size;
+}
+
+@container buy-list (max-width: 17em) {
+  .buy-list-dialog {
+    overflow-y: auto;
+    padding: var(--space-3);
+  }
+
+  .buy-list-header,
+  .buy-list-meta {
+    flex-shrink: 0;
+  }
+
+  .buy-list-rows {
+    flex: none;
+    overflow: visible;
+  }
+
+  .buy-list-row {
+    flex-wrap: wrap;
+    padding-inline: var(--space-2);
+  }
+
+  /* Quantity and price share the first line, the name gets the whole second:
+     beside the quantity it broke inside ordinary words. */
+  .buy-list-row-name {
+    order: 1;
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .buy-list-row-price {
+    margin-left: auto;
+  }
+
+  .buy-list-actions .btn {
+    max-width: 100%;
+    justify-content: center;
+    white-space: normal;
+  }
+}

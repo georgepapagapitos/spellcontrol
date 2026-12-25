@@ -185,17 +185,6 @@
   color: var(--warn-text);
 }
 
-.power-hero-warn-icon {
-  width: 0.85rem;
-  height: 0.85rem;
-}
-
-.power-hero-muted {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--text-muted);
-}
-
 .power-hero-combos {
   display: flex;
   align-items: center;
@@ -238,9 +227,4 @@
   margin: 0;
   font-size: var(--text-xs);
   color: var(--text-secondary);
-}
-
-.power-hero-wincon--warn {
-  color: var(--warn-text, #b85c00);
-  font-weight: 600;
 }

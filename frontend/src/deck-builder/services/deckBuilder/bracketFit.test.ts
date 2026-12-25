@@ -491,7 +491,7 @@ describe('downshift — combos', () => {
     const comboCut = plan.moves.find((m) => m.signal === 'combo');
     expect(comboCut?.name).toBe('ComboB');
     expect(comboCut?.reason).toBe(
-      'Bracket 3 allows no two-card combos, and no three-card lines that come together early.'
+      "Brackets 1 to 3 allow no two-card combos. Counting early three-card lines too is SpellControl's own call."
     );
     expect(plan.achievable).toBe(true);
   });

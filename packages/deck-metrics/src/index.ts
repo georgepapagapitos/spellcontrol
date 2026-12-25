@@ -12,6 +12,8 @@ import {
 } from './comboLines';
 import type { BracketScheme } from './bracketScheme';
 export { isExtraTurnFloor } from './extraTurns';
+export { isMassLandDenialFloor } from './landDenial';
+import { isMassLandDenialFloor } from './landDenial';
 import { isExtraTurnFloor } from './extraTurns';
 export { isIncidentalRampByTags, isRampByTags } from './rampRole';
 import { isRampByTags } from './rampRole';
@@ -254,30 +256,6 @@ const EXTRA_TURN_FLOOR_THRESHOLD = 2;
 const EXTRA_TURN_FLOOR_BRACKET = 4;
 
 /**
- * Cards the upstream Scryfall `mass-land-denial` oracle tag mislabels — they are
- * not mass land denial, but the tag (108 cards) sweeps in a planeswalker, a
- * spot-land-destruction walker, an untap-lock walker, and a spell-tax artifact.
- * Because mass land denial is the single harshest floor (→ Bracket 5), one bad
- * tag turns a Bracket 2 precon into Bracket 5. Guard the known false positives here.
- *
- * Gideon, Champion of Justice and Whims of the Fates are deliberately NOT here
- * (ruling of 2026-09-23): Gideon's −15 exiles every land, and Whims can take a
- * whole pile of them, and Commander Spellbook's land-denial list counts both.
- * Matching it keeps our floor the one players see on Spellbook and Archidekt.
- */
-const MLD_FALSE_POSITIVES = new Set([
-  'Ajani Vengeant', // -2 destroys a *single* land — spot, not mass
-  'Dovin Baan', // -7 locks untap of permanents — not land-specific
-  'Damping Sphere', // taxes spells / slows fast mana — a tax, not land denial
-  // -9 forces "sacrifice all but one permanent of each type" — lands are only
-  // incidental collateral in a whole-board wipe, not a dedicated land-denial effect
-  'Liliana, Dreadhorde General',
-  // -6 forces a *single* target player to sac half their permanents (their own
-  // choice of pile) — same "not actually land-specific" overreach as above
-  'Liliana of the Veil',
-]);
-
-/**
  * Interaction-percentage thresholds (proportion of non-land cards that are
  * removal or boardwipes). Derived from ScrollVault's bracket calculator,
  * which buckets bracket 1–2 decks at 8–15% interaction density and
@@ -498,13 +476,6 @@ export function bracketBorderline(est: BracketEstimation): number | null {
  */
 export function isStaxPiece(name: string): boolean {
   return STAX_PIECES.has(name);
-}
-
-// Mass-land-denial as the bracket floor counts it: a tagged MLD card minus the
-// curated false-positives. Exported so generation can gate on the exact same
-// signal the estimator uses (one source of truth for the floor).
-export function isMassLandDenialFloor(name: string, tags: TagLookup): boolean {
-  return tags.isMassLandDenial(name) && !MLD_FALSE_POSITIVES.has(name);
 }
 
 // Game Changer membership as both the estimator's floor and BracketGuard's
@@ -731,14 +702,14 @@ export function estimateBracket(
       bracket: 5,
       reason: `${fastManaGameChangers.length} fast mana Game Changers (${fastManaGameChangers.join(', ')})`,
       detail:
-        'Permanents that speed up your mana, such as Mana Vault and Chrome Mox. Bracket 4 allows up to three, so four or more is Bracket 5.',
+        'Wizards list these as Permanent Fast Mana Game Changers. Bracket 4 allows up to three, so four or more is Bracket 5.',
     });
   } else if (fastManaGameChangers.length > 0) {
     hardFloors.push({
       bracket: 4,
       reason: `${fastManaGameChangers.length === 1 ? 'A fast mana Game Changer' : `${fastManaGameChangers.length} fast mana Game Changers`} (${fastManaGameChangers.join(', ')})`,
       detail:
-        'Permanents that speed up your mana, such as Mana Vault and Chrome Mox. Bracket 3 allows none, and Bracket 4 up to three.',
+        'Wizards list these as Permanent Fast Mana Game Changers. Bracket 3 allows none of them, even within its three Game Changers. Bracket 4 allows up to three.',
     });
   }
 
@@ -747,7 +718,7 @@ export function estimateBracket(
       bracket: 5,
       reason: `Mass land denial (${massLandDenial.join(', ')})`,
       detail:
-        'Destroying or locking every land stops opponents from playing at all. Brackets 1 to 4 allow none of it, so only Bracket 5 does.',
+        'Brackets 1 to 4 allow none. Wizards mean cards that regularly destroy, exile or bounce lands, keep them tapped, or change the mana of four or more lands a player. Which cards count is a judgment, so read the ones named.',
     });
   }
 
@@ -765,7 +736,8 @@ export function estimateBracket(
     hardFloors.push({
       bracket: 4,
       reason: comboLabel,
-      detail: 'Brackets 1 to 3 allow no two-card combos. Bracket 4 is the first that does.',
+      detail:
+        "Brackets 1 to 3 allow no two-card combos you built for. The estimate can't tell intent, so it counts every one in the list.",
     });
   } else if (comboFloorFires) {
     // Three-card-or-larger lines (ruling D3; the update is silent on them). A
@@ -806,14 +778,14 @@ export function estimateBracket(
           : byCommanderOnly
             ? `${comboLabel} with your commander`
             : `${comboLabel} (fast assembly)`,
-        detail: `Early assembly is likely: ${evidence.join(', ')}. That plays like Bracket 4, where combos are allowed outright.`,
+        detail: `Wizards' rules name only two-card combos. Bracket 4 here is SpellControl's own reading, since early assembly is likely: ${evidence.join(', ')}.`,
       });
     } else {
       hardFloors.push({
         bracket: 3,
         reason: comboLabel,
         detail:
-          'Several separate three-card combo lines make a combo plan. Nothing here speeds up the assembly, so it reads as Bracket 3.',
+          "Wizards' rules name only two-card combos. Bracket 3 here is SpellControl's own reading: several separate three-card lines make a combo plan.",
       });
     }
   }
@@ -825,7 +797,7 @@ export function estimateBracket(
       bracket: EXTRA_TURN_FLOOR_BRACKET,
       reason: `${extraTurns.length} extra turn spells`,
       detail:
-        "Brackets 1 to 3 allow one extra turn, not a plan to take several, so two or more extra-turn cards read as Bracket 4. One extra-turn card the deck can recur counts too, and the estimate doesn't check for recursion yet.",
+        "Brackets 1 to 3 are for decks that don't mean to take more than one extra turn, and Wizards suggest one extra-turn card as the rule of thumb. One card you can recur counts too, and the estimate doesn't check for recursion.",
     });
   }
 
@@ -833,14 +805,15 @@ export function estimateBracket(
     hardFloors.push({
       bracket: 4,
       reason: `${staxPieces.length} stax / lock pieces`,
-      detail: 'This much stax locks opponents out of the game, much like mass land denial.',
+      detail:
+        "Wizards' rules don't mention stax. Bracket 4 here is SpellControl's own reading: this much can lock opponents out of the game.",
     });
   } else if (staxPieces.length >= STAX_FLOOR_BRACKET_3_THRESHOLD) {
     hardFloors.push({
       bracket: 3,
       reason: `${staxPieces.length} stax / lock pieces`,
       detail:
-        'Several stax pieces make a resource-denial plan. Most tables accept it, but it raises the power.',
+        "Wizards' rules don't mention stax. Bracket 3 here is SpellControl's own reading: several pieces make a resource-denial plan.",
     });
   }
 
@@ -951,5 +924,6 @@ export * from './scryfall-images.js';
  * Bumped whenever the estimator's rules or weights change, so a bracket
  * feedback label (E418) names the version that made the estimate it judges.
  * 2: the December 14, 2026 bracket scheme (new names, floors and Bracket 5).
+ * 3: the mass land denial set corrected against Wizards' definition.
  */
-export const BRACKET_ESTIMATOR_VERSION = 2;
+export const BRACKET_ESTIMATOR_VERSION = 3;

@@ -299,22 +299,12 @@ three times on one screen, so these rulings now hold:
   the turn it matters, on the play before a mulligan: ramp by turn 2, removal
   and card advantage by 4, board wipes by 6 (`lib/deck-analysis/role-odds.ts`,
   hypergeometric, so the same deck always reads the same number). The note line
-  names the assumption once. The odds never take the warning color: the red
-  count against its target already carries that. A role with no cards shows no
+  names the assumption once. The odds never take the warning color. A role with no cards shows no
   odds, and the shared deck page reads the same.
-- **A role target shows its basis, and what kind of number each basis is
-  (2026-10-25, roadmap 3.3).** A "Where the targets come from" disclosure under
-  the Roles bars (a table is too tall for an `InfoTip` to clear the phone tab bar)
-  sets each target beside three references: this commander's EDHREC count (cards
-  1 in 4 of its decks play, with the deck count; an estimate), the median and
-  middle half across 93 EDHREC average decks (measured), and the Command Zone's
-  2025 template (an estimate, from a secondary summary). Numerals are tabular and
-  right-aligned, the middle half a small second line, a legend defines each
-  column, and the abbreviated headers keep 320px from overflowing. With a
-  bracket, stated or estimated, a last line adds that bracket's lands, tutors and
-  average mana value. EDHREC gives no per-commander spread, so it never claims a
-  commander's "middle 50%". Display only: `roleBasis.ts` holds the references and
-  never feeds the generator, whose targets `roleBasis.test.ts` pins.
+- **A role shows its count alone (2026-12-24).** No "6/8", no target tick or
+  bar, and no table of where targets come from: a fixed target read as a
+  verdict on decks it didn't fit. The generator still builds to targets, and
+  the build report says which.
 - **The deck is the commander and the mainboard (2026-09-25).** Every stat,
   verdict, score and count on the deck page (the stats, Power, Coach) reads
   the commander zone and the mainboard, never the sideboard or Considering.
@@ -325,12 +315,15 @@ three times on one screen, so these rulings now hold:
   60-card format the sideboard is registered, so legality counts it there.
   The Combos panel's counts and its one-away list read the 99 too. Other
   piles only ever EXCLUDE: nothing already in one is re-offered.
-- **"Plays as" follows the deck's engine (2026-09-24).** On Auto the
-  archetype is the owner's theme from generation if they chose one, else the
-  deck's own engine when one clearly leads (`resolveAutoArchetype`), else the
-  generator's EDHREC read. The strip and the stats can no longer say
-  Goodstuff while Power says Equipment / Voltron. The generator's read stays
-  in the build report, as a record of how the deck was built.
+- **"Plays as" names a plan only when the cards support it (2026-12-24).** On
+  Auto the archetype is the owner's theme from generation if they chose one,
+  else one engine of 14 or more nonland cards that a commander takes part in
+  (spellslinger, artifacts and enchantress also need that card type to be a
+  real share of the list). Otherwise it names none and the headline is the
+  format ("Commander deck"); the strip has no "plays as" stat. Never
+  "Goodstuff" or "Midrange" on the app's own authority, and never the
+  generator's EDHREC read, which stays in the build report
+  (`resolveAutoArchetype`).
 - **Wedge hint strips are scoped to the tab they act on.** The resync strip
   acts on the list, so it renders on the Deck tab only — a strip above
   Power/Coach that cannot act on what is below it is noise.
@@ -424,14 +417,10 @@ what it did to the curve meant switching tabs every time.
   on the radar), and the playstyle radar itself, always mounted at full size.
   It was collapsed behind a "Playstyle" expander and drew ~180px wide in a
   1,100px box, which is what made the section read as lazy. Below that sit
-  the workings of the two verdicts: **every** deck check as a hairline row
-  (glyph, label, number; a failing tunable one carries "Fix in Coach"), and
-  build health as four sub-score meters with the 70 line ticked. The verdict
-  WORDS are not here: "All clear" / "N to tune" belong to the strip, the
-  bracket to the hero. The band and the sentence under the meters are built
-  from the stored score (`bandFor` / `headlineFor(overall)`), never from the
-  stored headline, so they can't disagree; a "Needs work" over "Your deck is
-  solid" came from exactly that.
+  every deck check as a hairline row (glyph, label, figure; a missing mana
+  color carries "Fix in Coach"). "All clear" / "N to fix" belongs to the strip
+  and the bracket to the hero. The deck is not graded (§ Analysis states
+  facts).
 - **Under the list the board spans the list's width** (`--analysis-max: none`
   inside `.deck-stats-below`). The 1320px cap centered a board on its own tab;
   beside a full-width list it read as a ragged inset.
@@ -443,22 +432,18 @@ what it did to the curve meant switching tabs every time.
   two-row salt list's scores 1,000px from their names and drew eight curve
   bars 140px wide. Never make a stats panel full-width to "use the space".
 - **The curve reads without a key it doesn't have.** Each count rides on its
-  bar (or on the target mark, when that sits higher); the pacing targets are
-  a dashed notch with a "Target for this pacing" legend; the phases are rules
-  under the columns they roll up (Early under 0–2, Mid 3–4, Late 5+), in the
-  bars' own 8-column grid, not three boxed tiles. Off target is a caution
-  tone (the tip says it can be what the deck wants), never error red. The
-  average is two decimals, the strip's figure.
+  bar; the phases are rules under the columns they roll up (Early under 0–2,
+  Mid 3–4, Late 5+), in the bars' own 8-column grid, not three boxed tiles. No
+  target marks and no band word (§ Analysis states facts). The average is two
+  decimals, the strip's figure.
 - **Color answers "can I cast my spells?", not "what share is blue?"**
   (2026-09-25, E415). The panel opens on the deck's colors in words beside
   the pips ("Mono-white", "White, blue and black"; guild names mean nothing
   to a newer player) with the non-land count, then one hairline row per
   color: its cards against its sources on one shared scale, and each count
-  opening the list it counts. "▾ short" flags only the color behind the misses
-  in "Castable on curve" below, and only when the deck as a whole casts under
-  75% of its spells on curve (2026-12-24: a count of cards against sources
-  called mono-blue short above "Every spell has its colors on curve", and any
-  single miss flagged 16 of 21 ordinary decks). The count line is the number of cards, never cards once per color.
+  opening the list it counts. No color is flagged "short" (2026-12-24): the
+  counts and the castability rows are the statement. The count line is the
+  number of cards, never cards once per color.
   A fetch land counts as a source of the colors of the lands it can find. The
   share-of-deck donut (an unlabeled 67 in the middle, "57% white" beside it)
   and the boxed Demand/Sources cards inside the panel are gone.
@@ -468,15 +453,15 @@ what it did to the curve meant switching tabs every time.
   (`lib/deck-analysis/castability.ts`, 4,000 goldfish games). A card is listed
   only when its whole 95% interval sits under the bar; a miss inside the noise
   goes on one "At the bar:" line, so the list doesn't reshuffle on every edit.
-  It opens on the verdict, the color most often short, then one row per card:
-  name and cost, the rate, and "Turn 6 · needs 95%" over a "▾ short on red in
-  10% of games" flag in the caution tone. No bars: 90% against 95% look the
-  same on a 0–100 bar, and a zoomed one would break honest length. A deck that
-  clears the bar gets one line ("Every spell has its colors on curve."), never
-  a list of passes. The owner reads advice ("Add red sources.") and five rows
-  before "Show all"; a shared deck (`readOnly`) reads a description ("Red is
-  this deck's tight color.") and its worst row. The scope line names a
-  commander whose cost changes the simulation doesn't model.
+  Then one row per card: name and cost, the rate, and "Turn 6 · needs 95%"
+  over "no red on time in 10% of games" in plain text. No verdict and no
+  advice: "Black is your tight color. Add black sources." showed on most
+  decks, one at 96% on curve. No bars: 90% against 95% look the same on a
+  0–100 bar, and a zoomed one would break honest length. A deck that clears
+  the bar gets one line ("Every spell has its colors on curve."), never a list
+  of passes. The owner sees five rows before "Show all"; a shared deck
+  (`readOnly`) its worst row. The scope line names a commander whose cost
+  changes the simulation doesn't model.
 - **Types files the command zone as its own row**, "Commander" first, the way
   the list does, so the Creature count here is the list's Creature section.
   Count only: on a 100-card deck a percentage beside it just repeated it.
@@ -1372,29 +1357,10 @@ below hero), with `--border-strong` border + chevron arrow.
 
 ## One scoring vocabulary (UX-315)
 
-The app's analysis surfaces speak **one vocabulary** so users learn it once:
-
-**Rule: band words are the public language; raw numbers are panel-internal.**
-
-| Tier           | Where it lives                                     | Examples                                                          |
-| -------------- | -------------------------------------------------- | ----------------------------------------------------------------- |
-| **Band words** | Cross-panel: heroes, lane headers, stat-strip, NBM | "Dialed in", "Needs work", "Optimized", "Exhibition"              |
-| **Numbers**    | Inside their own panel only                        | `78/100` in BracketBreakdown's Power signal table; sub-score bars |
-| **Bracket**    | A number but also a named tier — use "Bracket N"   | "Bracket 3 · Clash" in the hero; never just "3"                   |
-
-**One grading system.** A letter grade (`A`, `B+`) is a third dialect — it has been removed from the stat-strip. Don't re-introduce letter grades in cross-panel summaries. The `deckGrade` prop exists for backwards compatibility but is not rendered. This applies by name to **Deck Compare** (the bracket columns show bracket number + `BracketVerdictStrip` only — not `gradeLetter`) and to **SharedDeckView**'s subtitle (the most public surface — no ` · B+`). Both regressed and were re-fixed; don't let the letter creep back into either.
-
-**Renamed terms (settled UX-315):**
-
-| Old label  | New label    | Surface                               | Rationale                                                                             |
-| ---------- | ------------ | ------------------------------------- | ------------------------------------------------------------------------------------- |
-| Soft score | Power signal | BracketBreakdown panel heading + aria | "Soft score" collided with Build health vocabulary; "Power signal" is self-explaining |
-
-**Anti-patterns this rule kills:**
-
-- Showing a raw 0–100 number in the stat-strip or a lane header (panel-internal; use the band label)
-- A third grading scale (letter grades) appearing next to band words and bracket numbers
-- "Soft score" being confused with Build health's subscore bands
+The app does not grade a deck (E1218): no score, band word, headline or letter
+grade, on the deck page, the compare page or a public page. The one named tier
+is the bracket: write "Bracket 3 · Clash", never a bare "3". Raw numbers stay
+inside their own panel (BracketBreakdown's "Power signal" table).
 
 ## Bracket: the owner's word, the Estimate is computed (2026-09-24 ruling)
 
@@ -1550,27 +1516,11 @@ A section under the Roles panel's support roles (`SupportRoles`), not a panel of
 
 - **Each row carries its claim and its denominator.** "Most Aristocrats decks run 4 or more repeatable sacrifice outlets. This one has 1." then "11 of 12 EDHREC average aristocrats decks and 8 of 8 Archidekt lists run 4 or more." A bare "you're low" is never shown: players distrust a number with no sample behind it.
 - **Floors are measured, not borrowed.** Every threshold is in `archetypeChecks.ts` with its sample pair, taken from `docs/research/deck-intelligence-2026-10/08-archetype-densities-measured.md` section 7.2. A new check needs its sample first; a floor that fires on more than a quarter of the real lists is a note, not a warning.
-- **Warning and note differ by count color only on the number.** The sentence carries the meaning (the count is the same muted or error color the Roles bars use), so nothing depends on color.
+- **The count never takes a warning color.** The sentence carries the claim and its sample.
 - **Finished lists only.** Under 90 mainboard cards the section stays out: every floor was measured on 99-card lists, and an unfinished deck is short of everything.
 - **The archetype is the app's own read** (`resolveAutoArchetype`: the owner's pick, a chosen theme, the deck's engine), so the row never contradicts the identity strip. Archetypes the measurement does not cover get no checks.
 
 ## Deck-analysis band words
-
-### Avg mana value (curve)
-
-Three words map a deck's avg-CMC pacing, rendered beside the number in `DeckCurvePhases`:
-
-| Band word   | Typical avg CMC | Pacing keys                      |
-| ----------- | --------------- | -------------------------------- |
-| `lean`      | < 2.8           | `aggressive-early`, `fast-tempo` |
-| `balanced`  | 2.8 – 3.5       | `midrange`, `balanced`           |
-| `top-heavy` | > 3.5           | `late-game`                      |
-
-The word follows the curve's shape (`estimatePacingFromStats`), so the InfoTip
-beside it states that rule (average and share of cheap or expensive cards), not
-the typical averages in this table.
-
-The mapping is a pure exported function `avgCmcBandWord(pacing)` in `DeckCurvePhases.tsx`. Do not duplicate the logic elsewhere.
 
 ### Salt score (EDHREC)
 
@@ -2537,3 +2487,41 @@ Model-written text always says so. The rulings:
   a real-oracle fixture, never from memory.
 
 ---
+
+## Analysis states facts (E1218, 2026-12-24)
+
+How a deck should be judged depends on the table it is for, and fixed targets
+raised false alarms. When the data can't support a statement, say nothing.
+
+- **A check is a rule**: deck size, sideboard size, color identity, copy limit,
+  card legality, and a color that some spell needs and nothing could produce.
+  It passes or fails; there is no warning state. "Nothing could" is literal
+  (`color-makers.ts`): a filter, rock, one-shot, Treasure maker or land-type
+  changer keeps the line quiet, so it never disagrees with the source count.
+- **No count is shown against a target.** Roles, curve phases and a generated
+  deck's section headers state counts alone, and a suggestion names the card's
+  role or cost, never "you're light on" one.
+- **The Coach's first move is a fact**: over or under the size, a color nothing
+  produces, a combo one card short, or Bracket Fit's ready moves. Never a role,
+  land, curve or card-fit move.
+- **A combo line claims what the data holds.** "11 combos here end the game,
+  for example A + B + C." counts only loops whose own results end the game;
+  with none, "3 complete combos here, for example A + B." names no result.
+  Every piece of the example is named.
+- **A suggestion never promises a combo's result.** The Coach's move and feed
+  rows, the add panel, the build-time nudge and the build report say "Commander
+  Spellbook lists a combo with X, A and B." (`comboLine`). Results show only in
+  a combo's own details, with its prerequisites.
+- **A sacrifice outlet can sacrifice something else.** A card that only
+  sacrifices itself (Lotus Petal, a fetch land) is not one.
+- **A plan needs its commander.** Go-wide, aristocrats, burn, mill and poison
+  are stated only when a commander takes part in that engine.
+- **Name an engine only on strong evidence that agrees with the win path**
+  (`namedEngine`, 14 or more cards; the identity sentence counts nonland cards
+  only). Otherwise the line is not there.
+- **"Wins via" is often absent** (`detectWinConditions` with `forPage`). A plan
+  is listed only with enough cards behind it. A combo is the headline only with
+  no plan beside it, and only when the commander is a piece or there are two or
+  more infinite lines and no army. With no headline, the paths are listed
+  without a "primary" or "Backup paths"; with nothing listed, no section.
+  Never "No clear win condition": the detector can't prove there is none.

@@ -823,7 +823,8 @@ describe('BuildReportPanel', () => {
       expect(rows[1].querySelector('.ownership-badge[data-tone="neutral"]')).toBeTruthy();
       // The payoff line names the missing piece and the combo's result.
       expect(rows[0].textContent).toContain('Missing: Owned Missing');
-      expect(rows[0].textContent).toContain('Infinite mana');
+      // The pieces, never a result promised off the list.
+      expect(rows[0].textContent).not.toContain('Infinite mana');
     });
 
     it('ranks by payoff quality (E83) ahead of raw popularity within the same ownership bucket', () => {

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   applyAction,
+  isWinningSeat,
   cmdDamageKey,
   createGameState,
   gameClockStart,
@@ -2192,5 +2193,19 @@ describe('an action sent twice is applied once (clientId)', () => {
       clientId: 'x'.repeat(101),
     });
     expect(s.events.at(-1)!.clientId).toBeUndefined();
+  });
+});
+
+describe('how a co-op horde table ends (E1204)', () => {
+  it("drops a seat an older client names as a horde table's winner", () => {
+    const s = applyAction(lobby(2, { format: 'horde' }), { type: 'end', winnerSeat: 1 });
+    expect(s.status).toBe('finished');
+    expect(s.winnerSeat).toBeNull();
+    expect(s.coopOutcome).toBeUndefined();
+  });
+
+  it('reads no winning seat off a horde row saved with one', () => {
+    expect(isWinningSeat({ format: 'horde', winnerSeat: 1 }, 1)).toBe(false);
+    expect(isWinningSeat({ format: 'commander', winnerSeat: 1 }, 1)).toBe(true);
   });
 });

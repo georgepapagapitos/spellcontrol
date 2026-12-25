@@ -76,6 +76,19 @@ export function useDeckCombosView({
   const combosPending = inDeckSplit.pending.length + oneAwaySplit.pending.length > 0;
   const combosUnchecked = inDeckSplit.unchecked.length + oneAwaySplit.unchecked.length;
 
+  // What "Tell your pod" may say about combos: only a finished answer.
+  const known = !!zoneComboData && !combosPending && combosUnchecked === 0;
+  const podCombos = useMemo(
+    () =>
+      known
+        ? inDeckSplit.complete.map((m) => ({
+            cards: m.combo.cards.map((c) => c.cardName),
+            produces: m.combo.produces,
+          }))
+        : undefined,
+    [known, inDeckSplit]
+  );
+
   // Mainboard-scoped combo data already buckets combos into in-deck / one-away
   // — reused here rather than a second match, keyed by oracle id so each deck
   // row's inline "CB"/"CB2" badge can look itself up in O(1). The badge names a
@@ -136,6 +149,7 @@ export function useDeckCombosView({
     mainboardComboData,
     combosPending,
     combosUnchecked,
+    podCombos,
     comboData,
     comboInDeckCount,
     comboOneAwayCount,

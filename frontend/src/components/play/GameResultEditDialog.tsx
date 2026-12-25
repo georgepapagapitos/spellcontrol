@@ -46,9 +46,13 @@ export function GameResultEditDialog({
     };
   };
 
+  // Co-op has no winning player, and the server refuses one: a deck correction
+  // on a row saved with a winner before E1204 has to clear it to be accepted.
+  const coop = record.format === 'horde';
+
   const save = () => {
     onSave({
-      winnerSeat,
+      winnerSeat: coop ? null : winnerSeat,
       // Only the seats actually re-picked travel: an untouched seat keeps
       // every field the record already holds for it.
       decks: [...picked.entries()].map(([seat, p]) => ({
@@ -70,37 +74,39 @@ export function GameResultEditDialog({
         {new Date(record.endedAt).toLocaleString()} · {record.format}
       </p>
 
-      <fieldset className="game-edit-field">
-        <legend className="game-edit-legend">Winner</legend>
-        <ul className="list-stack list-stack--hairline">
-          {record.players.map((p) => (
-            <li key={p.seat}>
-              <label className={p.eliminated ? 'game-edit-winner is-out' : 'game-edit-winner'}>
+      {!coop && (
+        <fieldset className="game-edit-field">
+          <legend className="game-edit-legend">Winner</legend>
+          <ul className="list-stack list-stack--hairline">
+            {record.players.map((p) => (
+              <li key={p.seat}>
+                <label className={p.eliminated ? 'game-edit-winner is-out' : 'game-edit-winner'}>
+                  <input
+                    type="radio"
+                    name={winnerGroupId}
+                    checked={winnerSeat === p.seat}
+                    disabled={p.eliminated}
+                    onChange={() => setWinnerSeat(p.seat)}
+                  />
+                  <span className="game-edit-winner-name">{p.name}</span>
+                  {p.eliminated && <span className="game-edit-winner-out">eliminated</span>}
+                </label>
+              </li>
+            ))}
+            <li>
+              <label className="game-edit-winner">
                 <input
                   type="radio"
                   name={winnerGroupId}
-                  checked={winnerSeat === p.seat}
-                  disabled={p.eliminated}
-                  onChange={() => setWinnerSeat(p.seat)}
+                  checked={winnerSeat === null}
+                  onChange={() => setWinnerSeat(null)}
                 />
-                <span className="game-edit-winner-name">{p.name}</span>
-                {p.eliminated && <span className="game-edit-winner-out">eliminated</span>}
+                <span className="game-edit-winner-name">No winner</span>
               </label>
             </li>
-          ))}
-          <li>
-            <label className="game-edit-winner">
-              <input
-                type="radio"
-                name={winnerGroupId}
-                checked={winnerSeat === null}
-                onChange={() => setWinnerSeat(null)}
-              />
-              <span className="game-edit-winner-name">No winner</span>
-            </label>
-          </li>
-        </ul>
-      </fieldset>
+          </ul>
+        </fieldset>
+      )}
 
       <fieldset className="game-edit-field">
         <legend className="game-edit-legend">Decks</legend>

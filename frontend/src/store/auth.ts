@@ -20,7 +20,7 @@ import { track } from '@/lib/util/analytics';
 
 import { userMessage } from '@/lib/util/user-error';
 import { logger } from '@/lib/util/logger';
-import { toast } from '@/store/toasts';
+import { toast, useToastsStore } from '@/store/toasts';
 export type AuthStatus = 'unknown' | 'loading' | 'authed' | 'guest';
 
 // Remember the signed-in identity locally so being OFFLINE doesn't look like
@@ -715,3 +715,9 @@ export function useGuestView(): GuestView {
   const settled = useSyncExternalStore(onSettledOwner, settledOwner);
   return useAuth((s) => guestViewOf(s, settled));
 }
+
+// Sign-out, account deletion, an ended session and a switch of account all pass
+// through here. A toast still up would run its Undo against whoever is next.
+useAuth.subscribe((state, prev) => {
+  if (prev.user && state.user?.id !== prev.user.id) useToastsStore.getState().dropAccountActions();
+});

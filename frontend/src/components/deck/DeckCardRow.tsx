@@ -292,7 +292,12 @@ export function DeckCardRow({
         </span>
         {/* The why: one cell of the Coach table, stacked under the name elsewhere. */}
         <div className="deck-card-row-why">
-          {reason && <span className="deck-card-row-reason">{reason}</span>}
+          {reason && (
+            // A combo names every piece, so it is never clamped.
+            <span className={`deck-card-row-reason${change.lane === 'combos' ? ' is-combo' : ''}`}>
+              {reason}
+            </span>
+          )}
           {change.contention && (
             <span
               className={`deck-card-row-contention${change.contentionShort ? ' is-short' : ''}`}

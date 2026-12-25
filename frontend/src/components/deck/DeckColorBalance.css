@@ -76,12 +76,6 @@
 }
 
 /* The shortfall in words (glyph + "short"), never tone alone. */
-.deck-color-balance-flag {
-  font-size: var(--text-xs);
-  font-weight: 600;
-  color: var(--warn-text);
-}
-
 /* Cards (muted) over sources (accent), on one scale shared by every row. */
 .deck-color-balance-bars {
   display: grid;
@@ -97,18 +91,10 @@
   line-height: 1.4;
 }
 
-.deck-color-balance-value.is-warn {
-  color: var(--warn-text);
-}
-
 .deck-color-balance-count {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
-}
-
-.deck-color-balance-value.is-warn .deck-color-balance-count {
-  color: inherit;
 }
 
 /* A count that opens its list: a quiet link, not a chrome button. */

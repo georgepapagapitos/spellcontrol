@@ -632,6 +632,24 @@ describe('lookupShareLandingMeta', () => {
     expect(meta!.description).not.toContain('notable moment');
   });
 
+  it('titles a horde recap by the winning side, never the seat an older row stored', async () => {
+    const cookie = await makeUser('og-gr-horde');
+    const userId = await userIdFromCookie(cookie);
+    await insertGameResult({
+      sessionId: 'og-gr-session-horde',
+      format: 'horde',
+      winnerSeat: 0,
+      participants: [{ seat: 0, userId, name: 'Champ' }],
+    });
+    const token = await mintShare(cookie, 'game-result', 'og-gr-session-horde');
+    expect((await lookupShareLandingMeta(token))!.title).toBe('horde game recap');
+    await pool.query(`UPDATE game_results SET coop_outcome = 'lost' WHERE session_id = $1`, [
+      'og-gr-session-horde',
+    ]);
+    shareCache.clear();
+    expect((await lookupShareLandingMeta(token))!.title).toBe('The horde wins — horde recap');
+  });
+
   it('falls back gracefully (null) when the game_results row behind a share token is gone', async () => {
     const cookie = await makeUser('og-gr-missing');
     const userId = await userIdFromCookie(cookie);

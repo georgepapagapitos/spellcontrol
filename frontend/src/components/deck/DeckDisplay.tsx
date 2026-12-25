@@ -107,10 +107,7 @@ export function DeckDisplay(props: DeckDisplayProps) {
     extras = [],
     fromProduct = false,
     archetypeOverride,
-    // deckGrade: removed from stat-strip (UX-315: one grading system; letter grades dropped)
     roleCounts,
-    roleTargets,
-    categoryTargets,
     buildReport,
     cardInclusionMap,
     combosByOracle,
@@ -174,8 +171,7 @@ export function DeckDisplay(props: DeckDisplayProps) {
     onBulkEditTag,
   } = props;
   const formatConfig = DECK_FORMAT_CONFIGS[format];
-  // The format has a command zone and it's empty, and this host can fill it
-  // (E465). Drives the open-slot row and the empty state's second door.
+  // An empty command zone this host can fill (E465): the open-slot row and door.
   const chooseCommander = formatConfig.hasCommander && !commander ? onChooseCommander : undefined;
   const currency: CurrencyCode = useCurrency();
   // Resolves printings the device price cache lacks and ticks when prices land,
@@ -269,7 +265,6 @@ export function DeckDisplay(props: DeckDisplayProps) {
     currency,
     pricesVersion,
     groupBy,
-    categoryTargets,
     taggerReady,
     search,
     sort,
@@ -312,13 +307,13 @@ export function DeckDisplay(props: DeckDisplayProps) {
     shownRoles,
     validation,
     health,
+    castability,
   } = useDeckAnalysis({
     cards,
     sideboardCount: sideboard.length,
     commander,
     partnerCommander,
     formatConfig,
-    readOnly: props.readOnly,
     illegalCardNames,
     illegalPair,
     taggerReady,
@@ -326,7 +321,6 @@ export function DeckDisplay(props: DeckDisplayProps) {
     archetypeOverride,
     buildReport,
     roleCounts,
-    roleTargets,
     rampSubtypeCounts,
     removalSubtypeCounts,
     boardwipeSubtypeCounts,
@@ -633,6 +627,7 @@ export function DeckDisplay(props: DeckDisplayProps) {
       deckCardsByName={deckCardsByName}
       shownRoles={shownRoles}
       validation={validation}
+      castability={castability}
       identity={identity}
     />
   );

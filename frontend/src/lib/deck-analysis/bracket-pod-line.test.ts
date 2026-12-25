@@ -4,6 +4,9 @@ import { bracketPodLine } from './bracket-pod-line';
 
 const scepter = ["Magistrate's Scepter", 'Ichormoon Gauntlet'];
 
+const combo = (cards: string[], ...produces: string[]) => ({ cards, produces });
+const loops = (n: number) => Array.from({ length: n }, (_, i) => combo([`A${i}`], 'Infinite mana'));
+
 function est(
   over: Partial<BracketEstimation['breakdown']>,
   floors = [] as BracketEstimation['hardFloors'],
@@ -58,7 +61,8 @@ const atraxa = est(
 // E1153: tier names in these pins follow the December 2026 update (bracketLabel).
 describe('bracketPodLine', () => {
   it('names the borderline, the Game Changers and the deciding combo', () => {
-    expect(bracketPodLine(atraxa, null, 3)).toBe(
+    const list = [combo(scepter, 'Infinite turns'), ...loops(5)];
+    expect(bracketPodLine(atraxa, null, 3, list)).toBe(
       "Bracket 4 (High-Power), borderline 3. 2 Game Changers: Farewell, Narset, Parter of Veils. Infinite combos: Magistrate's Scepter + Ichormoon Gauntlet and 5 more. 3 extra turn cards. No mass land denial."
     );
   });
@@ -72,22 +76,44 @@ describe('bracketPodLine', () => {
   });
 
   it('counts a complete loop that set no floor: the page lists it', () => {
-    const line = bracketPodLine(est({ lowPowerComboCount: 1 }), null, null);
+    const line = bracketPodLine(est({}), null, null, loops(1));
     expect(line).toContain('1 infinite combo.');
-    expect(line).not.toContain('No infinite combos');
+    expect(line).not.toMatch(/no infinite combos/i);
+  });
+
+  it.each(['Draw your library', 'Lock', 'Exile all opposing lands'])(
+    'calls a combo that produces "%s" a combo, not an infinite one',
+    (result) => {
+      const line = bracketPodLine(est({ twoCardComboCount: 1 }), null, null, [
+        combo(['A', 'B'], result),
+      ]);
+      expect(line).toContain('1 combo.');
+      expect(line).toMatch(/no infinite combos/i);
+    }
+  );
+
+  it('says how many of a mixed list are infinite', () => {
+    const line = bracketPodLine(est({}), null, null, [...loops(1), combo(['B'], 'Lock')]);
+    expect(line).toContain('2 combos, 1 infinite.');
+    expect(line).not.toMatch(/no infinite combos/i);
+  });
+
+  it('claims nothing about infinite combos while the list is unknown', () => {
+    expect(bracketPodLine(est({}), null, null)).not.toContain('combo');
+    expect(bracketPodLine(est({ twoCardComboCount: 2 }), null, null)).toContain('2 combos.');
   });
 
   it('says what a clean deck does not run', () => {
     const clean = est({ gameChangerCount: 1, gameChangerNames: ['Rhystic Study'] }, [
       { bracket: 3, reason: '1 Game Changer card' },
     ]);
-    expect(bracketPodLine(clean, null, null)).toBe(
+    expect(bracketPodLine(clean, null, null, [])).toBe(
       'Bracket 3 (Clash). 1 Game Changer: Rhystic Study. No infinite combos, no mass land denial, no extra turns.'
     );
   });
 
   it('counts combos without naming one when no single rating decides it', () => {
-    const line = bracketPodLine(est({ twoCardComboCount: 1 }), null, null);
+    const line = bracketPodLine(est({ twoCardComboCount: 1 }), null, null, loops(1));
     expect(line).toContain('1 infinite combo.');
     expect(line).toContain('No Game Changers, no mass land denial, no extra turns.');
   });

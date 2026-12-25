@@ -9,7 +9,7 @@ import {
   detectCombosForAnalysis,
 } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import { completableOneAway, hasUncheckedCombos } from './combo-complete';
-import { ensureCardTags, isCardTagsReady } from '@/lib/cards/card-tags';
+import { ensureCardTags, isCardTagsReady, useCardTagsReady } from '@/lib/cards/card-tags';
 import { setApplyingAnalysis } from '@/lib/sync/applying-analysis';
 import {
   ADDS_UNCHECKED_SUFFIX,
@@ -252,8 +252,12 @@ function withStallTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
  *        more), not the length of the 30-card list; a combo still waiting for
  *        a card it doesn't name is not a win condition; the basic-land swap
  *        for a "short" color needs spells that miss it on curve.
+ *   v31 — the mass land denial set and the floor wording changed (E1239).
+ *   v32 — Win conditions count a death trigger as a payoff and a loop the deck
+ *        can finish as a combo win, claim only what the data holds, and name
+ *        each evidence card once (E1218).
  */
-const ANALYSIS_ENGINE_VERSION = 'v30-analysis-facts';
+const ANALYSIS_ENGINE_VERSION = 'v32-analysis-verdicts';
 
 /** Suffix marking a persisted `gradeBracketSignature` as a PARTIAL result
  *  (no EDHREC page), one per reason (E1174). Distinguishes it from a full result
@@ -463,6 +467,8 @@ export function useCommanderBracketAnalysis(args: Args): {
 
   // The signature analyzed without the tag snapshot: run it again if that arrives.
   const [awaitingTags, setAwaitingTags] = useState<string | null>(null);
+  // Readiness, not one load's promise: a retry elsewhere starts a new load.
+  const tagsReady = useCardTagsReady(false);
   useEffect(() => {
     if (!awaitingTags || awaitingTags !== signature) return;
     let cancelled = false;
@@ -474,7 +480,7 @@ export function useCommanderBracketAnalysis(args: Args): {
     return () => {
       cancelled = true;
     };
-  }, [awaitingTags, signature]);
+  }, [awaitingTags, signature, tagsReady]);
 
   // A deck opened with no analysis in memory (every page load: sync never
   // stores it) gets its last result from this device's cache, so the Power

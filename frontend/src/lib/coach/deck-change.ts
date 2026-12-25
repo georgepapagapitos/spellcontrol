@@ -26,8 +26,7 @@ import type { LandUpgradeMove } from '@/deck-builder/services/deckBuilder/landUp
 import { parsePrice } from '@/deck-builder/services/deckBuilder/costAnalyzer';
 import type { CostSwapRow } from '@/deck-builder/services/deckBuilder/costAnalyzer';
 import type { ComboMatch } from '@/types/combos';
-import { winningResultsFirst } from '@/deck-builder/services/winConditions/detect';
-import type { DeckPayoffs } from '@/deck-builder/services/winConditions/comboPayoffs';
+import { comboLine } from '@/deck-builder/services/winConditions/comboLine';
 import type { CrossDeckMove } from './cross-deck-moves';
 import { classifyInclusion } from '@/lib/deck-analysis/inclusion-label';
 import type { BrewCandidate } from '@/deck-builder/services/deckBuilder/brewSlots';
@@ -179,6 +178,8 @@ export interface Change {
   roleLabel?: string;
   /** EDHREC inclusion % (0–100). Primary sort key for fill-gaps. undefined → "Off-meta". */
   inclusion?: number;
+  /** Combos lane: the line's other pieces. Completions off the same ones are one idea. */
+  comboPartners?: string;
   /** Combos lane: how many decks run the line. Orders promoted completions (coach-rank.ts). */
   comboPopularity?: number;
   /** Combos lane: how many cards the line takes. A two-card line floors a deck at Bracket 4. */
@@ -833,40 +834,19 @@ export function fromCostSwapRow(row: CostSwapRow, ownership?: ChangeOwnership): 
 
 /**
  * Adapt a one-away {@link ComboMatch} into a combos-lane add Change for the missing
- * card. The reason names the in-deck partner(s) and the first result the combo
- * produces, so the row communicates the payoff without opening a detail sheet.
+ * card. The reason names every piece and claims no result (`comboLine`).
  * Ownership is the live-resolved ownership of the missing card — owning the last
  * piece of a combo is the feed's strongest "free win" signal.
  */
 export function fromComboCompletion(
   match: ComboMatch,
   missingCardName: string,
-  ownership?: ChangeOwnership,
-  payoffs?: DeckPayoffs
+  ownership?: ChangeOwnership
 ): Change {
-  const partnerNames = match.combo.cards
-    .filter((c) => c.cardName !== missingCardName)
-    .map((c) => c.cardName);
-  // Cap partner list to 2 names + "+N more" so the reason stays scannable on
-  // narrow screens. The full combo detail is always one tap away in the panel.
-  const partnerStr =
-    partnerNames.length <= 2
-      ? partnerNames.join(' + ')
-      : `${partnerNames.slice(0, 2).join(' + ')} +${partnerNames.length - 2} more`;
-  // Show up to 2 produces results so the payoff is clear without overflowing.
-  // The winning results lead (E625), then Spellbook's order.
-  const produces = winningResultsFirst(match.combo.produces, payoffs);
-  const resultStr =
-    produces.length === 0
-      ? 'a combo'
-      : produces.length === 1
-        ? produces[0]
-        : `${produces[0]} + ${produces[1]}${produces.length > 2 ? ` +${produces.length - 2} more` : ''}`;
-  // A card that does it alone has no partners to name (E624).
-  const reason =
-    partnerNames.length === 0
-      ? `Does it alone: ${resultStr}`
-      : `Completes ${partnerStr} → ${resultStr}`;
+  const reason = comboLine(
+    match.combo.cards.map((c) => c.cardName),
+    missingCardName
+  );
   return {
     id: `combos:${missingCardName}`,
     type: 'add',
@@ -879,6 +859,10 @@ export function fromComboCompletion(
       owned: ownership === 'owned',
     }),
     ownership,
+    comboPartners: match.combo.cards
+      .map((c) => c.cardName)
+      .filter((n) => n !== missingCardName)
+      .join(' + '),
     comboPopularity: match.combo.popularity,
     comboPieces: match.combo.cards.length,
     comboEarly:

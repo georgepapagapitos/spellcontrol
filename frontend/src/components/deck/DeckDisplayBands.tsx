@@ -44,7 +44,7 @@ export function DeckStatStrip({
   health: ReturnType<typeof summarizeValidation>;
   onHealthClick: () => void;
   averageCmc: number;
-  identity: { archetypeLabel: string } | null;
+  identity: { archetypeLabel: string | null } | null;
   /** `price` is null while a viewer's lens prices are still loading. */
   missing: { count: number; price: number | null };
   /** The missing tally has entries, so the stat opens the buy list. */
@@ -65,7 +65,7 @@ export function DeckStatStrip({
         type="button"
         className={`deck-stat deck-stat-btn deck-stat-health deck-stat-health--${health.tone}`}
         onClick={onHealthClick}
-        aria-label={`Deck checks: ${health.label}. ${health.reason} Show deck stats.`}
+        aria-label={`Deck checks: ${health.label}. Show deck stats.`}
       >
         <span className="deck-stat-value">{health.label}</span>
         <span className="deck-stat-label">deck checks</span>
@@ -80,7 +80,7 @@ export function DeckStatStrip({
           </span>
         </span>
       </span>
-      {identity && (
+      {identity?.archetypeLabel && (
         <span className="deck-stat">
           <span className="deck-stat-value">{identity.archetypeLabel}</span>
           <span className="deck-stat-label">plays as</span>

@@ -4,7 +4,9 @@
    Reuses OwnershipBadge.css + VerdictBadge.css unchanged. */
 
 .deck-card-row {
+  container: suggest-row / inline-size;
   display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: var(--space-2-5);
   padding: var(--space-2) var(--space-2);
@@ -177,7 +179,9 @@
    VerdictBadge chips — see VerdictBadge.css; no hand-rolled pill rules here. */
 
 .deck-card-row-body {
-  flex: 1 1 auto;
+  /* Basis 0: the body takes what the art and buttons leave, and never wraps
+     the row by the length of its own text. */
+  flex: 1 1 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -324,6 +328,11 @@
   overflow-wrap: anywhere;
 }
 
+.deck-card-row-reason.is-combo {
+  display: block;
+  overflow: visible;
+}
+
 /* Secondary action (optional) — rendered before the primary action. Outline
    style (not accent-fill) so it reads as a tier-2 control per STYLE_GUIDE
    "secondary action" rule; rect radius, ≥36px touch target on coarse pointers. */
@@ -463,4 +472,33 @@
 
 .deck-card-row-contention.is-short {
   color: var(--warn-text);
+}
+
+/* A row too narrow for its words (E1235). At 320px with 200% text the art and
+   the nowrap buttons took the whole row, the body shrank to nothing and its
+   badges ran about 217px off the side. Under 12em of its own width (no row is
+   that narrow at the default text size) the body takes its own line, the
+   buttons wrap under it, and a chip or a long name may break. A container
+   can't style itself, so the row always wraps and the query moves its
+   children. */
+@container suggest-row (max-width: 12em) {
+  /* min-width beats the basis the Coach feed gives the body (CoachFeed.css). */
+  .deck-card-row > .deck-card-row-body {
+    flex-basis: 100%;
+    min-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .deck-card-row .deck-card-row-badges * {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .deck-card-row > .deck-card-row-secondary-act,
+  .deck-card-row > .deck-card-row-act {
+    max-width: 100%;
+    margin-left: auto;
+    white-space: normal;
+  }
 }
