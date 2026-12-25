@@ -300,7 +300,7 @@ describe('one copy, one holder, and only an owned one', () => {
     expect([...slotCopies('first'), ...slotCopies('second')]).toEqual(['y', 'x']);
   });
 
-  it('never gives a slot the copy the Undo takes away again', async () => {
+  it('leaves a slot on a copy added since, which the Undo keeps', async () => {
     seed({
       cards: [card('a'), card('b')],
       decks: [deck('one', [['Sol Ring', 'a']]), deck('two', [['Sol Ring', 'b']])],
@@ -311,7 +311,8 @@ describe('one copy, one holder, and only an owned one', () => {
     remapAllAllocations(collection().cards);
     expect(slotCopies('one')).toEqual(['new']);
     undo.onAction!();
-    expect([...slotCopies('one'), ...slotCopies('two')]).toEqual(['a', 'b']);
+    expect([...slotCopies('one'), ...slotCopies('two')]).toEqual(['new', 'b']);
+    expect(collection().cards.map((c) => c.copyId)).toEqual(['a', 'b', 'new']);
   });
 
   const only = (c: EnrichedCard, importId: string) => ({ ...c, importId });
