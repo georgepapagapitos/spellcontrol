@@ -291,12 +291,26 @@ describe('every suggestion surface keeps the hard rules', () => {
             deck: {
               ...deck,
               gapAnalysis: [gap(name)],
+              suggestionCards: { [name]: { inclusion: 50 } },
               roleCounts: { ramp: 0 },
               roleTargets: { ramp: 60 },
               planScore: { subscores: { roles: { value: 10, partial: false, surface: '' } } },
             } as unknown as Deck,
             zoneComboData: null,
-            mainboardComboData: null,
+            // The move that names a card is a combo's missing piece.
+            mainboardComboData: {
+              oneAway: [
+                {
+                  combo: {
+                    id: name,
+                    produces: ['Win the game'],
+                    cards: [{ oracleId: name, cardName: name }],
+                  },
+                  missingOracleIds: [name],
+                },
+              ],
+              inDeck: [],
+            } as never,
             comboData: { loading: false } as never,
             commanderColorIdentity: identity,
             collectionCards: [],

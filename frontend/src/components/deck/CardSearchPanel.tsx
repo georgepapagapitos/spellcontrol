@@ -1,3 +1,4 @@
+import { oneAwayComboLines } from '@/deck-builder/services/winConditions/comboLine';
 import { getCurrency } from '@/lib/collection/currency';
 import { getOwnPrice } from '@/lib/collection/printing-prices';
 import { formatMoney } from '@/lib/collection/format-money';
@@ -319,11 +320,11 @@ function useAddPreviewCarousel(
  */
 export function fitSignalFacts({
   gap,
-  produces,
+  combo,
   platformCount,
 }: {
   gap?: GapAnalysisCard;
-  produces?: string;
+  combo?: string;
   platformCount?: number;
 }): React.ReactElement[] {
   const info = gap ? classifyInclusion(gap.inclusion) : null;
@@ -345,10 +346,10 @@ export function fitSignalFacts({
     );
   }
   if (gap?.roleLabel) facts.push(<span key="fit-role">{gap.roleLabel}</span>);
-  if (produces !== undefined)
+  if (combo !== undefined)
     facts.push(
       <span key="fit-combo" className="card-search-combo">
-        {produces ? `Completes: ${produces}` : 'Completes a combo'}
+        {combo || 'Completes a combo'}
       </span>
     );
   return facts;
@@ -507,22 +508,12 @@ export const CardSearchPanel = forwardRef<CardSearchPanelHandle, Props>(function
     for (const g of suggestions ?? []) m.set(g.name.toLowerCase(), g);
     return m;
   }, [suggestions]);
-  const comboProducesByName = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const match of oneAwayCombos ?? []) {
-      if (match.missingOracleIds.length !== 1) continue;
-      const card = match.combo.cards.find((c) => c.oracleId === match.missingOracleIds[0]);
-      if (!card) continue;
-      const key = card.cardName.toLowerCase();
-      if (!m.has(key)) m.set(key, match.combo.produces.join(' + '));
-    }
-    return m;
-  }, [oneAwayCombos]);
+  const comboLineByName = useMemo(() => oneAwayComboLines(oneAwayCombos ?? []), [oneAwayCombos]);
 
   // Per-card SpellControl inclusion counts for this commander (social W4) —
   // one getCommanderStats(commanderKey) call per panel mount/key-change, never
   // per row or per keystroke. Keyed by lowercased card name, same convention
-  // as gapByName/comboProducesByName above.
+  // as gapByName/comboLineByName above.
   const [topCardCounts, setTopCardCounts] = useState<Map<string, number>>(new Map());
   useEffect(() => {
     // No synchronous setState for the "no commanderKey" case — a no-commander
@@ -798,7 +789,7 @@ export const CardSearchPanel = forwardRef<CardSearchPanelHandle, Props>(function
             colorMatchMode={colorMode}
             setFilter={setFilter}
             gapByName={gapByName}
-            comboProducesByName={comboProducesByName}
+            comboLineByName={comboLineByName}
             topCardCounts={effectiveTopCardCounts}
             sort={sort}
             binderByCardName={binderByCardName}
@@ -853,7 +844,7 @@ export const CardSearchPanel = forwardRef<CardSearchPanelHandle, Props>(function
             onAnnounce={sr.announceFromRow}
             publishVisible={publishVisible}
             gapByName={gapByName}
-            comboProducesByName={comboProducesByName}
+            comboLineByName={comboLineByName}
             topCardCounts={effectiveTopCardCounts}
             sort={sort}
             ownershipFor={ownershipFor}
@@ -888,7 +879,7 @@ interface ResultsProps {
 /** Deck-fit intelligence shared by the Collection and Scryfall tabs. */
 interface FitProps {
   gapByName: Map<string, GapAnalysisCard>;
-  comboProducesByName: Map<string, string>;
+  comboLineByName: Map<string, string>;
   /** Per-card SpellControl inclusion counts for the current commander (social
    *  W4), keyed by lowercased card name — absent for a card not in the
    *  commander's topCards list. */
@@ -960,7 +951,7 @@ function CollectionResults({
   colorMatchMode,
   setFilter,
   gapByName,
-  comboProducesByName,
+  comboLineByName,
   topCardCounts,
   binderByCardName,
   sort,
@@ -1335,7 +1326,7 @@ function CollectionResults({
               {inDeck > 0 && <InDeckCount count={inDeck} />}
               {fitSignalFacts({
                 gap: gapByName.get(nameKey),
-                produces: comboProducesByName.get(nameKey),
+                combo: comboLineByName.get(nameKey),
                 platformCount: topCardCounts.get(nameKey),
               })}
               {onPreviewFit && (
@@ -1612,9 +1603,7 @@ function SuggestionsResults({
             {row.signals?.length ? hiddenGemReason({ signals: row.signals }) : 'Hidden gem'}
           </span>
         ) : (
-          <span className="card-search-combo">
-            {row.produces ? `Completes: ${row.produces}` : 'Completes a combo'}
-          </span>
+          <span className="card-search-combo">{row.comboLine ?? 'Completes a combo'}</span>
         )}
         {problems}
         {onPreviewFit && (
@@ -1703,7 +1692,7 @@ function ScryfallResults({
   onAnnounce,
   publishVisible,
   gapByName,
-  comboProducesByName,
+  comboLineByName,
   topCardCounts,
   sort,
   ownershipFor,
@@ -1966,7 +1955,7 @@ function ScryfallResults({
               {inDeck > 0 && <InDeckCount count={inDeck} />}
               {fitSignalFacts({
                 gap: gapByName.get(nameKey),
-                produces: comboProducesByName.get(nameKey),
+                combo: comboLineByName.get(nameKey),
                 platformCount: topCardCounts.get(nameKey),
               })}
               {onPreviewFit && (

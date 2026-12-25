@@ -151,6 +151,8 @@ export interface DropSupply {
   flex: ManaMask[];
   today: ManaMask[];
   drops: number;
+  /** Lands that may be chosen; `drops + 1` when absent. */
+  cap?: number;
   /** Optional per-mask memo of `able` (-1 = unset); reset it whenever the groups change. */
   memo?: Int32Array;
 }
@@ -161,15 +163,18 @@ function dropAble(s: DropSupply, mask: ManaMask): number {
     Math.min(s.drops, countAble(s.early, mask)) +
     Math.min(1, countAble(s.today, mask)) +
     countAble(s.flex, mask);
-  const able = countAble(s.fixed, mask) + Math.min(s.drops + 1, lands);
+  const able = countAble(s.fixed, mask) + Math.min(s.cap ?? s.drops + 1, lands);
   if (s.memo) s.memo[mask] = able;
   return able;
 }
 
+/** Whether one Hall condition of a cost fails under every choice of drops. */
+export const dropShort = (s: DropSupply, c: CostCheck): boolean => dropAble(s, c.mask) < c.need;
+
 /** Total mana the re-chosen drops could give (the "enough mana" test). */
 export function dropTotal(s: DropSupply): number {
   const lands = Math.min(s.drops, s.early.length) + Math.min(1, s.today.length) + s.flex.length;
-  return s.fixed.length + Math.min(s.drops + 1, lands);
+  return s.fixed.length + Math.min(s.cap ?? s.drops + 1, lands);
 }
 
 /** Can some choice of land drops pay `cost`? Exact under the model above. */
@@ -206,6 +211,9 @@ export interface PoolUnit {
   spend: 0 | 1 | 2;
   /** For a one-shot source, which source it belongs to. */
   source: number;
+  /** Restricted mana (`./restricted.ts`): its source's bit, and what it gives any other card. */
+  bit?: number;
+  alt?: ManaMask;
 }
 
 let ownerBuf = new Int32Array(64);

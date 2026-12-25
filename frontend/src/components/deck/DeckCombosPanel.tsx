@@ -11,7 +11,7 @@ import { useCubeStore } from '../../store/cube';
 import { allocationMap, ownedOracleIdsOf, pickOwnedCopy } from '@/lib/collection/derived';
 import { useDeckCombos } from '@/lib/deck-analysis/use-deck-combos';
 import { useCompleteCombos } from '@/lib/deck-analysis/combo-complete';
-import { ensureCardTags } from '@/lib/cards/card-tags';
+import { retryCardTags } from '@/lib/cards/card-tags';
 import { partitionCombosByZone } from '@/lib/deck-analysis/combo-zone-partition';
 import { comboPayoffScore } from '@/lib/deck-analysis/combo-payoff';
 import {
@@ -418,7 +418,7 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
                 ? "Couldn't check 1 combo that needs a certain kind of card."
                 : `Couldn't check ${uncheckedCount} combos that need a certain kind of card.`
             }
-            onRetry={() => void ensureCardTags()}
+            onRetry={() => void retryCardTags()}
           />
         )}
 

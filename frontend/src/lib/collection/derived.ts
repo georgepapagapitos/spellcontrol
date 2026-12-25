@@ -71,6 +71,20 @@ const printingIndex = weakMemo((collection: readonly EnrichedCard[]) => {
   return byPrinting;
 });
 
+const oracleIndex = weakMemo((collection: readonly EnrichedCard[]) => {
+  const byOracle = new Map<string, EnrichedCard[]>();
+  for (const c of collection) if (c.oracleId) addTo(byOracle, c.oracleId, c);
+  return byOracle;
+});
+
+/** Every copy of this card (`oracleId`), in collection order. */
+export function copiesOfOracle(
+  collection: readonly EnrichedCard[],
+  oracleId: string
+): EnrichedCard[] {
+  return oracleIndex(collection).get(oracleId) ?? NONE;
+}
+
 /** Every copy of this printing (`scryfallId`), in collection order. */
 export function copiesOfPrinting(
   collection: readonly EnrichedCard[],

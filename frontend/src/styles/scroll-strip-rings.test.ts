@@ -101,7 +101,6 @@ const EXEMPT: Record<string, string> = {
   '.year-recap-scroll': 'a data table with no controls',
   '.play-records': 'a data table; its one control sits in a padded cell',
   '.deck-compare-table-wrap': 'a data table with no controls',
-  '.deck-role-basis': 'a data table with no controls',
   '.admin-table-scroll': 'admin data table; the region itself is the tab stop',
   '.admin-users-table-scroll': 'admin data table; one menu per padded row',
   '.shared-table-scroll': 'a data table; its links sit in padded cells',

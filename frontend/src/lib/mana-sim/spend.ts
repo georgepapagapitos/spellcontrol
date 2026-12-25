@@ -21,8 +21,10 @@
  * source works in full or not at all, with probability equal to its share
  * (engine.ts). That reads a creature-only dork in a half-creature deck as half
  * a dork, when the real card is a whole dork on the turns a creature is in
- * hand. Upgrade: tag pool units with their restriction and let `allocate` and
- * the castability measure pay per card.
+ * hand. The deck page counts it card by card instead (`./restricted.ts`); this
+ * share is what the deck generator and the other goldfish runs still read.
+ * ponytail: the deck page takes the deck's top type even for a land that only
+ * offers a list (Eclipsed Realms). Read the list if an off-list deck runs one.
  */
 
 import type { ManaCard, ManaDeck, ManaMask } from './types';
@@ -55,6 +57,8 @@ export interface SpendFilter {
   chosenColor: boolean;
   /** Your commander. */
   commander: boolean;
+  /** Spell has devoid. Deck page only. */
+  devoid?: boolean;
 }
 
 export interface SpendRestriction {
@@ -112,6 +116,9 @@ function itemFilter(item: string, extra: Partial<SpendFilter>): SpendFilter {
   return f;
 }
 
+/** Corrupted Crossroads. Read for the deck page only, so the generator's reading stays. */
+const DEVOID: [RegExp, () => Partial<SpendFilter>] = [/^ with devoid/, () => ({ devoid: true })];
+
 const SUFFIXES: ReadonlyArray<[RegExp, (m: RegExpMatchArray) => Partial<SpendFilter>]> = [
   [/^ with mana value (\d+) or_greater/, (m) => ({ minMv: Number(m[1]) })],
   [/^ with \{x\} in (?:its|their) mana costs?/, () => ({ xCost: true })],
@@ -120,7 +127,7 @@ const SUFFIXES: ReadonlyArray<[RegExp, (m: RegExpMatchArray) => Partial<SpendFil
 ];
 
 /** The filters of a "cast …" alternative: "an instant or sorcery spell", "Myr spells". */
-function castFilters(part: string): SpendFilter[] {
+function castFilters(part: string, deckPage: boolean): SpendFilter[] {
   if (/^(?:your commander|a commander spell|commander spells)\b/.test(part)) {
     return [{ ...blankFilter(), commander: true }];
   }
@@ -132,7 +139,7 @@ function castFilters(part: string): SpendFilter[] {
     if (!m) break;
     rest = rest.slice(m[0].length);
     let extra: Partial<SpendFilter> = {};
-    for (const [re, read] of SUFFIXES) {
+    for (const [re, read] of deckPage ? [...SUFFIXES, DEVOID] : SUFFIXES) {
       const s = rest.match(re);
       if (s) {
         extra = read(s);
@@ -164,7 +171,7 @@ const ALTERNATIVES = new RegExp(
  * null when the mana is unrestricted. `text` is the ability's line (or the
  * whole face) lowercased, as `classify.ts` normalizes it.
  */
-export function parseSpendRestriction(text: string): SpendRestriction | null {
+export function parseSpendRestriction(text: string, deckPage = false): SpendRestriction | null {
   const m = text.match(RESTRICTION);
   if (!m) return null;
   const sentence = m[0];
@@ -176,7 +183,7 @@ export function parseSpendRestriction(text: string): SpendRestriction | null {
     const filters: SpendFilter[] = [];
     for (const alt of body.split(ALTERNATIVES)) {
       const cast = /^(?:to\s+)?cast\s+(.*)$/.exec(alt.trim());
-      if (cast) filters.push(...castFilters(cast[1].trim()));
+      if (cast) filters.push(...castFilters(cast[1].trim(), deckPage));
       // "activate abilities …", "pay cumulative upkeep costs", "unlock a door":
       // nothing the goldfish casts.
     }
@@ -205,21 +212,24 @@ const bitCount = (m: number): number => {
 
 const COLORS = [1, 2, 4, 8, 16];
 
-function matches(
+export function matches(
   f: SpendFilter,
   c: ManaCard,
   commander: boolean,
   chosenTribe: string | null,
-  chosenColor: ManaMask
+  chosenColor: ManaMask,
+  /** "A spell of the chosen type" is any card of it, a kindred one too (deck page). */
+  anyCardType = false
 ): boolean {
   if (f.commander) return commander;
   if ((c.kinds & f.kinds) !== f.kinds || (c.kinds & f.notKinds) !== 0) return false;
   if (f.colors && (c.colors & f.colors) === 0) return false;
   const has = (t: string): boolean => c.tribes.includes(t) || c.tribes.includes('*');
   if (!f.tribes.every(has)) return false;
-  if (f.chosenType && !(chosenTribe && has(chosenTribe) && c.kinds & KIND_BITS.creature))
-    return false;
+  if (f.chosenType && !(chosenTribe && has(chosenTribe))) return false;
+  if (f.chosenType && !anyCardType && !(c.kinds & KIND_BITS.creature)) return false;
   if (f.legendary && !c.legendary) return false;
+  if (f.devoid && !c.devoid) return false;
   if (f.colorless && c.colors !== 0) return false;
   if (f.multicolored && bitCount(c.colors) < 2) return false;
   if (f.monocolored && bitCount(c.colors) !== 1) return false;
@@ -228,6 +238,34 @@ function matches(
   if (f.minMv && (!cost || cost.mv < f.minMv)) return false;
   if (f.xCost && !(cost && /\{x\}/i.test(cost.text))) return false;
   return true;
+}
+
+/** The deck's spells with their weights: library one per copy, a commander twice. */
+function spellsOf(deck: ManaDeck): Array<{ c: ManaCard; w: number; cmd: boolean }> {
+  const spells: Array<{ c: ManaCard; w: number; cmd: boolean }> = [];
+  for (const c of deck.commanders) if (c.cost) spells.push({ c, w: 2, cmd: true });
+  for (const c of deck.library) if (c.cost && !c.landCard) spells.push({ c, w: 1, cmd: false });
+  return spells;
+}
+
+/** The creature type a player would name: the most common, a commander's on a tie. */
+export function chosenTribeOf(deck: ManaDeck): string | null {
+  const weight = new Map<string, number>();
+  for (const { c, w } of spellsOf(deck)) {
+    if (!(c.kinds & KIND_BITS.creature)) continue;
+    for (const t of c.tribes) if (t !== '*') weight.set(t, (weight.get(t) ?? 0) + w);
+  }
+  let best: string | null = null;
+  for (const [t, w] of weight) if (!best || w > (weight.get(best) as number)) best = t;
+  return best;
+}
+
+/** The color a player would name: the one most spells are alone in. */
+export function chosenColorOf(deck: ManaDeck): ManaMask {
+  const spells = spellsOf(deck);
+  const weightOf = (col: ManaMask): number =>
+    spells.reduce((s, x) => s + (x.c.colors === col ? x.w : 0), 0);
+  return COLORS.reduce((best, col) => (weightOf(col) > weightOf(best) ? col : best));
 }
 
 /**
@@ -314,8 +352,15 @@ export function createSpendRoll(
   cards: ManaCard[],
   commanders: ManaCard[],
   deck: ManaDeck,
-  seed: number
+  seed: number,
+  /** Restrictions are read card by card (`./restricted.ts`): only a cost's need is rolled. */
+  perCard = false
 ): (game: number) => number[] {
+  const shareOf = (spend: NonNullable<ManaCard['spend']>): number => {
+    if (!perCard || !spend.restriction) return sourceShare(spend, deck);
+    if (spendShare(spend.restriction, deck) === 0) return 0;
+    return spend.needs ? spendShare(spend.needs, deck) : 1;
+  };
   const rolled = (table: ManaCard[]) =>
     table.flatMap((c, id) =>
       c.spend
@@ -325,7 +370,7 @@ export function createSpendRoll(
               id,
               base: c,
               usable: withSpendableMana(c),
-              share: sourceShare(c.spend, deck),
+              share: shareOf(c.spend),
               salt: nameHash(c.name),
             },
           ]
@@ -336,7 +381,10 @@ export function createSpendRoll(
   const ids = fromCards.map((r) => r.id);
   return (game) => {
     for (const r of all) {
-      const spendable = mulberry32((gameSeed(seed, game) ^ r.salt) >>> 0)() < r.share;
+      // A sure thing draws nothing: each card's stream is its own.
+      const spendable =
+        r.share >= 1 ||
+        (r.share > 0 && mulberry32((gameSeed(seed, game) ^ r.salt) >>> 0)() < r.share);
       r.table[r.id] = spendable ? r.usable : r.base;
     }
     return ids;

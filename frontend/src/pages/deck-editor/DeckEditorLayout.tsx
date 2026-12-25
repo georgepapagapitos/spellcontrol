@@ -6,6 +6,8 @@ import {
   statedBeforeUpdate,
   statedBracket,
 } from '@/lib/deck/bracket-scheme';
+import { coachRoleTargets } from '@/deck-builder/services/deckBuilder/validationChecklist';
+import { namedEngine } from '@/deck-builder/services/synergy/deckSynergy';
 import { useDecksStore, effectiveBracket, type Deck } from '@/store/decks';
 import { DeckDisplay } from '@/components/deck/DeckDisplay';
 import { type DeckView } from '@/lib/deck-analysis/deck-view';
@@ -30,7 +32,7 @@ import { WinConditionPanel } from '@/components/deck/WinConditionPanel';
 import { toggleWinConTag } from '@/deck-builder/services/winConditions/winConTags';
 import { type Change } from '@/lib/coach/deck-change';
 import { winningCombos } from '@/lib/coach/coach-changes';
-import { buildWinConditionSummary } from '@/lib/deck-analysis/win-condition-summary';
+import { buildWinConditionSummary, hasWinContent } from '@/lib/deck-analysis/win-condition-summary';
 import { isValidCommander, isPdhCommanderEligible } from '@/lib/deck/commanders';
 import { canHavePartner } from '@/deck-builder/lib/partnerUtils';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
@@ -204,6 +206,7 @@ export function DeckEditorLayout({
     comboOneAwayCount,
     combosPending,
     combosUnchecked,
+    podCombos,
     handleViewBracket,
     handleViewEngine,
     handleViewCombos,
@@ -232,6 +235,7 @@ export function DeckEditorLayout({
   const updateDeck = useDecksStore((s) => s.updateDeck);
   const markArrivalsReviewed = useDecksStore((s) => s.markArrivalsReviewed);
   const decks = useDecksStore((s) => s.decks);
+  const engine = namedEngine(deck.synergyAnalysis?.axes, deck.winConditions?.primary?.category);
   return (
     <>
       <div className="deck-editor-layout">
@@ -307,9 +311,6 @@ export function DeckEditorLayout({
               window.requestAnimationFrame(() => searchPanelRef.current?.seed(q));
             }}
             roleCounts={deck.roleCounts}
-            roleTargets={deck.roleTargets}
-            roleEdhrecCounts={deck.roleEdhrecCounts}
-            categoryTargets={deck.categoryTargets}
             buildReport={deck.buildReport}
             onAddSuggestedCard={handleAddEngineCard}
             {...(isCommander &&
@@ -336,6 +337,7 @@ export function DeckEditorLayout({
             bracketEstimation={estimateInCurrentScheme(deck.bracketEstimation)}
             bracketOverride={statedBracket(deck)}
             bracketMissesCombos={bracketAnalysis.missesCombos}
+            podCombos={podCombos}
             onSetBracketOverride={(b) => updateDeck(deck.id, bracketOverridePatch(b))}
             clockLibrary={deckLibrary}
             speedPath={speedPath}
@@ -365,9 +367,7 @@ export function DeckEditorLayout({
             }
             archetypeOverride={deck.archetypeOverride}
             onSetArchetypeOverride={(a) => updateDeck(deck.id, { archetypeOverride: a })}
-            deckGrade={deck.deckGrade}
-            planScore={deck.planScore}
-            analysisUnfinished={isPartialAnalysis(deck.gradeBracketSignature)}
+            winCategory={deck.winConditions?.primary?.category}
             edhrecNumDecks={deck.edhrecNumDecks}
             averageSalt={deck.averageSalt}
             saltiestCards={deck.saltiestCards}
@@ -414,7 +414,6 @@ export function DeckEditorLayout({
                 ? bracketAnalysis.retry
                 : undefined
             }
-            edhrecMissing={bracketAnalysis.edhrecMissing}
             renderSwapSuggestions={renderSwapSuggestions}
             renderSimilarCards={renderSimilarCards}
             powerHeroSlot={
@@ -425,10 +424,9 @@ export function DeckEditorLayout({
                   bracketEstimate={estimatedBracket(deck) ?? null}
                   statedBeforeUpdate={statedBeforeUpdate(deck)}
                   revealKey={scoreRevealKey}
-                  engineLabel={deck.synergyAnalysis?.axes[0]?.label}
-                  engineProducers={deck.synergyAnalysis?.axes[0]?.producers}
-                  enginePayoffs={deck.synergyAnalysis?.axes[0]?.payoffs}
-                  engineLopsided={(deck.synergyAnalysis?.warnings.length ?? 0) > 0}
+                  engineLabel={engine?.label}
+                  engineProducers={engine?.producers}
+                  enginePayoffs={engine?.payoffs}
                   comboInDeck={comboInDeckCount}
                   comboOneAway={comboOneAwayCount}
                   comboOwnedMissing={comboOwnedMissingCount}
@@ -454,13 +452,7 @@ export function DeckEditorLayout({
                       : undefined
                   }
                   onViewCombos={handleViewCombos}
-                  winConditionSummary={buildWinConditionSummary(
-                    deck.winConditions,
-                    bracketAnalysis.missesCombos
-                  )}
-                  winConditionWarn={
-                    deck.winConditions?.noClearWinCondition && !bracketAnalysis.missesCombos
-                  }
+                  winConditionSummary={buildWinConditionSummary(deck.winConditions)}
                   onViewWinConditions={deck.winConditions ? handleViewWinConditions : undefined}
                   // UX-313: target bracket control in the PowerHero
                   bracketOverride={statedBracket(deck)}
@@ -558,7 +550,7 @@ export function DeckEditorLayout({
                     isPartialAnalysis(deck.gradeBracketSignature) ? undefined : deck.planScore
                   }
                   roleCounts={liveRoleCounts ?? {}}
-                  roleTargets={deck.roleTargets ?? {}}
+                  roleTargets={coachRoleTargets(deck.roleTargets ?? {}, deck.winConditions)}
                   deckSize={
                     deck.cards.length + (deck.commander ? 1 : 0) + (deck.partnerCommander ? 1 : 0)
                   }
@@ -645,6 +637,7 @@ export function DeckEditorLayout({
                 // picks live in the Tune Improve engine (synergy source).
                 <EnginePanel
                   analysis={deck.synergyAnalysis}
+                  winCategory={deck.winConditions?.primary?.category}
                   onAdd={handleAddEngineCard}
                   showSuggestions={false}
                   axisSummaries={axisSummaries}
@@ -653,11 +646,12 @@ export function DeckEditorLayout({
               ) : undefined
             }
             winConditionSlot={
-              formatConfig?.hasCommander && deck.winConditions ? (
+              formatConfig?.hasCommander &&
+              deck.winConditions &&
+              hasWinContent(deck.winConditions, deck.winConTags) ? (
                 <WinConditionPanel
                   analysis={deck.winConditions}
                   library={deckLibrary}
-                  combosUncounted={bracketAnalysis.missesCombos}
                   winConTags={deck.winConTags}
                   onToggleWinConTag={(name) =>
                     updateDeck(deck.id, { winConTags: toggleWinConTag(deck.winConTags, name) })

@@ -77,7 +77,6 @@ function renderDeck(props: Partial<DeckDisplayProps> = {}) {
         format="commander"
         cards={mainboard}
         sideboard={sideboard}
-        roleTargets={{ ramp: 2, removal: 2, cardDraw: 2, boardwipe: 0 }}
         // A stale generation-time snapshot. The page must not show it once
         // the live count is available.
         roleCounts={{ ramp: 9, removal: 9, cardDraw: 9, boardwipe: 9 }}
@@ -107,7 +106,7 @@ describe('DeckDisplay role counts: one number per role', () => {
     expect(chipCounts(container)).toEqual({ Ramp: '1', Removal: '1', 'Card advantage': '1' });
   });
 
-  it('the checks read the same live count, not the stored snapshot', () => {
+  it('the deck checks grade no role count', () => {
     const { container } = renderDeck();
     const checks = Array.from(container.querySelectorAll('.deck-identity-card-check')).map((li) =>
       Array.from(li.children)
@@ -115,9 +114,7 @@ describe('DeckDisplay role counts: one number per role', () => {
         .filter(Boolean)
         .join(' ')
     );
-    expect(checks).toContain('▾ Ramp count 1 / 2');
-    expect(checks).toContain('▾ Removal count 1 / 2');
-    expect(checks.join(' | ')).not.toContain('9 /');
+    expect(checks.join(' | ')).not.toMatch(/Ramp|Removal|draw|wipe/i);
   });
 
   it("the Power tab's Roles panel shows the chips' numbers", () => {
@@ -127,12 +124,17 @@ describe('DeckDisplay role counts: one number per role', () => {
     );
     expect(rows).toEqual(
       expect.arrayContaining([
-        expect.stringMatching(/^Ramp1\/2/),
-        expect.stringMatching(/^Removal1\/2/),
-        expect.stringMatching(/^Cardadvantage1\/2/),
+        expect.stringMatching(/^Ramp1/),
+        expect.stringMatching(/^Removal1/),
+        expect.stringMatching(/^Cardadvantage1/),
       ])
     );
     expect(container.textContent).not.toContain('these overlap');
+    // The count alone: no "/2" target, tick, table or arrow beside it.
+    expect(rows.join('')).not.toMatch(/\d\/\d/);
+    expect(container.querySelector('.deck-role-basis, .deck-roles-bar')).toBeNull();
+    expect(container.querySelector('[aria-label="below target"]')).toBeNull();
+    expect(rows.join('')).not.toContain('▾');
   });
 
   it('a chip lights exactly the rows it counts', () => {
@@ -162,13 +164,5 @@ describe('DeckDisplay role counts: one number per role', () => {
     const threeDrop = slots([{ ...card('Cultivate', 'Sorcery'), cmc: 3 }]);
     const slow = renderDeck({ activeView: 'power', cards: threeDrop });
     expect(slow.container.querySelector('.deck-roles li')!.textContent).not.toContain('turn 2');
-  });
-
-  it('says role counts were not checked when there are no targets to check against', () => {
-    const { container } = renderDeck({
-      roleTargets: undefined,
-      commander: card('Boss', 'Legendary Creature'),
-    });
-    expect(container.textContent).toContain('pass, roles not checked');
   });
 });

@@ -117,8 +117,6 @@ describe('Coach credits a loop the deck converts into a win', () => {
     } as unknown as ComboMatch;
     const moves = (cards: ScryfallCard[]) =>
       buildNextBestMoves({
-        roleCounts: {},
-        roleTargets: {},
         cardCount: 99,
         deckTarget: 100,
         oneAwayCombos: [match],

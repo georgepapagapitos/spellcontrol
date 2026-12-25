@@ -64,6 +64,7 @@ let rankedTags: TagCount[] = [];
 /** The snapshot's own build stamp — the date its card counts are true of. */
 let generatedAt: string | null = null;
 let loadPromise: Promise<void> | null = null;
+let loadsStarted = 0;
 
 const listeners = new Set<() => void>();
 function emit() {
@@ -89,6 +90,7 @@ export function isCardTagsFailed(): boolean {
 export async function ensureCardTags(): Promise<void> {
   if (tagsByName) return;
   if (loadPromise) return loadPromise;
+  const started = ++loadsStarted;
   loadPromise = (async () => {
     try {
       if (loadFailed) {
@@ -152,10 +154,17 @@ export async function ensureCardTags(): Promise<void> {
         err
       );
     } finally {
-      loadPromise = null;
+      // A retry may have started a newer load.
+      if (started === loadsStarted) loadPromise = null;
     }
   })();
   return loadPromise;
+}
+
+/** Try again: a load still hanging is dropped, or the retry would only wait on it. */
+export function retryCardTags(): Promise<void> {
+  loadPromise = null;
+  return ensureCardTags();
 }
 
 /** Tags for a card name. Empty when the snapshot isn't loaded or the card is untagged. */

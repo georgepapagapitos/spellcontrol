@@ -55,7 +55,7 @@ const FAQ: ReadonlyArray<{ q: string; a: string }> = [
   },
   {
     q: 'How is the bracket estimated?',
-    a: 'From the cards. Game Changers, fast mana Game Changers, mass land denial, extra turns, two-card combos and a pile of stax pieces each set a minimum bracket. On top of that, mana acceleration, tutors, a low curve, interaction and combo engines add up to a power signal that can raise the estimate.',
+    a: 'From the cards. Game Changers, fast mana Game Changers, mass land denial, extra turns, two-card combos and a pile of stax pieces each set a minimum bracket. The official rules have nothing on stax or on combos of three or more cards, so a floor from those is SpellControl’s own reading. On top of that, mana acceleration, tutors, a low curve, interaction and combo engines add up to a power signal that can raise the estimate.',
   },
   {
     q: 'What changed in December 2026?',

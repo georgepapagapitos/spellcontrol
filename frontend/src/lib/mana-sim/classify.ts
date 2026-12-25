@@ -28,6 +28,7 @@ import { parseDraw } from './draw';
 import type { SimCard } from './opening-hand-sim';
 import { maskOf, parseManaCost } from './cost';
 import { CHOSEN_OTHER_THAN, costMana, unconditionalMana } from './unconditional-mana';
+import { deckPageLand, rockNeeds } from './land-conditions';
 import { kindsOf, KIND_BITS, parseReducers, subtypesOf } from './reducers';
 import {
   blankFilter,
@@ -338,17 +339,22 @@ function landFaceOf(
   card: ScryfallCard,
   face: Face,
   identity: ManaMask,
-  pathway: Face | null
+  pathway: Face | null,
+  deckPage: boolean
 ): LandFace {
   const text = normalise(face.text);
   const names = [face.name, card.name];
   const identitySet = new Set(['W', 'U', 'B', 'R', 'G'].filter((_, i) => identity & (1 << i)));
-  const free = unconditionalMana(face.text);
+  // The deck page counts restricted mana card by card, so its full reading keeps
+  // it: left in, the restriction drops the ability, and Unclaimed Territory
+  // reads as colorless to every spell.
+  const rules = deckPage ? face.text.replace(new RegExp(RESTRICTION, 'gi'), '') : face.text;
+  const free = unconditionalMana(rules);
   const produced = maskOf(
     producedManaColors(
       {
         ...card,
-        oracle_text: free ? free.text : face.text,
+        oracle_text: free ? free.text : rules,
         type_line: face.typeLine,
         ...(free?.colours ? { produced_mana: free.colours } : {}),
       },
@@ -503,6 +509,12 @@ export interface ClassifyOptions {
    * as `ramp` when this classifier found ramp in its text.
    */
   roleOf?: (name: string) => SimCard['role'];
+  /**
+   * The deck page's land readings (the deck generator leaves them off): a
+   * Verge or Tainted land's colors need their land type, Den of the Bugbear's
+   * cycle enters untapped early, and Gaea's Cradle needs a creature.
+   */
+  deckPage?: boolean;
 }
 
 interface ManaReading {
@@ -512,12 +524,19 @@ interface ManaReading {
   ritual: ManaMask[] | null;
 }
 
+/** A rock that needs a permanent first (Mox Amber), on the deck page. */
+function gatedRamp(ramp: RampEffect | null, face: Face, deckPage: boolean): RampEffect | null {
+  const needs = deckPage && ramp?.kind === 'source' ? rockNeeds(normalise(face.text)) : 0;
+  return needs ? { ...(ramp as RampEffect & { kind: 'source' }), needs } : ramp;
+}
+
 /** The mana a card makes: its land face, its ramp when cast, its ritual. */
 function manaOf(
   card: ScryfallCard,
   identity: ManaMask,
   cost: ManaCost | null,
-  withNeeds: boolean
+  withNeeds: boolean,
+  deckPage: boolean
 ): ManaReading {
   const [front, back] = facesOf(card);
   const landCard = isLandType(front.typeLine);
@@ -527,15 +546,20 @@ function manaOf(
     card.layout === 'modal_dfc' && landCard && back !== undefined && isLandType(back.typeLine)
       ? back
       : null;
-  const land = landCard
-    ? landFaceOf(card, front, identity, pathway)
-    : mdfc
-      ? landFaceOf(card, back, identity, null)
-      : null;
+  const landFace = landCard ? front : mdfc ? back : null;
+  const land = landFace ? landFaceOf(card, landFace, identity, pathway, deckPage) : null;
   return {
-    land,
+    land:
+      land && deckPage
+        ? deckPageLand(
+            land,
+            normalise((landFace as Face).text),
+            selfSubject([(landFace as Face).name, card.name]),
+            identity
+          )
+        : land,
     mdfc,
-    ramp: landCard ? null : rampOf(card, front, identity, withNeeds),
+    ramp: landCard ? null : gatedRamp(rampOf(card, front, identity, withNeeds), front, deckPage),
     ritual: landCard ? null : ritualOf(front, cost),
   };
 }
@@ -543,12 +567,12 @@ function manaOf(
 const isRestrictedLine = (line: string): boolean => RESTRICTION.test(normalise(line));
 
 /** The spend restriction on any of the card's mana, every restricted ability's spells united; null when none. */
-function spendRestrictionOf(faces: readonly Face[]): SpendRestriction | null {
+function spendRestrictionOf(faces: readonly Face[], deckPage: boolean): SpendRestriction | null {
   let out: SpendFilter[] | null = null;
   for (const face of faces) {
     for (const line of face.text.split('\n')) {
       if (!isRestrictedLine(line)) continue;
-      const r = parseSpendRestriction(normalise(line));
+      const r = parseSpendRestriction(normalise(line), deckPage);
       if (r) (out ??= []).push(...r.filters);
     }
   }
@@ -604,18 +628,20 @@ export function classifyManaCard(
   // The full reading, restricted mana and costly abilities included: what the
   // card makes in a deck that can spend and pay for all of it, and what its
   // role label reads.
-  const full = manaOf(card, identity, cost, true);
+  const deckPage = opts.deckPage ?? false;
+  const full = manaOf(card, identity, cost, true, deckPage);
   const typeForKeep = (card.type_line ?? front.typeLine).toLowerCase();
   const role = opts.roleOf ? opts.roleOf(card.name) : full.ramp ? 'ramp' : null;
   // Restricted mana and abilities whose cost needs more than a goldfish has
   // read as no mana; `spend` carries the full reading for the engine to use
   // in the share of games the deck can spend and pay for it.
-  const restriction = spendRestrictionOf(faces);
+  const restriction = spendRestrictionOf(faces, deckPage);
   const needs = landCard ? null : needsOf(card, front);
   let mana = full;
   let spend: ManaCard['spend'];
   if (restriction || needs) {
-    const base = manaOf(restriction ? withoutRestrictedMana(card) : card, identity, cost, false);
+    const stripped = restriction ? withoutRestrictedMana(card) : card;
+    const base = manaOf(stripped, identity, cost, false, deckPage);
     if (JSON.stringify(base) !== JSON.stringify(full)) {
       mana = base;
       spend = {
@@ -646,6 +672,7 @@ export function classifyManaCard(
     legendaryCreature:
       /\blegendary\b/i.test(front.typeLine) && /\bcreature\b/i.test(front.typeLine),
     legendary: /\blegendary\b/i.test(front.typeLine),
+    ...((card.keywords ?? []).includes('Devoid') ? { devoid: true } : {}),
     sim: {
       // Mirrors hand-classify's isLand/cardCmc so the keep rule sees the
       // same hand the deck view's test-hand panel does.

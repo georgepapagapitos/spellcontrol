@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { DeckCurvePhases, avgCmcBandWord } from './DeckCurvePhases';
+import { DeckCurvePhases } from './DeckCurvePhases';
 import type { ScryfallCard } from '@/deck-builder/types';
 
 // Shared fixture used across describe blocks.
@@ -47,24 +47,10 @@ describe('DeckCurvePhases', () => {
     expect(countFor('Late')).toBe('10'); // 5 + 3 + 2
   });
 
-  it('renders a band word for each phase (no letter grades)', () => {
-    const { container } = render(<DeckCurvePhases manaCurve={manaCurve} averageCmc={3.1} />);
-    const grades = container.querySelectorAll('.deck-curve-phases-grade');
-    expect(grades.length).toBe(3);
-    for (const g of grades) {
-      expect(g.textContent).toMatch(/^(on target|a little off|off target)$/);
-    }
-  });
-
   it("shows the average at two decimals, the stat strip's figure", () => {
     // The strip said 2.09 while the curve said 2.1.
     const { container } = render(<DeckCurvePhases manaCurve={manaCurve} averageCmc={3.14} />);
     expect(container.querySelector('.deck-curve-phases-avg-num')?.textContent).toBe('3.14');
-  });
-
-  it('keys the dashed target marks in the legend', () => {
-    render(<DeckCurvePhases manaCurve={manaCurve} averageCmc={3.1} />);
-    expect(screen.getByText('Target for this pacing')).toBeTruthy();
   });
 
   it('lays each phase under the columns it rolls up', () => {
@@ -146,9 +132,9 @@ describe('DeckCurvePhases', () => {
     const { container } = render(<DeckCurvePhases manaCurve={{}} averageCmc={0} />);
     const counts = container.querySelectorAll('.deck-curve-phases-bar-count');
     expect(Array.from(counts).every((n) => n.textContent === '0')).toBe(true);
-    // Late phase with zero everywhere is graded against its target band.
-    const grades = container.querySelectorAll('.deck-curve-phases-grade');
-    expect(grades.length).toBe(3);
+    expect(container.querySelectorAll('.deck-curve-phases-phase')).toHaveLength(3);
+    // Counts only: no phase is graded against a target.
+    expect(container.textContent).not.toMatch(/on target|off target/);
   });
 
   // ── Color-stacked ("by color") mode ──────────────────────────────────────
@@ -223,80 +209,14 @@ describe('DeckCurvePhases', () => {
   });
 });
 
-// ── avgCmcBandWord mapping ────────────────────────────────────────────────
-describe('avgCmcBandWord', () => {
-  it('maps aggressive-early to lean', () => {
-    expect(avgCmcBandWord('aggressive-early')).toBe('lean');
-  });
+// The analysis states facts: no target for the curve and no word grading it.
+describe('DeckCurvePhases shows no target and no band word', () => {
+  const earlyHeavy = { 0: 5, 1: 20, 2: 25, 3: 5, 4: 2, 5: 1, 6: 0, 7: 0 };
 
-  it('maps fast-tempo to lean', () => {
-    expect(avgCmcBandWord('fast-tempo')).toBe('lean');
-  });
-
-  it('maps midrange to balanced', () => {
-    expect(avgCmcBandWord('midrange')).toBe('balanced');
-  });
-
-  it('maps balanced to balanced', () => {
-    expect(avgCmcBandWord('balanced')).toBe('balanced');
-  });
-
-  it('maps late-game to top-heavy', () => {
-    expect(avgCmcBandWord('late-game')).toBe('top-heavy');
-  });
-});
-
-// ── Avg CMC band word rendering ──────────────────────────────────────────
-describe('DeckCurvePhases avg-CMC band word', () => {
-  it('shows a band word (lean/balanced/top-heavy) when total > 0', () => {
-    // manaCurve with early-heavy distribution → pacing aggressive-early → lean
-    const earlyHeavy = { 0: 5, 1: 20, 2: 25, 3: 5, 4: 2, 5: 1, 6: 0, 7: 0 };
-    render(<DeckCurvePhases manaCurve={earlyHeavy} averageCmc={1.8} />);
-    expect(screen.getByText(/lean/)).toBeTruthy();
-  });
-
-  it('explains the band word by the rule that picks it', () => {
-    render(<DeckCurvePhases manaCurve={manaCurve} averageCmc={3.1} />);
-    fireEvent.focus(screen.getByRole('button', { name: /avg mana value/i }));
-    // The word comes from the curve's shape, not the old 2.8 / 3.5 averages.
-    expect(document.body.textContent).toContain('over a quarter of cards at 5+');
-    expect(document.body.textContent).not.toContain('avg over 3.5');
-  });
-
-  it('shows "avg mana value" label text', () => {
-    render(<DeckCurvePhases manaCurve={manaCurve} averageCmc={3.1} />);
+  it.each([earlyHeavy, manaCurve])('over the counts and the average', (curve) => {
+    const { container } = render(<DeckCurvePhases manaCurve={curve} averageCmc={3.1} />);
+    expect(container.querySelector('.deck-curve-phases-bar-target')).toBeNull();
+    expect(container.textContent).not.toMatch(/lean|balanced|top-heavy|target/i);
     expect(screen.getByText('avg mana value')).toBeTruthy();
-  });
-
-  it('shows no band word when curve is empty', () => {
-    render(<DeckCurvePhases manaCurve={{}} averageCmc={0} />);
-    // With total = 0 the band word is suppressed.
-    expect(screen.queryByText('lean')).toBeNull();
-    expect(screen.queryByText('balanced')).toBeNull();
-    expect(screen.queryByText('top-heavy')).toBeNull();
-  });
-});
-
-// ── Target-band overlay ───────────────────────────────────────────────────
-describe('DeckCurvePhases target-band overlay', () => {
-  it('renders .deck-curve-phases-bar-target elements when total > 0', () => {
-    const { container } = render(<DeckCurvePhases manaCurve={manaCurve} averageCmc={3.1} />);
-    const targets = container.querySelectorAll('.deck-curve-phases-bar-target');
-    // One target overlay per CMC slot (all 8 slots)
-    expect(targets.length).toBe(8);
-  });
-
-  it('does not render target overlays when curve is empty', () => {
-    const { container } = render(<DeckCurvePhases manaCurve={{}} averageCmc={0} />);
-    const targets = container.querySelectorAll('.deck-curve-phases-bar-target');
-    expect(targets.length).toBe(0);
-  });
-
-  it('target overlay is aria-hidden (decorative)', () => {
-    const { container } = render(<DeckCurvePhases manaCurve={manaCurve} averageCmc={3.1} />);
-    const targets = container.querySelectorAll('.deck-curve-phases-bar-target');
-    for (const el of targets) {
-      expect(el.getAttribute('aria-hidden')).toBe('true');
-    }
   });
 });

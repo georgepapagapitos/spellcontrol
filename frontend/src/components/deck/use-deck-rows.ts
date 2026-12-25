@@ -41,7 +41,6 @@ interface Args {
   /** Ticks when prices land, so rows re-price (E422). */
   pricesVersion: number;
   groupBy: DeckGroupBy;
-  categoryTargets: DeckDisplayProps['categoryTargets'];
   /** The bundled tagger data has loaded: category buckets settle once on it. */
   taggerReady: boolean;
   search: string;
@@ -72,7 +71,6 @@ export function useDeckRows({
   currency,
   pricesVersion,
   groupBy,
-  categoryTargets,
   taggerReady,
   search,
   sort,
@@ -152,9 +150,9 @@ export function useDeckRows({
     const rows = rowsFor(cards);
     if (groupBy === 'tag') return groupByTag(rows, commanderRows);
     return groupBy === 'category'
-      ? groupByCategory(rows, categoryTargets, commanderRows)
+      ? groupByCategory(rows, commanderRows)
       : groupByType(rows, commanderRows);
-  }, [cards, commanderRows, rowsFor, groupBy, categoryTargets, taggerReady]);
+  }, [cards, commanderRows, rowsFor, groupBy, taggerReady]);
 
   // Every distinct user tag across the WHOLE deck (all 3 zones, unfiltered
   // by search/groupBy) — the tag manager's "see all tags" list.

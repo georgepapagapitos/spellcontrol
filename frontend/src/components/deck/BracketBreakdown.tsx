@@ -27,7 +27,7 @@ import { formatBracketLabel } from '@/lib/deck-analysis/format-bracket-label';
 import { KeepTogether } from '@/components/shared/SeparatedList';
 import { bracketSpeedLine, SPEED_MILESTONES } from '@/lib/deck-analysis/bracket-speed-line';
 import type { SpeedPath } from '@/lib/mana-sim/speed-path';
-import { bracketPodLine } from '@/lib/deck-analysis/bracket-pod-line';
+import { bracketPodLine, type PodCombo } from '@/lib/deck-analysis/bracket-pod-line';
 import { canShare, openShareSheet } from '@/lib/util/web-share';
 import { CLOCK_EARLY_TURN, clockShare, type ClockCard } from '@/lib/mana-sim/opening-hand-sim';
 import { useAssemblyClock } from '@/lib/mana-sim/use-assembly-clock';
@@ -493,7 +493,7 @@ function judgmentFor(
         bracket: lo,
         why:
           lo >= 4
-            ? 'Bracket 4 is the floor the rules set. Nothing in the list is past what Bracket 4 allows, so Bracket 5 is a call on power alone.'
+            ? 'The cards set a floor of Bracket 4, and nothing in them forces Bracket 5, so that step is a call on power alone.'
             : `Nothing in the list sets a Bracket ${hi} floor.`,
       },
     ],
@@ -505,6 +505,7 @@ export function BracketBreakdown({
   estimation,
   deckCardsByName,
   combosUncounted = false,
+  podCombos,
   bracketOverride = null,
   clockLibrary,
   speedPath,
@@ -516,6 +517,8 @@ export function BracketBreakdown({
   /** The estimate was made before the combo match answered. A combo is what
    *  most often sets a floor, so "no hard floors" can't be claimed yet. */
   combosUncounted?: boolean;
+  /** The deck's complete combos, for the pod line; omitted while unknown. */
+  podCombos?: readonly PodCombo[];
   /** The owner's stated bracket, or null on Auto. */
   bracketOverride?: Bracket | null;
   /** The owner's control. Without it (someone else's deck) there is no
@@ -546,7 +549,8 @@ export function BracketBreakdown({
       ? {
           bracket: 3,
           reason: 'Two-card infinite combos',
-          detail: 'Bracket 3 allows them only when they come together late.',
+          detail:
+            'This estimate was made before the December 2026 update, when Bracket 3 allowed them late in a game.',
         }
       : f
   );
@@ -948,7 +952,8 @@ export function BracketBreakdown({
           text={bracketPodLine(
             estimation,
             bracketOverride,
-            judgment ? (bracketBorderline(estimation) ?? null) : null
+            judgment ? (bracketBorderline(estimation) ?? null) : null,
+            podCombos
           )}
         />
       )}

@@ -816,3 +816,20 @@ describe('projectGameResult', () => {
     expect(out?.winnerSeat).toBeNull();
   });
 });
+
+describe('projectGameResult on a co-op horde game (E1204)', () => {
+  it('carries the winning side and drops a seat an older row named', () => {
+    const out = projectGameResult({
+      sessionId: 's1',
+      format: 'horde',
+      startingLife: 40,
+      endedAt: 1,
+      durationMs: 1,
+      winnerSeat: 1,
+      coopOutcome: 'lost',
+      hordeId: 'zombies',
+      participants: [],
+    });
+    expect(out).toMatchObject({ winnerSeat: null, coopOutcome: 'lost', hordeId: 'zombies' });
+  });
+});

@@ -8,8 +8,9 @@ import { useCardThumb } from '@/lib/cards/card-thumbs';
 import { formatMoney } from '@/lib/collection/format-money';
 import type { PrintingGroup } from '@/lib/trade/trade-picker';
 import { IconButton } from '@/components/shared/Button';
+import { languageLabel, languageOf } from '@/lib/collection/copy-kind';
 
-/** "LEA · #233 · foil · NM" — the identity of one printing, compactly.
+/** "LEA · #233 · foil · NM · Japanese" — the identity of one printing, compactly.
  *  The single copy: both trade dialogs render the same rows, so a second
  *  spelling of this string is a way for them to disagree. */
 export function describePrinting(p: PrintingGroup): string {
@@ -18,6 +19,7 @@ export function describePrinting(p: PrintingGroup): string {
     p.collectorNumber ? `#${p.collectorNumber}` : null,
     p.finish !== 'nonfoil' ? p.finish : null,
     p.condition,
+    languageOf(p) === 'en' ? null : languageLabel(p),
   ]
     .filter(Boolean)
     .join(' · ');

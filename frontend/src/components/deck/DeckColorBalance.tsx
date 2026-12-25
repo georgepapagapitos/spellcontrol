@@ -6,8 +6,7 @@ import './DeckColorBalance.css';
 /**
  * The deck's mana base, one hairline row per color: how many non-land cards
  * need that color against how many sources make it (lands, rocks, dorks), on
- * one shared scale, with the color flagged in words when its sources look
- * thin. A trailing colorless row counts colorless cards and sources (Sol Ring).
+ * one shared scale. The counts are the statement: no color is flagged. A trailing colorless row counts colorless cards and sources (Sol Ring).
  * Each number opens what it counts: the cards of that color, or its sources.
  *
  * `colorRequirements` counts non-land cards per color (WUBRG + C, a card
@@ -27,13 +26,6 @@ const COLOR_NAME: Record<Color, string> = {
   C: 'Colorless',
 };
 
-/**
- * A color is flagged "short" only when the castability read below finds the
- * deck has a problem casting on curve, and names it (`shortColors`). The old count of cards against sources
- * called mono-blue short above "Every spell has its colors on curve". Colors
- * with no demand are never flagged and render dimmed; colorless is never
- * flagged, since any source makes colorless mana.
- */
 export function DeckColorBalance({
   colorRequirements,
   colorProduction,
@@ -41,7 +33,6 @@ export function DeckColorBalance({
   cardsByColor,
   onShowSources,
   onShowCards,
-  shortColors,
   landUpgradeCount = 0,
   onReanalyzeLands,
 }: {
@@ -51,9 +42,6 @@ export function DeckColorBalance({
   cardsByColor?: Record<string, CardTally[]>;
   onShowSources?: (color: string) => void;
   onShowCards?: (color: string) => void;
-  /** Colors spells miss on curve (`shortColorSymbols`). Absent while the
-   *  simulation is still running: nothing is flagged yet. */
-  shortColors?: ReadonlySet<string>;
   /** How many stronger owned lands the merit-based engine found for this deck.
    *  Drives the "Re-analyze lands" call-to-action — hidden at 0 (no nag). */
   landUpgradeCount?: number;
@@ -64,25 +52,18 @@ export function DeckColorBalance({
     const colored = WUBRG.map((color) => {
       const demand = colorRequirements[color] ?? 0;
       const production = colorProduction[color] ?? 0;
-      return {
-        color: color as Color,
-        demand,
-        production,
-        // No source at all is short whatever the simulation made of it.
-        short: demand > 0 && (production === 0 || !!shortColors?.has(color)),
-      };
+      return { color: color as Color, demand, production };
     });
     const colorless = {
       color: 'C' as Color,
       demand: colorRequirements.C ?? 0,
       production: colorProduction.C ?? 0,
-      short: false,
     };
     const rows = [...colored, colorless].filter((r) => r.demand > 0 || r.production > 0);
     // One shared scale so cards and sources compare across every row.
     const scaleMax = rows.reduce((m, r) => Math.max(m, r.demand, r.production), 0);
     return { rows, scaleMax };
-  }, [colorRequirements, colorProduction, shortColors]);
+  }, [colorRequirements, colorProduction]);
 
   const listed = (lists: Record<string, CardTally[]> | undefined, color: string) =>
     lists?.[color]?.length ?? 0;
@@ -103,7 +84,7 @@ export function DeckColorBalance({
                 key={row.color}
                 className={`deck-color-balance-row${
                   row.demand > 0 || row.color === 'C' ? '' : ' deck-color-balance-row-neutral'
-                }${row.short ? ' is-short' : ''}`}
+                }`}
               >
                 <span className="deck-color-balance-row-name">
                   <span
@@ -111,19 +92,10 @@ export function DeckColorBalance({
                     aria-hidden="true"
                   />
                   {name}
-                  {row.short && (
-                    <span className="deck-color-balance-flag">
-                      <span aria-hidden="true">▾ </span>short
-                    </span>
-                  )}
                 </span>
                 <span className="deck-color-balance-bars" aria-hidden="true">
                   <MeterBar value={row.demand} max={scaleMax} color="var(--text-muted)" />
-                  <MeterBar
-                    value={row.production}
-                    max={scaleMax}
-                    color={row.short ? 'var(--warn-text)' : 'var(--accent)'}
-                  />
+                  <MeterBar value={row.production} max={scaleMax} color="var(--accent)" />
                 </span>
                 <span className="deck-color-balance-values">
                   <CountLink
@@ -137,7 +109,6 @@ export function DeckColorBalance({
                     unit={row.production === 1 ? 'source' : 'sources'}
                     label={`Show the ${row.production} ${lower} mana sources`}
                     onClick={canShowSources ? () => onShowSources?.(row.color) : undefined}
-                    tone={row.short ? 'warn' : undefined}
                   />
                 </span>
               </li>
@@ -187,20 +158,18 @@ function CountLink({
   unit,
   label,
   onClick,
-  tone,
 }: {
   count: number;
   unit: string;
   label: string;
   onClick?: () => void;
-  tone?: 'warn';
 }): JSX.Element {
   const body = (
     <>
       <span className="deck-color-balance-count">{count}</span> {unit}
     </>
   );
-  const cls = `deck-color-balance-value${tone ? ` is-${tone}` : ''}`;
+  const cls = 'deck-color-balance-value';
   return onClick ? (
     <button
       type="button"

@@ -65,46 +65,41 @@ describe('winning results lead (E625)', () => {
     ]);
   });
 
-  it('the combos lane row names the winning results, with an honest +N more', () => {
+  it('the combos lane row names the pieces and no result', () => {
     const [m] = winningCombos({ oneAway: [HENGE] }, DEATH);
-    const c = fromComboCompletion(m, 'The Great Henge', undefined, DEATH);
-    expect(c.reason).toBe(
-      'Completes Viscera Seer → Infinite death triggers + Infinite creature sacrifice triggers +3 more'
-    );
-    expect(c.reason).not.toContain('scry');
+    const c = fromComboCompletion(m, 'The Great Henge');
+    expect(c.reason).toBe('Commander Spellbook lists a combo with The Great Henge + Viscera Seer.');
   });
 
-  it('Next best move leads with the winning result', () => {
+  it('Next best move names the pieces and no result', () => {
     const [move] = buildNextBestMoves({
-      roleCounts: {},
-      roleTargets: {},
       cardCount: 99,
       deckTarget: 100,
       oneAwayCombos: [HENGE],
       deckPayoffs: DEATH,
     }).filter((x) => x.cardName === 'The Great Henge');
-    expect(move.detail).toContain('Infinite death triggers');
-    expect(move.detail).not.toContain('scry');
+    expect(move.detail).toBe(
+      'Commander Spellbook lists a combo with The Great Henge + Viscera Seer. Add The Great Henge.'
+    );
   });
 });
 
 describe('a one-card combo says it needs no partner (E624)', () => {
-  it('the combos row reads as the card doing it alone', () => {
+  it('the combos row names the one card', () => {
     const c = fromComboCompletion(EMERITUS, 'Emeritus of Abundance // Regrowth');
     expect(c.reason).toBe(
-      'Does it alone: Infinite turns + Return all cards from your graveyard to your hand +1 more'
+      'Commander Spellbook lists a combo with Emeritus of Abundance // Regrowth.'
     );
-    expect(c.reason).not.toMatch(/Completes\s*→/);
   });
 
   it('Next best move says the same', () => {
     const [move] = buildNextBestMoves({
-      roleCounts: {},
-      roleTargets: {},
       cardCount: 99,
       deckTarget: 100,
       oneAwayCombos: [EMERITUS],
     }).filter((x) => x.cardName === 'Emeritus of Abundance // Regrowth');
-    expect(move.detail).toBe('Emeritus of Abundance // Regrowth does it alone: Infinite turns.');
+    expect(move.detail).toBe(
+      'Commander Spellbook lists a combo with Emeritus of Abundance // Regrowth. Add Emeritus of Abundance // Regrowth.'
+    );
   });
 });

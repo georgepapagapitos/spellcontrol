@@ -9,6 +9,7 @@ import { classifyCard, type CardSynergy } from './classify';
 import { AXES, tribalMembership, type AxisKey } from './axes';
 import { typeAxisMembership } from './typeAxes';
 import type { CardLike } from './text';
+import type { WinConCategory } from '../winConditions/types';
 
 export interface AxisCard {
   name: string;
@@ -41,9 +42,93 @@ export const INVEST_THRESHOLD = 5;
 /** Lopsided thresholds for warnings. */
 const LOPSIDED_MIN = 3;
 
+/** A real engine: enough cards, and both halves present. */
+export function isEngine(producers: number, payoffs: number): boolean {
+  return producers + payoffs >= INVEST_THRESHOLD && producers >= 1 && payoffs >= 1;
+}
+
+/** Cards an engine needs before the deck page puts its name on the deck, and
+ *  how many of them each half needs when the win path doesn't already point there. */
+export const NAMED_ENGINE_MIN = 14;
+const NAMED_HALF_MIN = 3;
+
+/** The engines a win path runs on. A path not listed points at none. */
+export const PATH_AXES: Partial<Record<WinConCategory, readonly AxisKey[]>> = {
+  'go-wide': ['tokens', 'tribal'],
+  aristocrats: ['sacrifice'],
+  voltron: ['equipment', 'auras'],
+  poison: ['poison'],
+  mill: ['mill'],
+  burn: ['spellslinger'],
+};
+
+/**
+ * The one engine the deck page names, or none. The counts come from reading each
+ * card's text, so a name is given only on strong evidence: an engine the win
+ * path runs on, or one with real numbers on both sides that dwarfs it. A
+ * planeswalker pile that wins by poison is not "superfriends" (27 and 2), and
+ * six cards out of ninety-nine are not an engine. A voltron commander is the
+ * payoff of its own equipment and auras.
+ */
+export function namedEngine<
+  T extends { axis: AxisKey; producers: number; payoffs: number; unnamed?: boolean },
+>(axes: readonly T[] | undefined, win: WinConCategory | undefined): T | undefined {
+  const path = (win && PATH_AXES[win]) || [];
+  const big = (axes ?? [])
+    .map((a) => (win === 'voltron' && path.includes(a.axis) ? { ...a, payoffs: a.payoffs + 1 } : a))
+    // "Group hug" is a claim about intent the cards don't make: the same
+    // every-player draws feed a punisher deck.
+    .filter((a) => a.axis !== 'grouphug' && !a.unnamed)
+    .filter((a) => isEngine(a.producers, a.payoffs) && a.producers + a.payoffs >= NAMED_ENGINE_MIN)
+    .sort((a, b) => b.producers + b.payoffs - (a.producers + a.payoffs));
+  const onPath = big.find((a) => path.includes(a.axis));
+  const strong = big.find((a) => Math.min(a.producers, a.payoffs) >= NAMED_HALF_MIN);
+  const size = (a: T) => a.producers + a.payoffs;
+  return onPath && (!strong || size(onPath) * 2 >= size(strong)) ? onPath : strong;
+}
+
+/** The axes as counts, the shape the persisted analysis keeps. */
+export function axisCounts(axes: readonly AxisSummary[]) {
+  return axes.map((a) => ({
+    axis: a.axis,
+    label: a.label,
+    producers: cardCount(a.producers),
+    payoffs: cardCount(a.payoffs),
+  }));
+}
+
+/** Cards on one side of an axis: eight copies of one card are one card. */
+export function cardCount(side: readonly { name: string }[]): number {
+  return new Set(side.map((c) => c.name)).size;
+}
+
 const LABELS = new Map(AXES.map((a) => [a.key, a.label]));
 
+/**
+ * The deck page reads the same list from several places in one paint, so each
+ * list of card objects is analyzed once. Callers only read the result.
+ */
 export function analyzeDeckSynergy(cards: CardLike[]): DeckSynergy {
+  const key = cards.map(cardId).join();
+  let hit = recent.get(key);
+  if (!hit) {
+    if (recent.size >= REMEMBERED_LISTS) recent.delete(recent.keys().next().value as string);
+    recent.set(key, (hit = computeDeckSynergy(cards)));
+  }
+  return hit;
+}
+
+const REMEMBERED_LISTS = 16;
+const recent = new Map<string, DeckSynergy>();
+const cardIds = new WeakMap<CardLike, number>();
+let nextCardId = 0;
+function cardId(card: CardLike): number {
+  let id = cardIds.get(card);
+  if (id === undefined) cardIds.set(card, (id = nextCardId++));
+  return id;
+}
+
+function computeDeckSynergy(cards: CardLike[]): DeckSynergy {
   const byAxis = new Map<AxisKey, AxisSummary>();
   const ensure = (axis: AxisKey): AxisSummary => {
     let s = byAxis.get(axis);
@@ -88,7 +173,7 @@ export function analyzeDeckSynergy(cards: CardLike[]): DeckSynergy {
   // Requiring both halves stops payoff-heavy axes (spellslinger, enchantress)
   // from reading as an engine — and over-protecting — without their producers.
   const invested = axes
-    .filter((s) => s.total >= INVEST_THRESHOLD && s.producers.length >= 1 && s.payoffs.length >= 1)
+    .filter((s) => isEngine(s.producers.length, s.payoffs.length))
     .map((s) => s.axis);
 
   const warnings: string[] = [];
@@ -103,11 +188,12 @@ export function analyzeDeckSynergy(cards: CardLike[]): DeckSynergy {
     }
   }
 
-  const top = axes[0];
-  const headline =
-    invested.length === 0
-      ? 'No clear engine yet.'
-      : `Primary engine: ${top.label} (${top.producers.length} producers / ${top.payoffs.length} payoffs).`;
+  // Name the axis that is an engine, not the busiest one: 12 enablers with no
+  // payoff can outnumber it.
+  const top = axes.find((s) => s.axis === invested[0]);
+  const headline = !top
+    ? 'No clear engine yet.'
+    : `Primary engine: ${top.label} (${top.producers.length} producers / ${top.payoffs.length} payoffs).`;
 
   const typeLine = (c: CardLike) =>
     (c.card_faces?.[0]?.type_line ?? c.type_line ?? '').toLowerCase();

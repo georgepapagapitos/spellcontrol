@@ -1,23 +1,14 @@
-import type { PlanScore, SubScoreKey } from './planScore';
-import type { GapAnalysisCard } from '@/deck-builder/types';
-import { synergyStrength, bySynergyStrength } from './synergyLift';
 import type { DeckView } from '@/lib/deck-analysis/deck-view';
 import type { ComboMatch } from '@/types/combos';
-import type { WinConditionAnalysis } from '@/deck-builder/services/winConditions/types';
-import { comboEndsGame, winningResultsFirst } from '@/deck-builder/services/winConditions/detect';
+import { comboLine } from '@/deck-builder/services/winConditions/comboLine';
+import { comboEndsGame } from '@/deck-builder/services/winConditions/detect';
 import type { DeckPayoffs } from '@/deck-builder/services/winConditions/comboPayoffs';
 
-/** The play-rate clause after a card's name. 0 is a card the page doesn't list. */
-function playedIn(inclusion: number, place: string): string {
-  if (!(inclusion > 0)) return ", not on this commander's EDHREC page";
-  const share = inclusion < 1 ? 'under 1%' : `${Math.round(inclusion)}%`;
-  return `, played in ${share} of ${place} like this`;
-}
-
 /**
- * One ranked, data-grounded suggestion for the single highest-leverage change
- * to a Commander deck. Tier orders priority (1 = structural, 2 = weak sub-score,
- * 3 = polish); the UI shows at most the top 3.
+ * One ranked suggestion for a change the deck's own facts call for: a size
+ * rule, a color nothing produces, a combo one card short, or the moves Bracket
+ * Fit already has. Never a role count against a target or a guessed engine.
+ * Tier orders priority; the UI shows at most the top 3.
  */
 export interface NextBestMove {
   /** Stable identity — also the primary dedup key. */
@@ -44,14 +35,6 @@ export type NextBestMoveFocus =
   'combos' | 'fill-gaps' | 'upgrade' | 'budget' | 'collection' | 'bracket-fit';
 
 export interface NextBestMoveInput {
-  /** Live PlanScore on the deck (deck.planScore). Tier-2 + limited-data note. */
-  planScore?: PlanScore;
-  /** Actual role counts (deck.roleCounts). */
-  roleCounts: Record<string, number>;
-  /** Target role counts (deck.roleTargets). */
-  roleTargets: Record<string, number>;
-  /** Ranked EDHREC upgrade candidates not in the deck (deck.gapAnalysis). */
-  gapAnalysis?: GapAnalysisCard[];
   /** Current mainboard size (deck.cards.length). */
   cardCount: number;
   /** Target mainboard size, e.g. 99 (DECK_FORMAT_CONFIGS[format].mainboardSize). */
@@ -61,114 +44,20 @@ export interface NextBestMoveInput {
   /** What the deck's own cards convert into a win (`deckComboPayoffs`, E578): a loop that
    *  only makes mana or untaps still counts as a combo when the deck holds its payoff. */
   deckPayoffs?: DeckPayoffs;
-  /** Live owned card names. When a role/synergy gap can be filled by a card the
-   *  player already owns, the hero prefers it ("build it tonight" over "go buy").
-   *  Re-derived live by the page — never the stale persisted `isOwned` snapshot. */
+  /** Live owned card names, for the "Owned only" filter. Re-derived live, never
+   *  the persisted `isOwned` snapshot. */
   ownedNames?: Set<string>;
-  /** Win-condition analysis from detect.ts — drives the "no clear win condition" move. */
-  winConditions?: WinConditionAnalysis;
   /** Whether Bracket Fit has card moves ready (bracketFit?.moves.length > 0). */
   bracketFitHasMoves?: boolean;
-  /** Mirrors the Coach feed's "Owned only" toggle. When set, card-naming moves
-   *  only name cards the player owns (role/synergy gaps fall back to generic
-   *  advice; an unowned-only combo completion is dropped) so the hero never
+  /** Mirrors the Coach feed's "Owned only" toggle. When set, an unowned-only
+   *  combo completion is dropped, so the hero never
    *  tells you to go buy a card while you've asked to see owned moves only. */
   ownedOnly?: boolean;
-  /** Curve-derived land-count advice — the lands RoleHealth from
-   *  lib/deck-analysis/deck-analysis when its Karsten suggestion applied (commander deck,
-   *  tagger ready, stable nonland sample). Absent → no land-count move. */
-  landAdvice?: { count: number; suggested: number };
+  /** A color some spell needs and nothing in the deck produces, as a word. */
+  unsourcedColor?: string;
 }
 
-/** Display labels for the functional roles (mirrors planScore's ROLE_LABELS). */
-const ROLE_LABELS: Record<string, string> = {
-  ramp: 'ramp',
-  removal: 'removal',
-  boardwipe: 'board wipes',
-  cardDraw: 'card draw',
-};
-
-/** Sub-score → the analysis view that surfaces it. */
-const SUBSCORE_VIEW: Record<SubScoreKey, DeckView> = {
-  strategy: 'tune',
-  roles: 'tune',
-  curve: 'stats',
-  cardFit: 'tune',
-};
-
-const WEAK_THRESHOLD = 75;
 const MAX_MOVES = 3;
-
-function roleLabel(role: string): string {
-  return ROLE_LABELS[role] ?? role;
-}
-
-/** Lowest current/target ratio among roles that have a genuine deficit. */
-function mostDeficitRole(
-  roleCounts: Record<string, number>,
-  roleTargets: Record<string, number>
-): { role: string; current: number; target: number } | null {
-  let worst: { role: string; current: number; target: number } | null = null;
-  let worstRatio = Infinity;
-  for (const [role, target] of Object.entries(roleTargets)) {
-    if (target <= 0) continue;
-    const current = roleCounts[role] ?? 0;
-    if (current >= target) continue;
-    const ratio = current / target;
-    if (ratio < worstRatio) {
-      worstRatio = ratio;
-      worst = { role, current, target };
-    }
-  }
-  return worst;
-}
-
-/** Gap card matching `role` whose name isn't already claimed — preferring one
- *  the player already owns (owned-first), else the top (inclusion-ranked) match.
- *  Under `ownedOnly`, owned-first hardens to owned-only (unowned gaps drop out,
- *  so the move falls back to generic advice rather than naming a card to buy). */
-function gapForRole(
-  gapAnalysis: GapAnalysisCard[] | undefined,
-  role: string,
-  used: Set<string>,
-  ownedNames?: Set<string>,
-  ownedOnly?: boolean
-): GapAnalysisCard | undefined {
-  const matches =
-    gapAnalysis?.filter(
-      (g) =>
-        g.role === role && !used.has(g.name) && (!ownedOnly || (ownedNames?.has(g.name) ?? false))
-    ) ?? [];
-  if (matches.length === 0) return undefined;
-  return matches.find((g) => ownedNames?.has(g.name)) ?? matches[0];
-}
-
-/** Highest-synergy gap card whose name isn't already claimed — preferring one
- *  the player already owns (owned-first) among the positive-synergy candidates.
- *  Under `ownedOnly`, restricted to owned candidates only. "Highest synergy"
- *  is the ratio-weighted strength (E510, synergyLift.ts), not EDHREC's
- *  subtraction, so a card played far more than in its colors isn't buried
- *  under one the colors already play nearly as much. */
-function topSynergyGap(
-  gapAnalysis: GapAnalysisCard[] | undefined,
-  used: Set<string>,
-  ownedNames?: Set<string>,
-  ownedOnly?: boolean
-): GapAnalysisCard | undefined {
-  // GapAnalysisCard carries no deck count, so this reads the
-  // strength unshrunk; add potential_decks to GapAnalysisCard to shrink a
-  // thin commander's gap suggestions like the generator does.
-  const positive =
-    gapAnalysis
-      ?.filter(
-        (g) =>
-          synergyStrength(g) > 0 &&
-          !used.has(g.name) &&
-          (!ownedOnly || (ownedNames?.has(g.name) ?? false))
-      )
-      .sort(bySynergyStrength) ?? [];
-  return positive.find((g) => ownedNames?.has(g.name)) ?? positive[0];
-}
 
 /**
  * Pure, isomorphic ranking of deck-improvement moves. Walks the tiers in
@@ -176,35 +65,12 @@ function topSynergyGap(
  * top 3. No React/DOM/network — safe on server and client.
  */
 export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
-  const {
-    planScore,
-    roleCounts,
-    roleTargets,
-    gapAnalysis,
-    cardCount,
-    deckTarget,
-    oneAwayCombos,
-    deckPayoffs,
-    ownedNames,
-    winConditions,
-    ownedOnly,
-  } = input;
+  const { cardCount, deckTarget, oneAwayCombos, deckPayoffs, ownedOnly } = input;
 
   const moves: NextBestMove[] = [];
   // Card names already claimed by a move — prevents two moves recommending the
-  // same card across tiers.
+  // same card.
   const usedCards = new Set<string>();
-
-  // ── Tier 1: structural — no detectable win path ─────────────────────────
-  if (winConditions?.noClearWinCondition) {
-    moves.push({
-      id: 'no-win-condition',
-      tier: 1,
-      title: 'Define a win condition',
-      detail: 'No clear way to win yet. Add a combo, an alt-win plan or one more win synergy.',
-      navigateTo: 'power',
-    });
-  }
 
   // ── Tier 1: structural — deck size vs target ────────────────────────────
   const excess = cardCount - deckTarget;
@@ -227,117 +93,16 @@ export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
     });
   }
 
-  // ── Tier 2: mana base — land count vs the deck's own curve ──────────────
-  // `suggested` is Karsten's formula computed from the real deck (see
-  // lib/deck-analysis/deck-analysis). Within ±1 is healthy; only a 2+ land gap earns a
-  // hero slot so a one-land quibble never displaces a sharper move.
-  if (input.landAdvice) {
-    const { count, suggested } = input.landAdvice;
-    const delta = suggested - count;
-    if (delta >= 2) {
-      // A deck already at its card target has no free slot: the lands come
-      // out of the spells, so the move is a swap, not an add.
-      const full = cardCount >= deckTarget;
-      moves.push({
-        id: 'land-count',
-        tier: 2,
-        title: full ? `Swap ${delta} spells for lands` : `Add ${delta} lands`,
-        detail: full
-          ? `The deck is full at ${cardCount}/${deckTarget} and ${delta} lands short of ~${suggested} for this curve. Cut ${delta} of your weakest spells for basics.`
-          : `Add ${delta} lands to reach ~${suggested} for this curve. Basics work.`,
-        navigateTo: 'stats',
-      });
-    } else if (delta <= -2) {
-      moves.push({
-        id: 'land-count',
-        tier: 2,
-        title: `Trim ${-delta} lands`,
-        detail: `Trim ${-delta} lands to ~${suggested} for this curve. Swap them for spells.`,
-        navigateTo: 'stats',
-      });
-    }
-  }
-
-  // ── Tier 2: quality — weakest non-partial sub-score < 75 ────────────────
-  if (planScore) {
-    const weak: Array<{ key: SubScoreKey; value: number }> = [];
-    for (const key of Object.keys(planScore.subscores) as SubScoreKey[]) {
-      const s = planScore.subscores[key];
-      if (s.partial) continue;
-      if (s.value < WEAK_THRESHOLD) weak.push({ key, value: s.value });
-    }
-    weak.sort((a, b) => a.value - b.value);
-
-    for (const { key } of weak) {
-      const sub = planScore.subscores[key];
-
-      if (key === 'roles') {
-        const deficit = mostDeficitRole(roleCounts, roleTargets);
-        if (!deficit) continue;
-        const label = roleLabel(deficit.role);
-        const labelLower = label.charAt(0).toLowerCase() + label.slice(1);
-        const gap = gapForRole(gapAnalysis, deficit.role, usedCards, ownedNames, ownedOnly);
-        const owns = gap != null && (ownedNames?.has(gap.name) ?? false);
-        moves.push({
-          id: `roles-${deficit.role}`,
-          tier: 2,
-          title: `Add ${label}`,
-          cardName: gap?.name,
-          detail: gap
-            ? owns
-              ? `Light on ${labelLower} (${deficit.current} of ${deficit.target}). You own ${gap.name}${playedIn(gap.inclusion, 'decks')}.`
-              : `Light on ${labelLower} (${deficit.current} of ${deficit.target}). Add ${gap.name}${playedIn(gap.inclusion, 'decks')}.`
-            : `Light on ${labelLower} (${deficit.current} of ${deficit.target}). Add more ${labelLower} to hit the target.`,
-          navigateTo: SUBSCORE_VIEW.roles,
-          focus: 'fill-gaps',
-        });
-        if (gap) usedCards.add(gap.name);
-        continue;
-      }
-
-      if (key === 'curve') {
-        moves.push({
-          id: 'curve',
-          tier: 2,
-          title: 'Fix the curve',
-          detail: `${sub.surface} Add cards to the light phase.`,
-          navigateTo: SUBSCORE_VIEW.curve,
-        });
-        continue;
-      }
-
-      if (key === 'cardFit') {
-        moves.push({
-          id: 'cardfit',
-          tier: 2,
-          title: 'Tighten card fit',
-          detail: `${sub.surface} Swap low-fit cards for stronger options.`,
-          navigateTo: SUBSCORE_VIEW.cardFit,
-          focus: 'upgrade',
-        });
-        continue;
-      }
-
-      if (key === 'strategy') {
-        const gap = topSynergyGap(gapAnalysis, usedCards, ownedNames, ownedOnly);
-        const owns = gap != null && (ownedNames?.has(gap.name) ?? false);
-        moves.push({
-          id: 'strategy',
-          tier: 2,
-          title: 'Reinforce the plan',
-          cardName: gap?.name,
-          detail: gap
-            ? owns
-              ? `${sub.surface} You own ${gap.name}${playedIn(gap.inclusion, 'builds')}.`
-              : `${sub.surface} Add ${gap.name}${playedIn(gap.inclusion, 'builds')}.`
-            : `${sub.surface} Add more on-theme cards.`,
-          navigateTo: SUBSCORE_VIEW.strategy,
-          focus: 'upgrade',
-        });
-        if (gap) usedCards.add(gap.name);
-        continue;
-      }
-    }
+  // ── Tier 2: spells the mana can't cast ──────────────────────────────────
+  if (input.unsourcedColor) {
+    const color = input.unsourcedColor;
+    moves.push({
+      id: 'mana-colors',
+      tier: 2,
+      title: `Add ${color} sources`,
+      detail: `Nothing in the deck makes ${color} mana.`,
+      navigateTo: 'stats',
+    });
   }
 
   // ── Tier 3: polish — near-miss combo (exactly 1 missing card) ───────────
@@ -351,26 +116,11 @@ export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
       const missingCard = match.combo.cards.find((c) => c.oracleId === missingId);
       const missingName = missingCard?.cardName;
       if (!missingName || usedCards.has(missingName)) continue;
-      const produces = winningResultsFirst(match.combo.produces, deckPayoffs)[0] ?? 'a combo';
-      const partnerNames = match.combo.cards
-        .filter((c) => c.oracleId !== missingId)
-        .map((c) => c.cardName);
-      const partnerStr =
-        partnerNames.length <= 2
-          ? partnerNames.join(' + ')
-          : `${partnerNames.slice(0, 2).join(' + ')} +${partnerNames.length - 2} more`;
-      const alreadyOwns = input.ownedNames?.has(missingName) ?? false;
       // Owned-only: can't complete this combo without buying — skip and keep
       // scanning for one the player can finish with cards in hand.
-      if (ownedOnly && !alreadyOwns) continue;
-      const detail =
-        partnerNames.length === 0
-          ? alreadyOwns
-            ? `You already own ${missingName}. It does it alone: ${produces}.`
-            : `${missingName} does it alone: ${produces}.`
-          : alreadyOwns
-            ? `You already own ${missingName}. Add it to complete ${partnerStr} → ${produces}.`
-            : `Completes ${partnerStr} → ${produces}. Add ${missingName}.`;
+      if (ownedOnly && !input.ownedNames?.has(missingName)) continue;
+      const pieces = match.combo.cards.map((c) => c.cardName);
+      const detail = `${comboLine(pieces, missingName)} Add ${missingName}.`;
       moves.push({
         id: `combo-${match.combo.id}`,
         tier: 3,
@@ -394,17 +144,6 @@ export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
       detail: 'Bracket Fit has card moves ready to close the gap to the bracket you set.',
       navigateTo: 'tune',
       focus: 'bracket-fit',
-    });
-  }
-
-  // limited-data info note (tier 3)
-  if (planScore?.limitedData) {
-    moves.push({
-      id: 'limited-data',
-      tier: 3,
-      title: 'Limited data',
-      detail:
-        'Some sub-scores were excluded due to limited EDHREC data. The score will shift as the deck fills out.',
     });
   }
 

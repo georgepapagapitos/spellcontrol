@@ -47,15 +47,31 @@ export function aggregateHordeRecords(history: GameRecord[]): HordeRecordRow[] {
 }
 
 /**
- * The result line a co-op Horde game shows in Play history, where a PvP game
- * shows "Winner: …". A co-op game has no winning seat, so without this every
- * Horde result read "No winner recorded", won or lost. Null for any record
- * that isn't a finished Horde game.
+ * The short result of a finished co-op Horde game, where a PvP game reads
+ * "Maya won". Null for every other format.
  */
-export function coopResultLabel(
-  rec: Pick<GameRecord, 'format' | 'coopOutcome' | 'hordeId'>
-): string | null {
-  if (rec.format !== 'horde' || !rec.coopOutcome) return null;
+export function coopShortLabel(rec: {
+  format: string;
+  coopOutcome?: 'won' | 'lost' | null;
+}): string | null {
+  if (rec.format !== 'horde') return null;
+  if (!rec.coopOutcome) return 'No result';
+  return rec.coopOutcome === 'won' ? 'Survivors won' : 'Horde won';
+}
+
+/**
+ * The result line a finished co-op Horde game shows in Play history, where a
+ * PvP game shows "Winner: …". A co-op game has no winning seat, so a stored one
+ * (a table ended by hand before E1204) is never read. Null for any record that
+ * isn't a Horde game.
+ */
+export function coopResultLabel(rec: {
+  format: string;
+  coopOutcome?: 'won' | 'lost' | null;
+  hordeId?: string | null;
+}): string | null {
+  if (rec.format !== 'horde') return null;
+  if (!rec.coopOutcome) return 'No result recorded';
   const name = HORDE_CATALOG.find((h) => h.id === rec.hordeId)?.name;
   const horde = name ? `the ${name} horde` : 'the horde';
   return rec.coopOutcome === 'won' ? `Survivors beat ${horde}` : `Overrun by ${horde}`;

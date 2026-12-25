@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ScryfallCard } from '@/deck-builder/types';
 import { getCardsByNames } from '@/deck-builder/services/scryfall/client';
-import { candidateShortfalls, type CastabilityRow } from '@/lib/deck-analysis/castability';
+import {
+  candidateShortfalls,
+  castabilityKey,
+  type CastabilityRow,
+} from '@/lib/deck-analysis/castability';
 import { chanceProblem, type ChanceProblem } from '@/lib/deck-analysis/chance-cards';
 import { useDecksStore } from '@/store/decks';
 import { useProducedMana } from './use-produced-mana';
@@ -23,7 +27,7 @@ export interface AddProblems {
  * The castability half is measured, so it waits for idle (below).
  *
  * One goldfish run of the current deck answers every candidate (see
- * `candidateShortfalls`), about 150 ms for a 100-card list. It runs when the
+ * `candidateShortfalls`), about 150 ms for a 100-card list, run in slices so taps stay responsive. It runs when the
  * browser is idle, so the rows paint first and the segments join them a moment
  * later. Rows with no problem never change. After an edit the last answer stays
  * up until the next one lands (a segment that blinks out on every add is worse
@@ -72,10 +76,7 @@ export function useAddCastability(deckId: string, names: readonly string[]): Add
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [namesKey]);
 
-  const deckKey = useMemo(
-    () => [...commanders, ...library].map((c) => c.name).join('|'),
-    [commanders, library]
-  );
+  const deckKey = useMemo(() => castabilityKey(commanders, library), [commanders, library]);
   const key = `${deckKey}#${resolved.key}`;
   const [answer, setAnswer] = useState<{
     deckId: string;
@@ -84,14 +85,26 @@ export function useAddCastability(deckId: string, names: readonly string[]): Add
 
   useEffect(() => {
     if (commanders.length === 0 || library.length === 0 || resolved.cards.length === 0) return;
-    const run = () =>
-      setAnswer({ deckId, rows: candidateShortfalls(commanders, library, resolved.cards) });
+    let cancelled = false;
+    const run = () => {
+      void candidateShortfalls(commanders, library, resolved.cards, () => cancelled).then(
+        (rows) => {
+          if (rows) setAnswer({ deckId, rows });
+        }
+      );
+    };
     if (typeof window.requestIdleCallback === 'function') {
       const id = window.requestIdleCallback(run, { timeout: 2000 });
-      return () => window.cancelIdleCallback(id);
+      return () => {
+        cancelled = true;
+        window.cancelIdleCallback(id);
+      };
     }
     const id = window.setTimeout(run, 0);
-    return () => window.clearTimeout(id);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(id);
+    };
   }, [deckId, key, commanders, library, resolved.cards]);
 
   const chance = useMemo(() => {

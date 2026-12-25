@@ -52,7 +52,7 @@ describe('a combo that needs an unnamed card', () => {
       deckSynergy: analyzeDeckSynergy(noCreature),
       format: 'commander',
     });
-    expect(wins.primary?.summary).toContain('1 complete');
+    expect(wins.primary?.summary).toMatch(/^1 (complete )?combo here\b/);
   });
 });
 

@@ -47,8 +47,6 @@ export const NOT_COVERED: Record<string, string> = {
     'needs the card carousel provider (useCardCarousel) from the deck page',
   'components/play/horde/HordeTile.tsx#HordeTile':
     'renders the built-in horde catalog (names fixed at build time), not user or card data',
-  'components/deck/SubScoreTile.tsx#SubScoreTile':
-    'a 0 to 100 score and fixed band labels: no free-form data to vary',
   // Internal data rows: rendered only inside their page.
   'components/deck/DeckMainboardRow.tsx#DeckCardRow': INTERNAL,
   'components/decks/DeckLibrary.tsx#DeckLibraryTile': INTERNAL,

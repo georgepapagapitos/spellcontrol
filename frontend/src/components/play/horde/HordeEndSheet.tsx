@@ -20,6 +20,9 @@ interface Props {
    *  still read 0 on a loss before its first turn ever comes up. The paper
    *  table passes nothing and keeps reading `hordeTurns`, unchanged. */
   endedOnTurn?: number;
+  /** Paper table: the survivors were declared the winners with the horde still
+   *  standing, so "The horde is gone" would not be true. */
+  declared?: boolean;
   /** Absent for a non-host seat at an online table (E387 online co-op): the
    *  server lets only the host rematch, so a joiner is offered no button
    *  that would bounce — `playAgainHint` explains why instead. */
@@ -54,6 +57,7 @@ export function HordeEndSheet({
   bossesBeaten,
   hideRecord = false,
   endedOnTurn,
+  declared = false,
   onPlayAgain,
   onDone,
   doneCloses = false,
@@ -67,7 +71,11 @@ export function HordeEndSheet({
     : aggregateHordeRecords(history).find((r) => r.hordeId === hordeId);
 
   const headline =
-    outcome === 'won' ? 'The horde is gone' : `Overrun on turn ${endedOnTurn ?? hordeTurns}`;
+    outcome !== 'won'
+      ? `Overrun on turn ${endedOnTurn ?? hordeTurns}`
+      : declared
+        ? 'Survivors won'
+        : 'The horde is gone';
 
   // With `doneCloses` (solo, the paper table), Done plays the exit and
   // `onClose` runs `onDone` once the slide-out ends (at once under reduced

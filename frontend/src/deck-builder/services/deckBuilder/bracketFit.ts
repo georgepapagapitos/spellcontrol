@@ -633,7 +633,7 @@ function computeDownshiftPlanWithTarget(
       signal: 'combo',
       reason: () =>
         target === 3
-          ? 'Bracket 3 allows no two-card combos, and no three-card lines that come together early.'
+          ? "Brackets 1 to 3 allow no two-card combos. Counting early three-card lines too is SpellControl's own call."
           : `Infinite combo puts the deck above Bracket ${target}.`,
     },
     {
@@ -916,7 +916,7 @@ function computeUpshiftPlanWithTarget(
         imageUrl: poolCard?.image_uris?.[0]?.normal,
         isGameChanger: poolCard?.isGameChanger,
       },
-      `Completes an infinite combo. Moves the deck toward Bracket ${target}.`,
+      `Completes a combo. Moves the deck toward Bracket ${target}.`,
       'upshift-combo',
       asComplete
     );

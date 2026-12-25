@@ -8,6 +8,17 @@ function count(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? '' : 's'}`;
 }
 
+/** A complete combo as the Combos panel lists it. */
+export interface PodCombo {
+  cards: readonly string[];
+  produces: readonly string[];
+}
+
+const isInfinite = (c: PodCombo) => c.produces.some((r) => /infinite/i.test(r));
+
+const sameCards = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((n) => b.includes(n));
+
 /**
  * The one sentence an owner reads out (or pastes) before a game: the bracket
  * and the facts a pod asks about, built from the same estimate the Bracket
@@ -17,7 +28,9 @@ function count(n: number, noun: string): string {
 export function bracketPodLine(
   est: BracketEstimation,
   stated: number | null,
-  borderline: number | null
+  borderline: number | null,
+  /** The deck's complete combos; omitted while any of them is still unknown. */
+  deckCombos?: readonly PodCombo[]
 ): string {
   const b = est.breakdown;
   const parts: string[] = [];
@@ -37,19 +50,30 @@ export function bracketPodLine(
     parts.push(`${count(b.gameChangerCount, 'Game Changer')}: ${b.gameChangerNames.join(', ')}.`);
   } else absent.push('Game Changers');
 
+  // "Infinite" is what a combo's own results say: a lock or a library draw is a
+  // combo and no more, and without the list nothing is claimed either way.
   const ruthless = ratingOnlyComboFloor(est)?.ruthlessCombos;
   // Loops Spellbook rates low set no floor, but the deck still runs them.
-  const combos = b.twoCardComboCount + b.multiCardComboCount + (b.lowPowerComboCount ?? 0);
+  const total = deckCombos
+    ? deckCombos.length
+    : b.twoCardComboCount + b.multiCardComboCount + (b.lowPowerComboCount ?? 0);
+  const infinite = deckCombos?.filter(isInfinite).length ?? 0;
+  const allInfinite = total > 0 && infinite === total;
   if (ruthless) {
-    const more = combos - 1;
+    const lead = deckCombos?.find((c) => sameCards(c.cards, ruthless[0]));
+    const all = allInfinite || (total <= 1 && !!lead && isInfinite(lead));
+    const more = total - 1;
+    const named = ruthless[0].join(' + ');
     parts.push(
       more > 0
-        ? `Infinite combos: ${ruthless[0].join(' + ')} and ${more} more.`
-        : `Infinite combo: ${ruthless[0].join(' + ')}.`
+        ? `${all ? 'Infinite combos' : 'Combos'}: ${named} and ${more} more.`
+        : `${all ? 'Infinite combo' : 'Combo'}: ${named}.`
     );
-  } else if (combos > 0) {
-    parts.push(`${count(combos, 'infinite combo')}.`);
-  } else absent.push('infinite combos');
+  } else if (total > 0) {
+    const mixed = infinite > 0 && !allInfinite ? `, ${infinite} infinite` : '';
+    parts.push(`${count(total, allInfinite ? 'infinite combo' : 'combo')}${mixed}.`);
+  }
+  if (deckCombos && infinite === 0) absent.push('infinite combos');
 
   if (b.massLandDenialCount > 0) {
     parts.push(`Mass land denial: ${b.massLandDenialNames.join(', ')}.`);

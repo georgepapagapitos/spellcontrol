@@ -58,7 +58,6 @@ export function MainboardZoneSection({
       title={g.title}
       icon={g.icon}
       rows={g.rows}
-      target={g.target}
       currency={ctx.currency}
       showPrefs={ctx.showPrefs}
       onRowClick={ctx.openPreview}

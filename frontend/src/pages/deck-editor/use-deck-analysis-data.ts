@@ -1,6 +1,8 @@
-import { isPartialAnalysis } from '@/lib/deck-analysis/partial-analysis';
 import { estimatedBracket, statedBracket } from '@/lib/deck/bracket-scheme';
 import { useDeferredValue, useMemo, useState } from 'react';
+import { useCastability } from '@/components/deck/use-castability';
+import { useProducedMana } from '@/components/deck/use-produced-mana';
+import { colorWord } from '@/lib/deck-analysis/castability';
 import { useDecksStore, type Deck } from '@/store/decks';
 import { useBuildTimeNudge } from '@/lib/coach/use-build-time-nudge';
 import { buildNextBestMoves } from '@/deck-builder/services/deckBuilder/nextBestMove';
@@ -11,10 +13,8 @@ import { onPlanCombos } from '@/lib/coach/coach-changes';
 import {
   combosThatFit,
   gapFitBeforePricing,
-  gapsThatFit,
   useCoachSettings,
 } from '@/lib/coach/deck-settings-fit';
-import { analyzeDeck } from '@/lib/deck-analysis/deck-analysis';
 import { useTaggerReady } from '@/lib/cards/use-tagger-ready';
 import type { CrossDeckMove } from '@/lib/coach/cross-deck-moves';
 import { createCrossDeckMovesMemo } from '@/lib/coach/cross-deck-moves-memo';
@@ -27,14 +27,14 @@ import { buildUpgradePlanTools } from '@/lib/coach/upgrade-plan-tools';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import { deckMainboardSize } from '@/lib/deck/deck-validation';
 import { useSuggestGroups } from './use-suggest-groups';
-import { ruleBreak } from '@/lib/deck/suggestion-rules';
 import { useBanList } from '@/lib/deck/use-ban-list';
+import { ruleBreak } from '@/lib/deck/suggestion-rules';
 import { useRefusedNames } from '@/lib/coach/refused-suggestions';
 import { keptFromCuts } from '@/lib/deck/deck-locks';
 import type { ComboMatchResponse } from '@/types/combos';
 import type { EnrichedCard } from '@spellcontrol/binder-routing';
 import type { AllocationInfo } from '@/lib/collection/allocations';
-import type { DeckFormatConfig } from '@/deck-builder/types';
+import type { DeckFormatConfig, ScryfallCard } from '@/deck-builder/types';
 
 const NO_MOVES: CrossDeckMove[] = [];
 
@@ -178,25 +178,6 @@ export function useDeckAnalysisData({
     [foundMoves, bannedNames]
   );
 
-  // Curve-derived land-count advice for the hero — the lands RoleHealth from
-  // the same analyzeDeck the Analysis panel renders, so badge and hero agree
-  // on both the number and when it applies (Karsten gate lives in there).
-  const landAdvice = useMemo(() => {
-    if (!deck || !DECK_FORMAT_CONFIGS[deck.format].hasCommander) return undefined;
-    const lands = analyzeDeck(
-      {
-        format: deck.format,
-        commander: deck.commander,
-        partnerCommander: deck.partnerCommander,
-        mainboard: deck.cards,
-      },
-      taggerReady
-    ).roles.find((r) => r.key === 'lands');
-    return lands?.suggested != null
-      ? { count: lands.count, suggested: lands.suggested }
-      : undefined;
-  }, [deck, taggerReady]);
-
   // The deck's live role counts: the same count DeckDisplay shows in the
   // role chips, the Roles panel and the checks (mainboard, one role per card).
   // A generated deck's stored `roleCounts` is a generation-time snapshot that
@@ -250,23 +231,35 @@ export function useDeckAnalysisData({
     coachSettings.cutFits,
     mainboardLimit
   );
-  // "Next best move": the highest-leverage change, from the PlanScore, role gaps and near-miss combos.
+  // "Next best move": rules, a color nothing produces, near-miss combos, Bracket Fit.
   const refused = useRefusedNames(deck);
+  // The colors nothing produces, from the same read the deck checks use.
+  const commander = deck?.commander;
+  const partnerCommander = deck?.partnerCommander;
+  // The same backfilled card data the deck checks read (`useProducedMana`), so
+  // the two can't disagree.
+  const stored = useMemo(
+    () => [
+      ...[commander, partnerCommander].filter((c): c is ScryfallCard => !!c),
+      ...(commander && deckSlots ? deckSlots.map((c) => c.card) : []),
+    ],
+    [commander, partnerCommander, deckSlots]
+  );
+  const manaCards = useProducedMana(stored);
+  const zone = (commander ? 1 : 0) + (partnerCommander ? 1 : 0);
+  const [simCommanders, simLibrary] = useMemo(
+    () => [manaCards.slice(0, zone), manaCards.slice(zone)],
+    [manaCards, zone]
+  );
+  const unsourced = useCastability(simCommanders, simLibrary)?.unsourced?.[0];
+  const unsourcedColor = unsourced && colorWord(unsourced);
   const nextBestMoves = useMemo(() => {
     if (!deck || !DECK_FORMAT_CONFIGS[deck.format].hasCommander) return [];
-    const roleCounts = liveRoleCounts ?? {};
     // Banned, or already refused this session: the next move shows instead.
     const unavailable = (name: string) =>
       !!bannedNames?.has(name) || refused.has(name.toLowerCase());
     return buildNextBestMoves({
-      // Unscored while lookups are unfinished: no "soft spot" move from it.
-      planScore: isPartialAnalysis(deck.gradeBracketSignature) ? undefined : deck.planScore,
-      roleCounts,
-      roleTargets: deck.roleTargets ?? {},
-      // The stored list can still name cards added since it was worked out.
-      gapAnalysis: gapsThatFit(deck.gapAnalysis, coachSettings.fit, ownershipFor)?.filter(
-        (g) => !unavailable(g.name) && !ruleBreak({ name: g.name }, deck)
-      ),
+      unsourcedColor,
       // Count the commander zone too (incl. a partner) so the total matches
       // the Deck tab's header and the 100-card (deckSize) target — commanders
       // live in their own fields, not in deck.cards.
@@ -278,23 +271,22 @@ export function useDeckAnalysisData({
       )?.filter(
         (m) =>
           !m.combo.cards.some(
-            (c) => m.missingOracleIds.includes(c.oracleId) && unavailable(c.cardName)
+            (c) =>
+              m.missingOracleIds.includes(c.oracleId) &&
+              (unavailable(c.cardName) || !!ruleBreak({ name: c.cardName }, deck))
           )
       ),
       deckPayoffs: coachSettings.deckPayoffs,
       ownedNames,
-      winConditions: deck.winConditions,
       bracketFitHasMoves: (deck.bracketFit?.moves.length ?? 0) > 0,
       ownedOnly,
-      landAdvice,
     });
   }, [
     deck,
-    liveRoleCounts,
+    unsourcedColor,
     mainboardComboData,
     ownedNames,
     ownedOnly,
-    landAdvice,
     coachSettings,
     ownershipFor,
     bannedNames,

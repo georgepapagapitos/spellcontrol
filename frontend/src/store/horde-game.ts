@@ -189,8 +189,8 @@ interface HordeStore extends HordeData {
    *  removal/combat kills, since this board never simulates their side. */
   moveHordeCard(cardId: string, to: 'graveyard' | 'exile' | 'library'): void;
   undo(): void;
-  /** Concede — counts as a loss, same as running out of life. */
-  concede(): void;
+  /** The table calls the game by hand: who won. */
+  endGame(outcome: 'won' | 'lost'): void;
   /** Clears the whole game and returns to setup. */
   leaveGame(): void;
   /** Leaves the full-screen table without ending the game. */
@@ -300,12 +300,33 @@ function buildHordeGameState(s: HordeStore, id: string, outcome: 'won' | 'lost')
   };
 }
 
+/** A game finished again replaces its result, built from the setup: keep the
+ *  decks as Play history has them now, which may be a correction (E1236). */
+function keepDeckCorrections(game: GameState): void {
+  const { pendingResults, history } = usePlayStore.getState();
+  // A game still waiting to post carries the whole correction, colors included.
+  const earlier =
+    pendingResults.find((g) => g.id === game.id) ?? history.find((r) => r.id === game.id);
+  if (!earlier) return;
+  for (const p of game.players) {
+    const was = earlier.players.find((x) => x.seat === p.seat);
+    if (!was || was.deckId === p.deckId) continue;
+    p.deckId = was.deckId;
+    p.deckName = was.deckName;
+    p.commander = was.commander;
+    p.partner = was.partner ?? null;
+    p.colorIdentity = was.colorIdentity ?? [];
+    p.deckVersion = was.deckVersion ?? null;
+  }
+}
+
 /** Posts a finished Horde game into Play history the same way a real local
  *  game does: a record in `usePlayStore.history` plus a queued/flushed
  *  `pendingResults` entry. Both are keyed on `id`, so finishing the same game
  *  again replaces them, and the server takes the later finish too. */
 function postHordeResult(s: HordeStore, id: string, outcome: 'won' | 'lost'): void {
   const game = buildHordeGameState(s, id, outcome);
+  keepDeckCorrections(game);
   usePlayStore.setState((p) => ({
     history: [gameToRecord(game, game.endedAt!), ...p.history.filter((r) => r.id !== id)].slice(
       0,
@@ -619,11 +640,11 @@ export const useHordeGameStore = create<HordeStore>()(
         set({ ...prev, past: s.past.slice(0, -1) });
       },
 
-      concede() {
+      endGame(outcome) {
         const s = get();
         if (!s.board || !s.config) return;
-        set({ outcome: 'lost', phase: 'ended' });
-        set(recordFinished(get(), 'lost'));
+        set({ outcome, phase: 'ended' });
+        set(recordFinished(get(), outcome));
       },
 
       leaveGame() {

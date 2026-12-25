@@ -303,7 +303,7 @@ describe('swap convention lock: name=incoming, inName=outgoing', () => {
 describe('diversifyRankedMoves', () => {
   const combo = (name: string, partners: string, tier: 1 | 2 | 3 = 2): RankedMove => ({
     tier,
-    change: makeChange({ name, lane: 'combos', reason: `Completes ${partners} → Infinite tokens` }),
+    change: makeChange({ name, lane: 'combos', comboPartners: partners }),
   });
   const gap = (name: string, tier: 1 | 2 | 3 = 2): RankedMove => ({
     tier,
