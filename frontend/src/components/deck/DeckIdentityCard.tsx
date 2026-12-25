@@ -23,7 +23,7 @@ import {
 } from '@/deck-builder/services/deckBuilder/deckIdentity';
 import type { WinConCategory } from '@/deck-builder/services/winConditions/types';
 import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
-import { creatureTypePlurals } from '@/deck-builder/services/synergy/text';
+import { creatureTypePlurals, parseCard } from '@/deck-builder/services/synergy/text';
 import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import { gluePhrases } from '@/lib/util/glue-phrases';
 
@@ -86,8 +86,27 @@ const PATH_NAMES: Partial<Record<WinConCategory | 'none', string>> = {
 /** Fewest creatures of one type before the type speaks for the deck. */
 const TRIBE_MIN = 12;
 
+/** A commander that asks for Humans ("Humans you control"), not one that only
+ *  meets them ("Whenever a Human deals damage to you", "non-Human"). */
+const WANTS_HUMANS =
+  /(?<!non-)\bhumans?\b[^.]*\byou control\b|\byou control\b[^.]*(?<!non-)\bhumans?\b|(?<!non-)\bhuman (?:creature )?spells?\b/i;
+
+/** Human is on a great many creatures by accident: name it only when the
+ *  commander or the deck's payoffs ask for it. */
+function asksForHumans(
+  commanders: readonly ScryfallCard[],
+  library: readonly ScryfallCard[]
+): boolean {
+  if (commanders.some((c) => WANTS_HUMANS.test(parseCard(c).oracle))) return true;
+  const typal = analyzeDeckSynergy([...library]).axes.find((a) => a.axis === 'tribal');
+  return !!typal?.payoffs.some((p) => /\bHumans?\b/.test(p.reason));
+}
+
 /** The creature type most of the creatures share, plural ("Vampires"). */
-function sharedCreatureType(cards: readonly ScryfallCard[]): string | null {
+function sharedCreatureType(
+  commanders: readonly ScryfallCard[],
+  cards: readonly ScryfallCard[]
+): string | null {
   const counts = new Map<string, number>();
   let creatures = 0;
   for (const card of cards) {
@@ -98,8 +117,9 @@ function sharedCreatureType(cards: readonly ScryfallCard[]): string | null {
   }
   const top = [...counts].sort((a, b) => b[1] - a[1])[0];
   if (!top || top[1] < TRIBE_MIN || top[1] * 2 <= creatures) return null;
-  const plural = creatureTypePlurals(top[0].toLowerCase())[0];
-  return plural.charAt(0).toUpperCase() + plural.slice(1);
+  if (top[0] === 'Human' && !asksForHumans(commanders, cards)) return null;
+  // The type line's own capitals: the plural tables are keyed "Elf", "Eldrazi".
+  return creatureTypePlurals(top[0])[0];
 }
 
 // ── Main component ─────────────────────────────────────────────────────────
@@ -194,7 +214,7 @@ export function DeckIdentityCard({
   // win panel names (when no other engine is named beside it).
   const playsAs = identity
     ? (identity.archetypeLabel ??
-      sharedCreatureType(cards.slice(commandZone)) ??
+      sharedCreatureType(cards.slice(0, commandZone), cards.slice(commandZone)) ??
       (lead ? null : (PATH_NAMES[winCategory ?? 'none'] ?? null)))
     : null;
 

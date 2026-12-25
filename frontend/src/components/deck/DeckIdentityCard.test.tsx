@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, act } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { DeckIdentityCard, type DeckIdentityCardProps } from './DeckIdentityCard';
 import { Archetype } from '@/deck-builder/types';
@@ -357,18 +357,41 @@ describe('DeckIdentityCard: "Plays as" without a named archetype', () => {
     }));
   const boss = { name: 'Boss', type_line: 'Legendary Creature — Human', oracle_text: '', cmc: 3 };
   const unnamed = { archetypeLabel: null, pacingShort: 'Midrange', themes: [] };
-  const heading = (cards: object[], winCategory?: 'voltron' | 'combat') => {
+  const heading = (cards: object[], winCategory?: 'voltron' | 'combat', lead: object = boss) => {
     renderCard({
       identity: unnamed,
       winCategory,
-      commander: boss as unknown as DeckIdentityCardProps['commander'],
-      cards: [boss, ...cards] as unknown as DeckIdentityCardProps['cards'],
+      commander: lead as unknown as DeckIdentityCardProps['commander'],
+      cards: [lead, ...cards] as unknown as DeckIdentityCardProps['cards'],
     });
     return screen.queryByRole('heading', { level: 4 })?.textContent ?? null;
   };
 
   it('names the creature type most creatures share', () => {
     expect(heading([...creatures(14, 'Vampire'), ...creatures(5, 'Zombie')])).toBe('Vampires');
+  });
+
+  it.each([
+    ['Elf', 'Elves'],
+    ['Dwarf', 'Dwarves'],
+    ['Wolf', 'Wolves'],
+    ['Merfolk', 'Merfolk'],
+    ['Eldrazi', 'Eldrazi'],
+  ])('spells the plural of %s as %s', (type, plural) => {
+    expect(heading(creatures(14, type))).toBe(plural);
+  });
+
+  it('names Humans only when something asks for them', () => {
+    expect(heading(creatures(14, 'Human'))).toBeNull();
+    const mikaeus = {
+      ...boss,
+      oracle_text:
+        'Whenever a Human deals damage to you, destroy it. Other non-Human creatures you control get +1/+1.',
+    };
+    expect(heading(creatures(14, 'Human'), undefined, mikaeus)).toBeNull();
+    cleanup();
+    const general = { ...boss, oracle_text: 'Other Humans you control get +1/+1.' };
+    expect(heading(creatures(14, 'Human'), undefined, general)).toBe('Humans');
   });
 
   it('else the path the win panel names', () => {
