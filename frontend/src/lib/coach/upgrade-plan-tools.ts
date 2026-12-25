@@ -13,6 +13,7 @@ import {
   isTutor,
 } from '@/deck-builder/services/deckBuilder/bracketEstimator';
 import { isPowerSignal } from '@/deck-builder/services/deckBuilder/bracketFit';
+import { createLandWorth } from '@/deck-builder/services/deckBuilder/landUpgrades';
 import { getCardRole } from '@/deck-builder/services/tagger/client';
 import { getCachedCard } from '@/deck-builder/services/scryfall/client';
 import { comboMatchesToDetected } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
@@ -77,6 +78,9 @@ export interface UpgradePlanTools {
   cardFacts?: { ready: boolean; failed: boolean; retry: () => void };
   /** Why a card moves the bracket, in the player's words ("Tutor"). */
   bracketReason: (c: Change) => string;
+  /** What a land is worth to this deck (`createLandWorth`), null if it isn't
+   *  just a mana source. */
+  landWorth: (name: string, card?: ScryfallCard) => number | null;
   /** Basic lands in the list, and lands in it that fetch a basic. */
   basics: number;
   fetchers: number;
@@ -180,6 +184,12 @@ export function buildUpgradePlanTools(input: UpgradePlanToolsInput): UpgradePlan
       inclusion: inclusion[c.name],
     }));
 
+  const worthOfLand = createLandWorth(
+    deckCards,
+    new Set(input.commanders.flatMap((c) => c.color_identity ?? [])),
+    input.commanders
+  );
+
   // Report the change against the persisted Estimate, so "before" is the
   // number the Power tab shows even where this recompute's inputs differ.
   const base = raw([], []);
@@ -193,6 +203,11 @@ export function buildUpgradePlanTools(input: UpgradePlanToolsInput): UpgradePlan
       c.isGameChanger === true || c.lane === 'combos' || isPowerSignal(c.name, GAME_CHANGERS),
     weakestCuts,
     protects,
+    landWorth: (name, card) => {
+      // Gap and optimizer adds carry no card: it is in the cache the analysis filled.
+      const found = card ?? deckCards.find((c) => c.name === name) ?? getCachedCard(name);
+      return found ? worthOfLand(found) : null;
+    },
     bracketReason: (c) =>
       c.isGameChanger || isGameChanger(c.name)
         ? 'Game Changer'

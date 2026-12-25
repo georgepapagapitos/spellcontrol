@@ -206,10 +206,8 @@ export async function withdrawTrade(offerId: string): Promise<TradeOffer> {
 }
 
 /**
- * Report that the caller has applied their own side to their own collection.
- * Idempotent server-side, and only ever called AFTER the local mutation has
- * landed — so a crash in between re-settles on next load rather than losing
- * cards.
+ * Mark the caller's side settled, on its own. Settlement does not use it: the'mark there commits with the card changes (lib/sync/trade-commit.ts). It is
+ * only for a server that predates that.
  */
 export async function markTradeSettled(offerId: string): Promise<TradeOffer> {
   const res = await fetch(apiUrl(`/api/trades/${encodeURIComponent(offerId)}/settled`), {

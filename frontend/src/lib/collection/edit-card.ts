@@ -364,6 +364,12 @@ const CHANGEABLE = [...RECORDED, 'condition', 'language', 'scryfallId', 'finish'
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/** Whether a person has written on a copy, or moved it to another import, since `then`. */
+export function copyChangedSince(now: EnrichedCard, then: EnrichedCard): boolean {
+  if (now === then) return false;
+  return now.importId !== then.importId || CHANGEABLE.some((key) => !same(now[key], then[key]));
+}
+
 /** Put back what the edit changed on one copy, where nothing newer has. */
 function revertCopy(now: EnrichedCard, before: EnrichedCard, after: EnrichedCard): EnrichedCard {
   type Fields = Record<string, unknown>;
@@ -403,7 +409,7 @@ export function revertEdit(
   const restored = current
     .filter((c) => {
       const added = was.has(c.copyId) ? undefined : made.get(c.copyId);
-      return !added || CHANGEABLE.some((key) => !same(c[key], added[key]));
+      return !added || copyChangedSince(c, added);
     })
     .map((c) => {
       const old = was.get(c.copyId);

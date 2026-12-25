@@ -6,6 +6,7 @@ import { testAwareLimiter } from '../route-utils';
 import { getPool } from '../db';
 import { invalidateResourcePublications, refreshDeckPublications } from '../publications/sync-hook';
 import { unpublishDeleted } from '../publications/unpublish';
+import { claimSettlement, parseSettle, type SettleVerdict } from '../trades/settle-claim';
 
 export const syncRouter: Router = Router();
 
@@ -27,6 +28,7 @@ const syncLimiter = testAwareLimiter({ windowMs: 60_000, max: 600 });
  *            deletions: [{ kind, id }],
  *            cardGroupChecks?: [{ scryfallId, finish, baseline: copyId[] }] }
  *     → { applied, conflicts, cursor }
+ *     `settleTrade: { offerId, counterpartyId }`: the batch settles a trade, see trades/settle-claim.ts.
  *
  * Every user-data row carries its own monotonic `rev` (from `user_data_rev_seq`)
  * and a `deleted_at` tombstone. Clients pull deltas since the last cursor and
@@ -434,6 +436,7 @@ syncRouter.post('/', syncLimiter, requireOwner, async (req: Request, res: Respon
     upserts?: unknown;
     deletions?: unknown;
     cardGroupChecks?: unknown;
+    settleTrade?: unknown;
   };
 
   const upserts = parseUpserts(body.upserts);
@@ -466,6 +469,10 @@ syncRouter.post('/', syncLimiter, requireOwner, async (req: Request, res: Respon
   const deleted = new Set(deletions.value.map((d) => `${d.kind}:${d.id}`));
   const writes = upserts.value.filter((u) => !deleted.has(`${u.kind}:${u.id}`));
 
+  const claim = parseSettle(body.settleTrade);
+  if ('error' in claim) return res.status(400).json({ error: claim.error });
+  let settle: SettleVerdict | null = null;
+
   const now = Date.now();
   const applied: AppliedRow[] = [];
   const conflicts: Array<{
@@ -484,6 +491,16 @@ syncRouter.post('/', syncLimiter, requireOwner, async (req: Request, res: Respon
   try {
     await client.query('BEGIN');
     await lockUserRevs(client, userId);
+
+    // A trade's card changes and its settled mark commit together, or neither.
+    if (claim.value) {
+      settle = await claimSettlement(client, userId, claim.value, writes, deletions.value);
+      if (settle !== 'done') {
+        await client.query('ROLLBACK');
+        if (!settle) return res.status(404).json({ error: 'Trade offer not found.' });
+        return res.json({ applied: [], conflicts: [], settle });
+      }
+    }
 
     // ── E129: card printing-group reject-stale check. Runs BEFORE any of this
     //    transaction's own writes, so it reflects the pre-batch server state.
@@ -860,7 +877,7 @@ syncRouter.post('/', syncLimiter, requireOwner, async (req: Request, res: Respon
     logger.warn(`[sync] resource page invalidation failed user=${userId}`, err)
   );
 
-  res.json({ applied, conflicts, cursor });
+  res.json({ applied, conflicts, cursor, ...(settle ? { settle } : {}) });
 });
 
 /**

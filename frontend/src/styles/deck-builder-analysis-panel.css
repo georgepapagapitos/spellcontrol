@@ -41,6 +41,7 @@
 }
 
 .deck-analysis-suggest-row {
+  container: analysis-suggest / inline-size;
   display: grid;
   grid-template-columns: 44px 1fr auto;
   align-items: center;
@@ -213,4 +214,23 @@
 .deck-analysis-suggest-add:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* 320px at 200% text (E1247): beside the art and Add, the body had no width and
+   the name was cut to nothing. It takes a line, Add takes the next, and the
+   name wraps. In em, so only large text for the row's width matches. */
+@container analysis-suggest (max-width: 12em) {
+  .deck-analysis-suggest-body,
+  .deck-analysis-suggest-add {
+    grid-column: 1 / -1;
+  }
+
+  .deck-analysis-suggest-add {
+    justify-self: start;
+  }
+
+  .deck-analysis-suggest-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }

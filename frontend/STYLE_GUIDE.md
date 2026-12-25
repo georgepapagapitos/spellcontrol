@@ -2875,7 +2875,9 @@ page` can't reach a portaled dialog, sheet or the card preview, so a shared
   asked in `em` under every width it has at the default text size. There a
   list row gives its text a line of its own and its buttons wrap, chips may
   break, and a dialog whose header and footer would leave the list no height
-  scrolls as a whole. Guard: `styles/narrow-large-text.test.ts`.
+  scrolls as a whole. A name is never cut to nothing beside a price or a button:
+  it takes its own line and wraps (card preview, E1247). Guard:
+  `styles/narrow-large-text.test.ts`.
 - **Page zoom is a small screen (E1188).** iOS Safari's 150% page zoom leaves
   262 x 450 CSS px, and Safari before 18.4 gets no `page` container, so a fix
   for it can't rest on `@container page`. Wrap from the content's own size (a

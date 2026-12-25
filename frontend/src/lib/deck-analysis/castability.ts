@@ -206,8 +206,11 @@ function unsourcedColors(
   rows: readonly CardCastability[],
   deck: readonly ScryfallCard[]
 ): ManaSymbol[] | undefined {
+  // Offline rows saved on a device have no text field on a card with no rules
+  // text. A real card (oracle id and type line) without one is textless.
   const unread = (c: ScryfallCard) =>
-    !c.type_line || (c.oracle_text == null && !c.card_faces?.some((f) => f.oracle_text != null));
+    !c.type_line ||
+    (c.oracle_text == null && !c.oracle_id && !c.card_faces?.some((f) => f.oracle_text != null));
   if (deck.some(unread)) return undefined;
   return MANA_SYMBOLS.filter(
     (symbol) =>

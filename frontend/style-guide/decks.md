@@ -324,6 +324,13 @@ three times on one screen, so these rulings now hold:
   "Goodstuff" or "Midrange" on the app's own authority, and never the
   generator's EDHREC read, which stays in the build report
   (`resolveAutoArchetype`).
+- **An engine name and a certain win are both earned (2026-12-24, E1247).**
+  Lands matter is named only on six or more payoffs, since every deck runs
+  lands. "Ends the game" covers a loop whose own result ends it, a mill loop
+  that runs each opponent out, and a listed win whose own cards show it (one
+  wins with an empty library, another empties this deck's). A basic land stops
+  Hermit Druid and a repeated name stops Tainted Pact, so those decks are not
+  told it is certain.
 - **Wedge hint strips are scoped to the tab they act on.** The resync strip
   acts on the list, so it renders on the Deck tab only — a strip above
   Power/Coach that cannot act on what is below it is noise.

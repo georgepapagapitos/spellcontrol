@@ -153,3 +153,35 @@ describe('slimToScryfall', () => {
     expect(card.card_faces?.[1].name).toBe('Back');
   });
 });
+
+// Payloads stored before E1247 left the text field off a card with none.
+describe('a stored slim card with no text field', () => {
+  const base: SlimCard = {
+    oracleId: 'o',
+    scryfallId: 's',
+    name: 'Grizzly Bears',
+    cmc: 2,
+    typeLine: 'Creature — Bear',
+    colors: ['G'],
+    colorIdentity: ['G'],
+    keywords: [],
+    legalities: { commander: 'legal' },
+    set: 'lea',
+  };
+
+  it('is a card with no rules text', () => {
+    expect(slimToScryfall(base).oracle_text).toBe('');
+  });
+
+  it('reads each textless face the same way and leaves the card itself alone', () => {
+    const card = slimToScryfall({
+      ...base,
+      faces: [
+        { name: 'Front', typeLine: 'Creature' },
+        { name: 'Back', typeLine: 'Creature', oracleText: 'Flying' },
+      ],
+    });
+    expect(card.oracle_text).toBeUndefined();
+    expect(card.card_faces?.map((f) => f.oracle_text)).toEqual(['', 'Flying']);
+  });
+});

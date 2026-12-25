@@ -141,12 +141,9 @@ export function describeMismatch({ name, agreed, leaving }: AgreedMismatch): str
  * @param pinned copies pinned to a binder. Used only to break a tie between
  *   copies this ruling would otherwise treat alike (see `prefer`).
  *
- * Idempotency is the caller's job and is easy to get right: re-running against
- * a collection the plan was already applied to yields a `remove` list that
- * matches nothing (the copies are gone) — which is why the settlement flow can
- * safely apply first and report to the server second. `add` is NOT
- * self-cancelling, so the caller must not re-apply a plan it already applied;
- * `settled` on the offer is that guard.
+ * A plan is NOT safe to run twice. Copies are matched by kind, not id, so a
+ * second run takes the next copy of the same kind, and `add` adds again. The
+ * caller applies it only together with the server's settled mark.
  */
 export function planSettlement(
   give: TradeCard[],
