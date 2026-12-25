@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ScryfallCard } from '@/deck-builder/types';
-import { analyzeCastabilitySliced, type CastabilityReport } from '@/lib/deck-analysis/castability';
+import {
+  analyzeCastabilitySliced,
+  castabilityKey,
+  type CastabilityReport,
+} from '@/lib/deck-analysis/castability';
 
 /**
  * The castability report for a deck, computed after the panel paints.
@@ -19,10 +23,7 @@ export function useCastability(
   commanders: readonly ScryfallCard[],
   library: readonly ScryfallCard[]
 ): CastabilityReport | null {
-  const key = useMemo(
-    () => [...commanders, ...library].map((c) => c.name).join('|'),
-    [commanders, library]
-  );
+  const key = useMemo(() => castabilityKey(commanders, library), [commanders, library]);
   const [result, setResult] = useState<{ key: string; report: CastabilityReport } | null>(null);
 
   useEffect(() => {
@@ -47,5 +48,6 @@ export function useCastability(
     };
   }, [key, commanders, library]);
 
-  return result?.key === key && result.report.measured > 0 ? result.report : null;
+  const report = result?.key === key ? result.report : null;
+  return report && (report.measured > 0 || report.leftOut) ? report : null;
 }

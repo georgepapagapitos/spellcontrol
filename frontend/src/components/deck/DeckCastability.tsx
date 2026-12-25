@@ -37,10 +37,12 @@ export function DeckCastability({
 }): JSX.Element {
   const titleId = useId();
   const [showAll, setShowAll] = useState(false);
-  const { under, atBar, measured, average, tightSymbol } = report;
+  const { under, atBar, measured, average, tightSymbol, starved, leftOut = 0 } = report;
   const limit = owner ? OWNER_ROWS : VISITOR_ROWS;
   const shown = showAll ? under : under.slice(0, limit);
-  const color = tightSymbol ? SYMBOL_WORD[tightSymbol] : null;
+  // With nothing listed, a color can still be starved by the spells left out.
+  const symbol = under.length > 0 ? tightSymbol : starved[0];
+  const color = symbol ? SYMBOL_WORD[symbol] : null;
   const whose = owner ? 'your' : "this deck's";
 
   return (
@@ -50,31 +52,45 @@ export function DeckCastability({
           Castable on curve
           <InfoTip
             label="castable on curve"
-            text="Odds of having the right colors on a card's turn, when you have the mana. The bar is Frank Karsten's: 89% plus the mana value."
+            text="Odds of having the right colors for a card's printed cost on its turn, when you have the mana. The bar is Frank Karsten's: 89% plus the mana value."
           />
         </h5>
-        <span className="deck-castability-count">
-          {under.length === 0 ? `${measured} of ${measured} pass` : `${under.length} under the bar`}
-        </span>
+        {(under.length > 0 || measured > 0) && (
+          <span className="deck-castability-count">
+            {under.length > 0
+              ? `${under.length} under the bar`
+              : leftOut
+                ? `${measured} pass`
+                : `${measured} of ${measured} pass`}
+          </span>
+        )}
       </div>
 
-      {under.length === 0 ? (
-        <p className="deck-castability-clear">
-          <span className="deck-castability-pass" aria-hidden="true">
-            ✓{' '}
-          </span>
-          Every spell has its colors on curve.
-          {average !== null && ` ${pct(average)}% on average.`}
+      {color && (
+        <p className="deck-castability-verdict">
+          {owner
+            ? `${cap(color)} is your tight color. Add ${color} sources.`
+            : `${cap(color)} is this deck's tight color.`}
         </p>
+      )}
+
+      {under.length === 0 ? (
+        !color &&
+        measured > 0 && (
+          <p className="deck-castability-clear">
+            <span className="deck-castability-pass" aria-hidden="true">
+              ✓{' '}
+            </span>
+            {!leftOut
+              ? 'Every spell has its colors on curve.'
+              : measured === 1
+                ? 'The spell scored has its colors on curve.'
+                : `The ${measured} spells scored have their colors on curve.`}
+            {average !== null && ` ${pct(average)}% on average.`}
+          </p>
+        )
       ) : (
         <>
-          {color && (
-            <p className="deck-castability-verdict">
-              {owner
-                ? `${cap(color)} is your tight color. Add ${color} sources.`
-                : `${cap(color)} is this deck's tight color.`}
-            </p>
-          )}
           {average !== null && (
             <p className="deck-castability-lead">
               With the mana there, {whose} spells have their colors on curve {pct(average)}% of the
@@ -114,6 +130,8 @@ export function DeckCastability({
       <p className="deck-castability-scope">
         Over {report.games.toLocaleString('en-US')} goldfish games.
         {costChangedBy && ` ${costChangedBy}'s cost changes aren't counted.`}
+        {leftOut > 0 &&
+          ` ${leftOut === 1 ? "1 spell isn't" : `${leftOut} spells aren't`} scored: what you pay for ${leftOut === 1 ? 'it' : 'them'} varies (X, convoke, delve and other cost cuts).`}
       </p>
     </section>
   );

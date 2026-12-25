@@ -10,30 +10,25 @@ import {
   newCostStat,
   reachOf,
   SPENT,
+  takeCopy,
   unionOf,
   withoutOne,
   type CostStat,
-  type HandFetch,
   type LandPerm,
   type SourcePerm,
 } from './engine-helpers';
 import { castabilityOf } from './engine-results';
+import { createDropSupply, type SupplyTurn } from './drop-supply';
+import { createEntryRule } from './land-entry';
+import { gatedUnits, inPlayBits, isDropGate, landTypes } from './gates';
 import { createGoalPlay } from './goal';
+import { createRestrictions, drawnSources, masksFor, usableBy } from './restricted';
 import { isKeepableHand, librarySeed } from './opening-hand-sim';
 import { summarizeTurns, type TurnDistribution } from './turn-distribution';
 import { mulberry32, shuffle } from '../playtest/rng';
 import { gameSeed } from './game-seed';
 import { createSpendRoll } from './spend';
-import {
-  allocate,
-  canPay,
-  canPayWithDrops,
-  dropShortMask,
-  dropTotal,
-  popcount,
-  type DropSupply,
-  type PoolUnit,
-} from './cost';
+import { allocate, canPay, type PoolUnit } from './cost';
 import {
   ANY_COLOR,
   type ManaGoal,
@@ -168,12 +163,15 @@ function* playGames(
   };
   const libraryIds = deck.library.map(idOf);
   const commanders = [...deck.commanders];
+  // The readings without restricted mana: the card table is rewritten per game.
+  const baseCommanders = deck.commanders;
   const opening = options.opening;
   const openingIds = (opening?.hand ?? [])
     .map((n) => idByName.get(n))
     .filter((id): id is number => id !== undefined);
   const copies = new Map<number, number>();
   for (const id of libraryIds) copies.set(id, (copies.get(id) ?? 0) + 1);
+  const baseCards = cards.slice();
   const isSpell = (c: ManaCard): boolean => c.cost !== null && !c.landCard;
 
   // Which library cards each search can find: fixed per deck.
@@ -194,27 +192,55 @@ function* playGames(
     return ids;
   };
 
-  // Costs to measure: every distinct cost among library spells and commanders.
+  // Restricted mana card by card on the deck page: which sources pay for whom.
+  const deckPage = options.deckPage === true && !goal;
+  const restrictions = deckPage ? createRestrictions(cards, deck) : null;
+  const profileOf = (c: ManaCard, commander: boolean): number =>
+    restrictions?.profileOf(c, commander) ?? 0;
+  const cardProfile = cards.map((c) => profileOf(c, false));
+  const commanderProfile = commanders.map((c) => profileOf(c, true));
+  const restrictedBit = cards.map((c) => restrictions?.bitOf(c.name) ?? 0);
+
+  // Costs to measure: every distinct cost among library spells and commanders,
+  // apart again where different restricted mana pays for it.
   const costStats: CostStat[] = [];
+  const costProfile: number[] = [];
+  /** By cost id: an id shared by the entries that differ only in profile. */
+  const costKey: number[] = [];
+  const keys = new Map<string, number>();
   const costIdByKey = new Map<string, number>();
-  const costIdOf = (cost: ManaCost): number => {
-    let id = costIdByKey.get(cost.key);
+  const costIdOf = (cost: ManaCost, profile = 0): number => {
+    const key = `${cost.key}#${profile}`;
+    let id = costIdByKey.get(key);
     if (id === undefined) {
       id = costStats.length;
-      costIdByKey.set(cost.key, id);
+      costIdByKey.set(key, id);
       costStats.push(newCostStat(cost, Math.max(1, cost.mv)));
+      costProfile[id] = profile;
+      if (!keys.has(cost.key)) keys.set(cost.key, keys.size);
+      costKey[id] = keys.get(cost.key) as number;
     }
     return id;
   };
-  const cardCost = cards.map((c) => (isSpell(c) ? costIdOf(c.cost as ManaCost) : -1));
-  const commanderCost = commanders.map((c) => (c.cost ? costIdOf(c.cost) : -1));
+  const cardCost = cards.map((c, i) =>
+    isSpell(c) ? costIdOf(c.cost as ManaCost, cardProfile[i]) : -1
+  );
+  const commanderCost = commanders.map((c, i) =>
+    c.cost ? costIdOf(c.cost, commanderProfile[i]) : -1
+  );
   // Probes are measured like any other cost but belong to no card in the deck.
-  const probeCost = (options.probes ?? []).map(costIdOf);
+  const probeCost = (options.probes ?? []).map((cost, i) => {
+    const card = options.probeCards?.[i];
+    return costIdOf(cost, card ? profileOf(card, false) : 0);
+  });
   // The typical spell, measured on every turn: the tipping point's curve.
   const tipIds: number[] = [];
   if (options.typicalCost && !goal) {
     for (let t = 1; t <= maxTurn; t++) {
       tipIds.push(costStats.length);
+      costProfile[costStats.length] = 0;
+      // One cost on every turn: its entries share an id of their own.
+      costKey[costStats.length] = keys.size;
       costStats.push(newCostStat(options.typicalCost, t));
     }
   }
@@ -225,6 +251,8 @@ function* playGames(
       if (s.onTurn <= maxTurn) onAt[s.onTurn].push(i);
       if (s.onTurn + 1 <= maxTurn) nextAt[s.onTurn + 1].push(i);
     });
+    // One supply per profile and turn: keep each profile's costs together.
+    for (const list of [...onAt, ...nextAt]) list.sort((a, b) => costProfile[a] - costProfile[b]);
   }
 
   // Deck color demand: pips weighted toward early costs (the manabaseMath
@@ -248,7 +276,7 @@ function* playGames(
 
   const landReach = cards.map((c) => (c.land ? reachOf(c.land) : 0));
   // Restricted or costly mana: each game picks a reading per card and commander (spend.ts).
-  const rollSpend = createSpendRoll(cards, commanders, deck, seed);
+  const rollSpend = createSpendRoll(cards, commanders, deck, seed, deckPage);
 
   const deckCount = new Int32Array(cards.length);
   for (const id of libraryIds) deckCount[id]++;
@@ -286,18 +314,15 @@ function* playGames(
   let treasures = 0;
   let cmdCast: boolean[] = [];
   let legendaryInPlay = false;
+  /** In-play bits of the permanents down (`./gates.ts`), kept only if something waits on them. */
+  let inPlay = 0;
+  const waits = cards.some(
+    (c) => c.land?.gate?.inPlay || (c.ramp?.kind === 'source' && c.ramp.needs)
+  );
   const srcCount = new Float64Array(6);
   const handPips = new Float64Array(6);
   /** The pool's masks before the land drop: what `castNow` pays from. */
   let base: ManaMask[] = [];
-  const drop: DropSupply = {
-    fixed: [],
-    early: [],
-    flex: [],
-    today: [],
-    drops: 0,
-    memo: new Int32Array(64),
-  };
 
   const addHandPips = (id: number, sign: 1 | -1): void => {
     const v = pipVector[id];
@@ -316,40 +341,14 @@ function* playGames(
 
   const faceOf = (id: number): LandFace => cards[id].land as LandFace;
 
-  /** Would this land enter untapped now? `self` is its hand copy (a snarl can't reveal itself). */
-  const entersUntapped = (face: LandFace, self: number): boolean => {
-    const e = face.entry;
-    switch (e.kind) {
-      case 'untapped':
-      case 'shock':
-        return true;
-      case 'bond':
-        return opponents >= 2;
-      case 'check':
-        return lands.some((l) => faceOf(l.card).types & e.types);
-      case 'fast':
-        return lands.length <= 2;
-      case 'slow':
-        return lands.length >= 2;
-      case 'basics':
-        return lands.filter((l) => faceOf(l.card).basic).length >= e.count;
-      case 'reveal': {
-        let skipped = false;
-        for (const id of hand) {
-          if (id === self && !skipped) {
-            skipped = true;
-            continue;
-          }
-          if (cards[id].landCard && faceOf(id).types & e.types) return true;
-        }
-        return false;
-      }
-      case 'legendary':
-        return legendaryInPlay;
-      default:
-        return false;
-    }
-  };
+  const entersUntapped = createEntryRule({
+    cards,
+    faceOf,
+    opponents,
+    lands: () => lands,
+    hand: () => hand,
+    legendaryInPlay: () => legendaryInPlay,
+  });
 
   const searchUntapped = (search: LandSearch, target: number): boolean =>
     (!search.tapped || (search.untapAtLands > 0 && lands.length + 1 >= search.untapAtLands)) &&
@@ -374,6 +373,15 @@ function* playGames(
     return { all, now };
   };
 
+  /** Whether a gated land's wanted type is down on another land, or it entered just now. */
+  const typed = (face: LandFace, self: LandPerm | null, fresh: boolean): boolean => {
+    const g = face.gate;
+    if (!g || !isDropGate(g)) return false;
+    return (
+      (g.fresh && fresh) || lands.some((l) => l !== self && landTypes(faceOf(l.card)) & g.types)
+    );
+  };
+
   /** Units a land in hand gives THIS turn if played now (a choice stays open: one flexible unit). */
   const unitsIfPlayed = (id: number): ManaMask[] => {
     const f = faceOf(id);
@@ -383,7 +391,7 @@ function* playGames(
     }
     if (f.bounce || !entersUntapped(f, id) || f.minLands > lands.length + 1) return [];
     if (f.choice) return [f.choice.fixed | f.choice.options];
-    return f.units.slice();
+    return gatedUnits(f, f.units, lands.length + 1, inPlay, typed(f, null, true)).slice();
   };
 
   const resolveChoice = (units: readonly ManaMask[], choice: ManaChoice | null): ManaMask[] => {
@@ -440,8 +448,11 @@ function* playGames(
    * of a uniformly shuffled library uniformly ordered, so the shuffle would
    * spend random numbers without changing any distribution.
    */
+  // A search's own stream (deck page), so the games' shuffles stay what they were.
+  let searchRand: (() => number) | null = null;
   const removeFromLibrary = (id: number): void => {
-    order.splice(order.indexOf(id, ptr), 1);
+    if (searchRand) takeCopy(order, ptr, id, searchRand());
+    else order.splice(order.indexOf(id, ptr), 1);
     libCount[id]--;
   };
 
@@ -475,8 +486,10 @@ function* playGames(
   const putLand = (id: number, ready: number, fromDrop: boolean): LandPerm => {
     const f = faceOf(id);
     const units = resolveChoice(f.units, f.choice);
-    const perm = { card: id, units, ready, fromDrop };
+    const perm: LandPerm = { card: id, units, ready, fromDrop, bit: 0 };
+    if (restrictions) Object.assign(perm, restrictions.permOf(cards[id], baseCards[id]));
     lands.push(perm);
+    if (waits) inPlay |= inPlayBits(cards[id]);
     goalPlay?.played(id);
     noteSource(units, 1);
     return perm;
@@ -546,121 +559,61 @@ function* playGames(
     return worst;
   };
 
+  const sourceUnit = (s: SourcePerm, k: number, spend: 0 | 2, source: number): PoolUnit => {
+    const mask = s.units[s.oneShot ? 0 : k];
+    return s.bit ? { mask, spend, source, bit: s.bit, alt: s.alt?.[k] } : { mask, spend, source };
+  };
+
   const buildPool = (turn: number): PoolUnit[] => {
     const pool: PoolUnit[] = [];
     for (const l of lands) {
-      if (l.ready > turn || faceOf(l.card).minLands > lands.length) continue;
-      for (const u of l.units) pool.push({ mask: u, spend: 0, source: -1 });
+      const f = faceOf(l.card);
+      if (l.ready > turn || f.minLands > lands.length) continue;
+      const units = f.gate
+        ? gatedUnits(f, l.units, lands.length, inPlay, typed(f, l, l.ready === turn))
+        : l.units;
+      if (!l.bit) {
+        for (const u of units) pool.push({ mask: u, spend: 0, source: -1 });
+        continue;
+      }
+      // What a card its restricted mana can't pay for gets from it instead.
+      const base = baseCards[l.card].land as LandFace;
+      const alt = gatedUnits(base, base.units, lands.length, inPlay, typed(base, l, false));
+      for (let k = 0; k < units.length; k++)
+        pool.push({ mask: units[k], spend: 0, source: -1, bit: l.bit, alt: alt[k] });
     }
     sources.forEach((s, i) => {
-      if (s.ready > turn) return;
+      if (s.ready > turn || (s.needs && !(inPlay & s.needs))) return;
       if (s.oneShot) {
-        for (let k = 0; k < s.left; k++) pool.push({ mask: s.units[0], spend: 2, source: i });
+        for (let k = 0; k < s.left; k++) pool.push(sourceUnit(s, k, 2, i));
       } else {
-        for (const u of s.units) pool.push({ mask: u, spend: 0, source: -1 });
+        for (let k = 0; k < s.units.length; k++) pool.push(sourceUnit(s, k, 0, -1));
       }
     });
     for (let k = 0; k < treasures; k++) pool.push({ mask: ANY_COLOR, spend: 1, source: -1 });
     return pool;
   };
 
-  /**
-   * The re-chosen-drops supply for this turn (see `DropSupply`). `newFrom` is
-   * the hand index where this turn's draw starts.
-   */
-  const buildDropSupply = (turn: number, drops: number, newFrom: number): void => {
-    drop.fixed.length = 0;
-    drop.early.length = 0;
-    drop.flex.length = 0;
-    drop.today.length = 0;
-    drop.drops = drops;
-    (drop.memo as Int32Array).fill(-1);
-    for (const s of sources) {
-      if (s.ready > turn) continue;
-      const n = s.oneShot ? s.left : s.units.length;
-      for (let k = 0; k < n; k++) drop.fixed.push(s.oneShot ? s.units[0] : s.units[k]);
-    }
-    for (let k = 0; k < treasures; k++) drop.fixed.push(ANY_COLOR);
-    for (const l of lands) {
-      const f = faceOf(l.card);
-      if (f.minLands > lands.length + 1) continue;
-      if (!l.fromDrop) {
-        if (l.ready <= turn) drop.fixed.push(...l.units);
-        continue;
-      }
-      // A multi-mana land already down keeps its extra mana whatever the order.
-      for (let k = 1; k < l.units.length; k++) drop.fixed.push(l.units[k]);
-      if (l.units.length === 0) continue;
-      (entersUntapped(f, -1) ? drop.flex : drop.early).push(l.units[0]);
-    }
-    const fetches: HandFetch[] = [];
-    for (let h = 0; h < hand.length; h++) {
-      const id = hand[h];
-      const f = cards[id].land;
-      if (!f || f.minLands > lands.length + 1) continue;
-      if (f.fetch) {
-        // A fetch counts as one land of every color it can reach,
-        // even as today's drop where only its untapped targets could serve
-        // (a fetch into a tapped triome). Split the mask by use if it matters.
-        const r = fetchReach(f.fetch);
-        if (r.all)
-          fetches.push({ mask: r.all, now: r.now !== 0, today: h >= newFrom, search: f.fetch });
-        continue;
-      }
-      const all = unionOf(f.units) | (f.choice ? f.choice.fixed | f.choice.options : 0);
-      if (!all) continue;
-      const now = !f.bounce && entersUntapped(f, id);
-      if (h >= newFrom) {
-        if (now) drop.today.push(all);
-      } else {
-        (now ? drop.flex : drop.early).push(all);
-      }
-    }
-    if (fetches.length > 1) capFetches(fetches);
-    for (const x of fetches) {
-      if (!x.mask) continue;
-      if (x.today) {
-        if (x.now) drop.today.push(x.mask);
-      } else {
-        (x.now ? drop.flex : drop.early).push(x.mask);
-      }
-    }
-  };
+  const supply = createDropSupply({
+    libCount,
+    dropGates: cards.some((c) => c.land?.gate && isDropGate(c.land.gate)),
+    landFor: (id, profile) =>
+      (restrictedBit[id] && !(profile & restrictedBit[id]) ? baseCards : cards)[id].land,
+    faceOf,
+    entersUntapped,
+    matchesOf,
+    fetchReach,
+    targetMask,
+    bitOf: (id) => restrictedBit[id],
+  });
 
   /**
-   * Fetches in hand share one library: no color can be fetched by more of
-   * them than there are cards left that make it. The color is stripped from
-   * the fetches with the most alternatives first.
+   * Measure these costs. `drawn` is the restricted sources this game has drawn:
+   * costs whose profiles agree on them share one answer.
    */
-  const capFetches = (list: HandFetch[]): void => {
-    const targets = new Set<number>();
-    for (const x of list) for (const t of matchesOf(x.search)) if (libCount[t] > 0) targets.add(t);
-    for (let b = 0; b < 6; b++) {
-      const bit = 1 << b;
-      let supply = 0;
-      for (const t of targets) if (targetMask(t) & bit) supply += libCount[t];
-      const wanting = list.filter((x) => x.mask & bit);
-      if (wanting.length <= supply) continue;
-      wanting.sort((a, c) => popcount(c.mask) - popcount(a.mask));
-      for (let k = 0; k < wanting.length - supply; k++) wanting[k].mask &= ~bit;
-    }
-  };
-
-  const measure = (sid: number, onCurve: boolean): void => {
-    const s = costStats[sid];
-    if (dropTotal(drop) < s.cost.units) return;
-    const ok = canPayWithDrops(s.cost, drop);
-    if (onCurve) {
-      s.onEnough++;
-      if (ok) s.on++;
-      else {
-        const short = dropShortMask(s.cost, drop);
-        for (let b = 0; b < 6; b++) if (short & (1 << b)) s.short[b]++;
-      }
-    } else {
-      s.nextEnough++;
-      if (ok) s.next++;
-    }
+  const measureAll = (ids: readonly number[], onCurve: boolean, at: SupplyTurn, drawn: number) => {
+    for (const sid of ids)
+      supply.measure(costStats[sid], costKey[sid], costProfile[sid] & drawn, at, onCurve);
   };
 
   // ── Opening hand ─────────────────────────────────────────────────────────
@@ -694,12 +647,14 @@ function* playGames(
     if (budget && performance.now() >= budget.until) yield;
     // One stream per game, so decks a slot apart share games (game-seed.ts).
     const rand = mulberry32(gameSeed(seed, g));
+    if (deckPage) searchRand = mulberry32((gameSeed(seed, g) ^ 0x5ea2c4) >>> 0);
     for (const id of rollSpend(g)) landReach[id] = cards[id].land ? reachOf(cards[id].land) : 0;
     lands = [];
     sources = [];
     treasures = 0;
     cmdCast = commanders.map(() => false);
     legendaryInPlay = false;
+    inPlay = 0;
     srcCount.fill(0);
     handPips.fill(0);
     goalPlay?.reset();
@@ -764,9 +719,11 @@ function* playGames(
 
       // Castability of every cost whose turn this is, held hypothetically.
       if (onAt[turn].length || nextAt[turn].length) {
-        buildDropSupply(turn, drops, newFrom);
-        for (const sid of onAt[turn]) measure(sid, true);
-        for (const sid of nextAt[turn]) measure(sid, false);
+        const at = { turn, drops, newFrom, hand, lands, sources, treasures, inPlay };
+        const drawn = restrictions ? drawnSources(hand, restrictedBit, lands, sources) : 0;
+        supply.reset();
+        measureAll(onAt[turn], true, at, drawn);
+        measureAll(nextAt[turn], false, at, drawn);
       }
 
       // The land drop: a real land if one is in hand; an MDFC only when no real
@@ -850,7 +807,10 @@ function* playGames(
             const c = cards[hand[h]];
             if (!c.cost || c.landCard) continue;
             const rank = c.ramp ? c.cost.units : 1000 - c.cost.mv;
-            if (rank < pickRank && canPay(c.cost, work)) {
+            if (
+              rank < pickRank &&
+              canPay(c.cost, restrictions ? masksFor(pool, cardProfile[hand[h]], work) : work)
+            ) {
               pick = h;
               pickRank = rank;
             }
@@ -860,7 +820,12 @@ function* playGames(
         if (!goalPlay && pickRank >= 1000) {
           for (let i = 0; i < commanders.length && pickCmd < 0; i++) {
             const cost = commanders[i].cost;
-            if (!cmdCast[i] && cost && canPay(cost, work)) pickCmd = i;
+            if (
+              !cmdCast[i] &&
+              cost &&
+              canPay(cost, restrictions ? masksFor(pool, commanderProfile[i], work) : work)
+            )
+              pickCmd = i;
           }
         }
         if (pick < 0 && pickCmd < 0) break;
@@ -868,7 +833,10 @@ function* playGames(
         const castCost = goalPlay && pickCmd < 0 ? goalPlay.costOf(hand[pick]) : card.cost;
         if (castCost) {
           spentNow += castCost.units;
-          for (const u of allocate(castCost, pool) as number[]) {
+          const profile = pickCmd >= 0 ? commanderProfile[pickCmd] : cardProfile[hand[pick]];
+          const view = restrictions && usableBy(pool, profile);
+          const paid = allocate(castCost, view ? view.units : pool) as number[];
+          for (const u of view ? paid.map((i) => view.at[i]) : paid) {
             if (pool[u].spend === 1) treasures--;
             else if (pool[u].spend === 2) sources[pool[u].source].left--;
             pool[u] = SPENT;
@@ -885,6 +853,7 @@ function* playGames(
           hand.splice(pick, 1);
         }
         if (card.legendaryCreature) legendaryInPlay = true;
+        if (waits) inPlay |= inPlayBits(card);
         if (castId >= 0) goalPlay?.cast(castId);
         // A ritual's mana is for this turn only: it joins the pool and is gone with it.
         if (goalPlay && card.ritual) {
@@ -897,16 +866,28 @@ function* playGames(
         if (ramp.kind === 'source') {
           const units = resolveChoice(ramp.units, ramp.choice);
           const idx = sources.length;
-          sources.push({
+          const source: SourcePerm = {
             units,
             ready: turn + ramp.delay,
             oneShot: ramp.oneShot,
             left: units.length,
-          });
+            bit: 0,
+            alt: undefined,
+            needs: ramp.needs ?? 0,
+          };
+          if (restrictions) {
+            const base = pickCmd >= 0 ? baseCommanders[pickCmd] : baseCards[castId];
+            Object.assign(source, restrictions.permOf(card, base));
+          }
+          sources.push(source);
           noteSource(units, 1);
-          if (ramp.delay === 0) {
+          if (ramp.delay === 0 && !(ramp.needs && !(inPlay & ramp.needs))) {
             availableNow += units.length;
-            for (const u of units) pool.push({ mask: u, spend: ramp.oneShot ? 2 : 0, source: idx });
+            const spend = ramp.oneShot ? 2 : 0;
+            for (let k = 0; k < units.length; k++) {
+              const unit = { mask: units[k], spend, source: idx } as const;
+              pool.push(source.bit ? { ...unit, bit: source.bit, alt: source.alt?.[k] } : unit);
+            }
           }
         } else if (ramp.kind === 'search') {
           if (ramp.sacrificeLand && lands.length > 0) {
