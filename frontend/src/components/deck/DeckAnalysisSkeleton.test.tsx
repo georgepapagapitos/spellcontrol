@@ -53,7 +53,7 @@ function renderOnView(
   analysisState: 'pending' | 'ready' | 'error' = 'pending',
   extraSlots?: {
     coachFeedSlot?: React.ReactNode;
-    powerHeroSlot?: React.ReactNode;
+    bracketOverride?: 3;
     engineSlot?: React.ReactNode;
     onRetryAnalysis?: () => void;
   }
@@ -125,39 +125,39 @@ describe('DeckAnalysisView skeleton (UX-310)', () => {
     });
   });
 
+  // The Power tab's head holds its own place while the estimate is worked out.
   describe('Power tab', () => {
-    it('shows the skeleton when analysisState is pending and no panel content exists', () => {
+    const loading = () => screen.queryByRole('heading', { name: 'Estimating bracket…' });
+
+    it('shows the loading head while analysisState is pending and there is no bracket', () => {
       renderOnView('power', 'pending');
-      expect(screen.getByRole('status', { name: /analyzing your deck/i })).toBeTruthy();
+      expect(loading()).toBeTruthy();
     });
 
-    it('hides the skeleton when analysisState is ready', () => {
+    it('drops it when analysisState is ready', () => {
       renderOnView('power', 'ready');
-      expect(screen.queryByRole('status', { name: /analyzing your deck/i })).toBeNull();
+      expect(loading()).toBeNull();
     });
 
-    it('hides the skeleton when the power hero slot has arrived', () => {
-      renderOnView('power', 'pending', {
-        powerHeroSlot: <div>Power hero</div>,
-      });
-      expect(screen.queryByRole('status', { name: /analyzing your deck/i })).toBeNull();
-      expect(screen.getByText('Power hero')).toBeTruthy();
+    it('drops it once a stated bracket has something to show', () => {
+      renderOnView('power', 'pending', { bracketOverride: 3 });
+      expect(loading()).toBeNull();
+      expect(screen.getByRole('heading', { name: /^Bracket.3/ })).toBeTruthy();
     });
 
     // ── E162 ──
-    it('shows a failure message + retry instead of the shimmer when analysis errors', () => {
+    it('shows a failure message + retry instead when analysis errors', () => {
       const onRetryAnalysis = vi.fn();
       renderOnView('power', 'error', { onRetryAnalysis });
-      expect(screen.queryByRole('status', { name: /analyzing your deck/i })).toBeNull();
+      expect(loading()).toBeNull();
       expect(screen.getByText(/Couldn.t analyze this deck/)).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
       expect(onRetryAnalysis).toHaveBeenCalledTimes(1);
     });
 
-    it('hides the error placeholder once the power hero slot has landed', () => {
-      renderOnView('power', 'error', { powerHeroSlot: <div>Power hero</div> });
+    it('keeps a stated bracket rather than the failure', () => {
+      renderOnView('power', 'error', { bracketOverride: 3 });
       expect(screen.queryByText(/Couldn.t analyze this deck/)).toBeNull();
-      expect(screen.getByText('Power hero')).toBeTruthy();
     });
   });
 });

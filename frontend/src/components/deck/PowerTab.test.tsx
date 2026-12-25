@@ -200,7 +200,7 @@ describe('Power tab', () => {
   it('says how it wins plainly, with the cards as buttons', () => {
     tab();
     expect(
-      screen.getByText(/Wins by going wide\. Test Commander keeps making them\./)
+      screen.getByText(/Wins by going wide\. Tokens keep coming from Test Commander\./)
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Preview Token Maker' })).toBeTruthy();
   });
