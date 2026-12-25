@@ -23,6 +23,8 @@ import {
   GROUP_ORDER,
   groupOf,
   MAX_PRICED,
+  declinedLandWhy,
+  droppedRows,
   nameList,
   picksKey,
   PLAN_WAIT_MS,
@@ -46,6 +48,7 @@ import { KeepTogether, SeparatedList } from '@/components/shared/SeparatedList';
 import { toSwapAgainst, type Change } from '@/lib/coach/deck-change';
 import {
   planUpgrades,
+  type LandChange,
   type LeftOut,
   type PlannedMove,
   type UpgradeGoal,
@@ -169,7 +172,11 @@ export function UpgradePlanSheet({
     budgetChoice === 'custom' ? Math.max(0, Number.parseFloat(customAmount) || 0) : budgetChoice;
 
   // Owned moves too: the lookup also fills the card cache `protects` reads.
-  const priceNames = useMemo(() => liveMoves.map((c) => c.name), [liveMoves]);
+  const priceNames = useMemo(
+    () =>
+      liveMoves.flatMap((c: LandChange) => [c.name, ...(c.landOptions ?? []).map((o) => o.name)]),
+    [liveMoves]
+  );
   const {
     prices,
     loaded: pricesLoaded,
@@ -240,6 +247,7 @@ export function UpgradePlanSheet({
           basics: i.tools.basics,
           fetchers: i.tools.fetchers,
           judge: i.judge,
+          landWorth: i.tools.landWorth,
         },
         { budget, goal, ownedFree, excluded, kept }
       ),
@@ -334,7 +342,7 @@ export function UpgradePlanSheet({
     }
     return GROUP_ORDER.filter((g) => byGroup.has(g)).map((g) => [g, byGroup.get(g)!] as const);
   }, [plan, tools]);
-  const droppedMoves = moves.filter((c) => excluded.has(c.name));
+  const droppedMoves = droppedRows(moves, excluded);
 
   // One carousel over everything on screen: each pick, then the card it cuts.
   const previewEntries = useMemo<CarouselEntry[]>(
@@ -490,6 +498,8 @@ export function UpgradePlanSheet({
         return `Game Changer. Bracket ${upTarget} allows three.`;
       case 'power':
         return `Pushes the deck's power past Bracket ${ceiling}.`;
+      case 'land':
+        return declinedLandWhy(l);
       case 'no-price':
         return inputs.unpriced ? "Couldn't get its price." : 'No price today.';
     }

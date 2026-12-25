@@ -176,7 +176,14 @@ export function useDeckRefineData({
   }, [deck, commanderColorIdentity, collectionCards, deckCards, fetchedFixingLands, ownedNames]);
   const legalLandUpgrades = useMemo(
     () =>
-      bannedNames?.size ? landUpgrades.filter((m) => !bannedNames.has(m.inName)) : landUpgrades,
+      bannedNames?.size
+        ? landUpgrades
+            .filter((m) => !bannedNames.has(m.inName))
+            .map((m) => ({
+              ...m,
+              alternatives: m.alternatives?.filter((a) => !bannedNames.has(a.inName)),
+            }))
+        : landUpgrades,
     [landUpgrades, bannedNames]
   );
 
