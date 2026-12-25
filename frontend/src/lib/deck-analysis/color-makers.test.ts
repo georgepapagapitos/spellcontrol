@@ -82,6 +82,17 @@ describe('the unsourced colors line', () => {
     expect(analyzeCastability([], rest([])).unsourced).toEqual(['U']);
   });
 
+  // Deck rows saved from offline data have no text field on a vanilla creature.
+  it('still answers for a real card with no rules text', () => {
+    const vanilla = {
+      name: 'Centaur Courser',
+      type_line: 'Creature — Centaur Warrior',
+      oracle_id: 'a3c4f5d2',
+      mana_cost: '{3}',
+    } as ScryfallCard;
+    expect(analyzeCastability([], rest([vanilla])).unsourced).toEqual(['U']);
+  });
+
   it.each(MAKERS)('is silent with %s in the deck', (name) => {
     expect(analyzeCastability([], rest([CARDS[name]])).unsourced).toEqual([]);
   });
