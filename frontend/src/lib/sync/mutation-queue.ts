@@ -142,13 +142,22 @@ export async function enqueueBatch(ms: Mutation[]): Promise<void> {
   await tx.done;
 }
 
-/** Read up to `limit` queued mutations in FIFO order without removing them. */
+/**
+ * Read up to `limit` queued mutations in FIFO order without removing them: one
+ * request's worth. It stops before a card change queued after an import's
+ * deletion (a later save, such as its Undo): in one request the server deletes
+ * every card under the import last, the ones just restored included.
+ */
 export async function peekBatch(limit: number): Promise<QueuedMutation[]> {
   if (limit <= 0) return [];
   const db = await getDB();
   const out: QueuedMutation[] = [];
   let cursor = await db.transaction(STORE_NAME, 'readonly').store.openCursor();
+  let importDeleted = false;
   while (cursor && out.length < limit) {
+    const { m } = cursor.value as QueuedMutation;
+    if (importDeleted && m.kind === 'card') break;
+    importDeleted ||= m.kind === 'import' && m.op === 'delete';
     out.push(cursor.value as QueuedMutation);
     cursor = await cursor.continue();
   }

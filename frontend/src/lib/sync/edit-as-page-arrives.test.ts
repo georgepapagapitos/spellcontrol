@@ -141,15 +141,15 @@ describe('a derived save whose IndexedDB read predates the page write', () => {
     server.pageSize = 1;
 
     // The save's read is real, and its result arrives only once the pull is writing.
-    const { getAllLive, putMany } = tab.estore;
+    const { getLive, putMany } = tab.estore;
     let armed = false;
     let pullWriting = () => {};
     let readDone = () => {};
     const atPullWrite = new Promise<void>((r) => (pullWriting = r));
     const didRead = new Promise<void>((r) => (readDone = r));
     let held = false;
-    vi.spyOn(tab.estore, 'getAllLive').mockImplementation(async (kind) => {
-      const rows = await getAllLive(kind);
+    vi.spyOn(tab.estore, 'getLive').mockImplementation(async (kind, ids) => {
+      const rows = await getLive(kind, ids);
       if (armed && !held && kind === 'cube') {
         held = true;
         readDone();

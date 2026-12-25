@@ -79,6 +79,12 @@ foil`). Loading and error hold the same card-shaped box, so nothing shifts
   promise. A pinned line whose printing fails to load is NOT "any printing"
   (the ask still names one); its slide says `Couldn't load the printing in
 this trade. This is another printing of the card.`
+- **The copies a trade takes are named before anyone commits.** Both the send
+  review and the accept review list them from the settlement's own plan
+  (`LeavingCopies`): card, printing, finish, grade, language, then what makes
+  a copy special (altered, note, paid, pin, deck). Plain copies are listed
+  too. A copy that is not the kind agreed gets its own line in the warning
+  color; it is never swapped in quietly.
 - **Remove is per-side.** The other person keeps their copy, so a single row
   needs no confirm; the bulk `Clear history` on `/trades` does confirm.
 

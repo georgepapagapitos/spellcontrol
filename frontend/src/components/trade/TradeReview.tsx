@@ -20,6 +20,7 @@ import {
 } from '@/lib/trade/use-trade-review';
 import { useSendTrade } from '@/lib/trade/use-send-trade';
 import { toast } from '@/store/toasts';
+import { LeavingCopies } from './LeavingCopies';
 import { PrintingChoices, describePrinting } from './PrintingChoices';
 import { ThumbButton } from './ReviewThumb';
 import { TradePreviewCarousel, type TradePreviewState } from './TradePreviewCarousel';
@@ -222,6 +223,7 @@ export function TradeReview({
                   />
                 ))}
               </ul>
+              <LeavingCopies give={m.giveCards} title="Leaves your collection if they accept:" />
               <AddMore
                 label="Add from your cards"
                 onClick={onAddFromYours}

@@ -12,7 +12,7 @@ import { waitForCollectionHydration } from '@/lib/sync/local-cards';
 import { waitForPullQuiescent } from '@/lib/sync';
 import { isPullPartial } from '@/lib/sync/partial-pull';
 import { pinnedCopies } from '@/lib/collection/removal-order';
-import { planSettlement, describeSettlement } from './trade-settlement';
+import { planSettlement, describeSettlement, describeMismatch } from './trade-settlement';
 import {
   listTrades,
   markTradeSettled,
@@ -189,18 +189,32 @@ async function applySettlement(offer: TradeOffer): Promise<boolean> {
       tone: 'warn',
     });
   }
-  if (plan.released.length > 0) {
-    // The remap has already left each slot as a card still needed (the
-    // deck editor's leave-gap outcome); say which deck or cube lost it.
-    const owners = [...new Set(plan.released.map((r) => r.ownerName))];
+  if (plan.differs.length > 0) {
+    const lines = [...new Set(plan.differs.map(describeMismatch))];
+    toast.show({ message: `Gave a different copy. ${lines.join(' ')}`, tone: 'warn' });
+  }
+  // The remap has already left each slot as a card still needed (the deck
+  // editor's leave-gap outcome) or put a proxy in it; say which happened, and
+  // which deck or cube it happened to.
+  for (const proxy of [false, true]) {
+    const lost = plan.released.filter((r) => !!r.proxy === proxy);
+    if (lost.length === 0) continue;
+    const owners = [...new Set(lost.map((r) => r.ownerName))].join(', ');
+    const names = lost.map((r) => r.name).join(', ');
+    const then = proxy
+      ? lost.length === 1
+        ? 'where your proxy holds its place'
+        : 'where your proxies hold their places'
+      : 'which now needs a copy';
     toast.show({
       message:
-        plan.released.length === 1
-          ? `${plan.released[0].name} left ${owners[0]}, which now needs a copy.`
-          : `${plan.released.map((r) => r.name).join(', ')} left ${owners.join(', ')}. Each needs a copy there now.`,
+        !proxy && lost.length > 1
+          ? `${names} left ${owners}. Each needs a copy there now.`
+          : `${names} left ${owners}, ${then}.`,
       tone: 'warn',
     });
   }
+
   if (substituted.length > 0) {
     toast.show({
       message: `Added ${substituted.join(', ')} as a different printing. The exact one couldn't be looked up.`,

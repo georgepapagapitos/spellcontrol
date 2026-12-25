@@ -111,6 +111,12 @@ export function addHeld(kind: EntityKind, rows: ReadonlyArray<StoredRow>): void 
 export function heldRow(kind: EntityKind, id: string): Readonly<Held> | undefined {
   return held.get(kind)?.get(id);
 }
+/** Ids of the rows the tab holds that `match`. */
+export function heldIds(kind: EntityKind, match: (row: Row) => boolean): string[] {
+  const out: string[] = [];
+  for (const [id, { row }] of held.get(kind) ?? []) if (row && match(row)) out.push(id);
+  return out;
+}
 /** The tab is saving `row`: it is what it holds from now on. */
 export function setHeld(kind: EntityKind, id: string, row: Row): void {
   freeze(row);
