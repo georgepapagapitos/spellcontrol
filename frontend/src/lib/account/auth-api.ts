@@ -609,7 +609,7 @@ export async function pushSync(input: {
   deletions: SyncDeletion[];
   cardGroupChecks?: SyncCardGroupCheck[];
   /** This batch is the caller's side of that trade (lib/sync/trade-commit.ts). */
-  settleTrade?: { offerId: string };
+  settleTrade?: { offerId: string; counterpartyId: string };
 }): Promise<SyncPushResult> {
   const res = await authedFetch('/api/sync', {
     method: 'POST',

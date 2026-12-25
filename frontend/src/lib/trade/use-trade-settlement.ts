@@ -11,14 +11,25 @@ import { logger } from '@/lib/util/logger';
 import { waitForCollectionHydration } from '@/lib/sync/local-cards';
 import { waitForPullQuiescent } from '@/lib/sync';
 import { isPullPartial } from '@/lib/sync/partial-pull';
+import { currentWipeEpoch, isStale } from '@/lib/sync/wipe-epoch';
 import { pinnedCopies } from '@/lib/collection/removal-order';
 import {
   planSettlement,
   describeSettlement,
   describeMismatch,
   type SettlementAddition,
-  type SettlementPlan,
+  type SettlementRelease,
 } from './trade-settlement';
+import { DECK_SLOT_ZONES, zoneSlots } from '@/store/deck-zones';
+import {
+  announceTrade,
+  clearNote,
+  noteLanded,
+  readNote,
+  saveNote,
+  tradeKey,
+  type TradeNote,
+} from './trade-notes';
 import { catchUp, commitTradeRows } from '@/lib/sync/trade-commit';
 import { seedCardPrices } from '@/lib/sync/card-rows';
 import { keepEuroPrice } from '@/lib/collection/picked-printing';
@@ -67,29 +78,62 @@ function asCondition(raw: string | undefined): Condition | undefined {
  */
 const settling = new Set<string>();
 
-/** Plans again when a copy left between planning and writing. */
+/** Why the server would not take a side's settlement, until it does. */
+const refused = new Map<string, string>();
+
+/** What to show on an accepted offer that can't be settled, or nothing. */
+export function settlementRefusal(offer: TradeOffer): string | undefined {
+  return refused.get(tradeKey(offer));
+}
+
+/** Plans again when the collection moved between planning and writing. */
 const MAX_PLANS = 3;
 
 /**
  * Applies one accepted offer to the collection and records it.
  *
- * Returns false when this call applied nothing: the offer was not in a
- * settleable state, it was already settled elsewhere, or the server could not
- * be reached (the next sweep tries again).
+ * `session` is the wipe epoch the offer was fetched in: a plan is never made or
+ * sent for another. Returns false when this call applied nothing: the offer was
+ * not in a settleable state, it was already settled elsewhere, or the server
+ * could not be reached or refused it (the next sweep tries again).
  */
-export async function settleTrade(offer: TradeOffer): Promise<boolean> {
+export async function settleTrade(
+  offer: TradeOffer,
+  session: number = currentWipeEpoch()
+): Promise<boolean> {
   if (offer.status !== 'accepted' || offer.settled) return false;
   if (settling.has(offer.id)) return false;
   settling.add(offer.id);
   try {
-    return await applySettlement(offer);
+    return await applySettlement(offer, session);
   } catch (err) {
-    // Offline or a refused write. Nothing changed; not an error to show.
     logger.warn('[trades] Settlement did not go through:', err);
+    if (!isStale(session)) reportRefusal(offer, err);
     return false;
   } finally {
     settling.delete(offer.id);
   }
+}
+
+/**
+ * A full account (or a request the server won't read) does not fix itself, so
+ * say why, once. Anything else (offline, a server fault) is silent: the next
+ * sweep tries again.
+ */
+function reportRefusal(offer: TradeOffer, err: unknown): void {
+  const status = (err as { status?: number })?.status;
+  if (status !== 413 && status !== 400) return;
+  const key = tradeKey(offer);
+  clearNote(key);
+  const why = (err as Error).message;
+  if (refused.get(key) === why) return;
+  refused.set(key, why);
+  const who = offer.counterpartyDisplayName || `@${offer.counterpartyUsername}`;
+  toast.show({
+    message: `Couldn't add your trade with ${who} to your collection. ${why}`,
+    tone: 'error',
+  });
+  notifyTradesChanged();
 }
 
 interface Received {
@@ -156,19 +200,28 @@ async function receivedRows(offerId: string, add: SettlementAddition[]): Promise
   return out;
 }
 
-async function applySettlement(offer: TradeOffer): Promise<boolean> {
+async function applySettlement(offer: TradeOffer, session: number): Promise<boolean> {
   // `hydrating` only covers the IDB read: on a fresh device it flips false
   // against an EMPTY store while the first pull is still landing pages, so the
   // plan must also wait for the pull to settle (playtest batch 9).
   await waitForCollectionHydration();
   await waitForPullQuiescent();
+  const key = tradeKey(offer);
+  // From an earlier try whose answer never came.
+  const earlier = readNote(key);
   let received: Received | null = null;
   for (let attempt = 0; attempt < MAX_PLANS; attempt++) {
-    await catchUp();
-    // A pull that failed partway has settled, but the cards owed may be in the
-    // pages that never came. Left unsettled; the next sweep tries again.
-    if (isPullPartial()) return false;
+    // No plan from a view that isn't level with the server (E1238): an empty or
+    // stale one gives nothing and still marks the side. The next sweep retries.
+    if (isStale(session) || !(await catchUp()) || isPullPartial()) return false;
     const store = useCollectionStore.getState();
+    // The received rows are here but the side is unmarked: a server with no
+    // claim took them and the answer was lost. Running again would give twice.
+    if (store.cards.some((c) => c.copyId.startsWith(`trade-${offer.id}-`))) {
+      await markTradeSettled(offer.id);
+      notifyTradesChanged();
+      return false;
+    }
     // Copies decks and physical cubes hold leave last, so a trade takes the
     // free copy in the binder before it pulls one out of a deck (E542).
     const allocated = buildAllocationMap(
@@ -183,92 +236,103 @@ async function applySettlement(offer: TradeOffer): Promise<boolean> {
       pinnedCopies(store.binders)
     );
     received ??= await receivedRows(offer.id, plan.add);
+    const removedIds = plan.remove.map((r) => r.copyId);
+    // Pins move off the copies that leave in the same write, so no device is
+    // left pointing at them.
+    const gone = new Set(removedIds);
+    const after = [...store.cards.filter((c) => !gone.has(c.copyId)), ...received.cards];
+    const refiled = reconcileBinderRefs(store.binders, after, store.cards).binders;
+    const note: TradeNote = {
+      who: offer.counterpartyDisplayName || `@${offer.counterpartyUsername}`,
+      // Counts what actually landed, not what the plan hoped for: an
+      // unresolved card must not be announced as "in".
+      summary: describeSettlement({ ...plan, add: received.applied }),
+      removed: removedIds,
+      added: received.cards.map((c) => c.copyId),
+      short: plan.short.map((s) => s.name),
+      differs: [...new Set(plan.differs.map(describeMismatch))],
+      released: plan.released,
+      substituted: received.substituted,
+      unresolved: received.unresolved,
+    };
+    saveNote(key, note);
     const verdict = await commitTradeRows(
-      offer.id,
-      received.cards,
-      plan.remove.map((r) => r.copyId)
+      {
+        offerId: offer.id,
+        counterpartyId: offer.counterpartyId,
+        added: received.cards,
+        removedIds,
+        binders: refiled.filter((b, i) => b !== store.binders[i]),
+      },
+      session,
+      () => {
+        const now = useCollectionStore.getState();
+        return now.cards === store.cards && now.binders === store.binders;
+      }
     );
-    if (verdict === 'stale') continue;
-    // Whatever list is showing this offer should stop saying "Adding…".
+    if (verdict === 'stale' || verdict === 'changed' || verdict === 'abandoned') {
+      clearNote(key);
+      if (verdict === 'abandoned') return false;
+      continue;
+    }
+    refused.delete(key);
     if (verdict === 'already') {
+      // Settled by someone else, unless it was our own lost answer.
+      clearNote(key);
+      if (earlier) await sayIfLanded(key, earlier, session);
+      // Whatever list is showing this offer should stop saying "Adding…".
       notifyTradesChanged();
       return false;
     }
     if (verdict === 'unclaimed') await markTradeSettled(offer.id);
-    refileBinders(store.cards);
+    // The account was signed out meanwhile: the note waits for its next pass.
+    if (isStale(session)) return true;
+    clearNote(key);
+    await catchUp();
     notifyTradesChanged();
-    announce(offer, plan, received);
+    if (!isStale(session)) announceTrade(note);
     return true;
   }
   return false;
 }
 
-/** A pull delivers the removal but does not re-point binder pins: do it here. */
-function refileBinders(before: EnrichedCard[]): void {
-  const { binders, cards } = useCollectionStore.getState();
-  if (binders.length === 0) return;
-  const result = reconcileBinderRefs(binders, cards, before);
-  if (result.changed) useCollectionStore.setState({ binders: result.binders });
+/** Say what an earlier try did, for whatever of it still applies. */
+async function sayIfLanded(key: string, note: TradeNote, session: number): Promise<void> {
+  if (!(await catchUp()) || isStale(session) || isPullPartial()) {
+    saveNote(key, note);
+    return;
+  }
+  clearNote(key);
+  const { cards } = useCollectionStore.getState();
+  if (!noteLanded(note, new Set(cards.map((c) => c.copyId)))) return;
+  // A slot that has a real copy again no longer needs saying.
+  const real = new Set(cards.filter((c) => !c.proxy).map((c) => c.copyId));
+  const released = note.released.filter((r) => stillShort(r, real));
+  announceTrade({ ...note, released });
 }
 
-function announce(offer: TradeOffer, plan: SettlementPlan, received: Received): void {
-  const { applied, substituted, unresolved } = received;
-  const who = offer.counterpartyDisplayName || `@${offer.counterpartyUsername}`;
-  toast.show({
-    // Counts what actually landed, not what the plan hoped for — an unresolved
-    // card must not be announced as "in".
-    message: `Trade with ${who} settled: ${describeSettlement({ ...plan, add: applied })}`,
-    tone: 'success',
-  });
-
-  if (plan.short.length > 0) {
-    toast.show({
-      message: `You no longer had ${plan.short
-        .map((s) => s.name)
-        .join(', ')}. Removed what was there instead.`,
-      tone: 'warn',
-    });
-  }
-  if (plan.differs.length > 0) {
-    const lines = [...new Set(plan.differs.map(describeMismatch))];
-    toast.show({ message: `Gave a different copy. ${lines.join(' ')}`, tone: 'warn' });
-  }
-  // The remap has already left each slot as a card still needed (the deck
-  // editor's leave-gap outcome) or put a proxy in it; say which happened, and
-  // which deck or cube it happened to.
-  for (const proxy of [false, true]) {
-    const lost = plan.released.filter((r) => !!r.proxy === proxy);
-    if (lost.length === 0) continue;
-    const owners = [...new Set(lost.map((r) => r.ownerName))].join(', ');
-    const names = lost.map((r) => r.name).join(', ');
-    const then = proxy
-      ? lost.length === 1
-        ? 'where your proxy holds its place'
-        : 'where your proxies hold their places'
-      : 'which now needs a copy';
-    toast.show({
-      message:
-        !proxy && lost.length > 1
-          ? `${names} left ${owners}. Each needs a copy there now.`
-          : `${names} left ${owners}, ${then}.`,
-      tone: 'warn',
-    });
-  }
-
-  if (substituted.length > 0) {
-    toast.show({
-      message: `Added ${substituted.join(', ')} as a different printing. The exact one couldn't be looked up.`,
-      tone: 'warn',
-    });
-  }
-  if (unresolved.length > 0) {
-    toast.show({
-      message: `Couldn't look up ${unresolved.join(', ')}. Add ${
-        unresolved.length === 1 ? 'it' : 'them'
-      } by hand.`,
-      tone: 'warn',
-    });
-  }
+/** Whether a deck or cube of that name still has a slot for it with no real copy. */
+function stillShort(release: SettlementRelease, real: ReadonlySet<string>): boolean {
+  const lacks = (copyId: string | null | undefined) => !copyId || !real.has(copyId);
+  return (
+    useDecksStore
+      .getState()
+      .decks.filter((d) => d.name === release.ownerName)
+      .some(
+        (d) =>
+          (d.commander?.name === release.name && lacks(d.commanderAllocatedCopyId)) ||
+          (d.partnerCommander?.name === release.name && lacks(d.partnerCommanderAllocatedCopyId)) ||
+          DECK_SLOT_ZONES.some((zone) =>
+            zoneSlots(d, zone).some((s) => s.card.name === release.name && lacks(s.allocatedCopyId))
+          )
+      ) ||
+    useCubeStore
+      .getState()
+      .saved.filter((c) => c.name === release.ownerName)
+      .some((c) =>
+        (c.picks ?? []).some((p) => p.card.name === release.name && lacks(p.allocatedCopyId))
+      )
+  );
 }
 
 /**
@@ -309,13 +373,23 @@ export function useTradeSettlement(): void {
         const attempted = new Set<string>();
         for (;;) {
           if (cancelled) break;
+          // Read before the list: it is the session the offers belong to.
+          const session = currentWipeEpoch();
           const { offers } = await listTrades();
           const next = offers.find(
             (o) => o.status === 'accepted' && !o.settled && !attempted.has(o.id)
           );
-          if (!next) break;
-          attempted.add(next.id);
-          await settleTrade(next);
+          if (next) {
+            attempted.add(next.id);
+            await settleTrade(next, session);
+            continue;
+          }
+          // Sides settled while this device wasn't told (a lost answer).
+          for (const offer of offers) {
+            const note = offer.settled && readNote(tradeKey(offer));
+            if (note) await sayIfLanded(tradeKey(offer), note, session);
+          }
+          break;
         }
       } catch (err) {
         // Offline or a transient failure — the next focus retries. Never

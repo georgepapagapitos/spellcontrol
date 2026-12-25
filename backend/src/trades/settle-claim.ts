@@ -13,26 +13,51 @@ import type { PoolClient } from 'pg';
  *
  * - `done`: the side is now marked, in the caller's transaction.
  * - `already`: it was marked before. Apply nothing.
- * - `stale`: a copy the plan takes away is no longer there (another device
- *   removed it). Apply nothing; the client pulls and plans again.
+ * - `stale`: a row the plan takes away or re-files is no longer there
+ *   (another device removed it). Apply nothing; the client pulls and plans
+ *   again.
  */
 export type SettleVerdict = 'done' | 'already' | 'stale';
 
-/** The offer id a sync body asks to settle, or null when it asks for none. */
-export function parseSettle(raw: unknown): string | null {
-  const offerId = (raw as { offerId?: unknown } | null | undefined)?.offerId;
-  return typeof offerId === 'string' && offerId ? offerId : null;
+export interface SettleClaim {
+  offerId: string;
+  /**
+   * The other party, as the caller's plan has it. It ties the plan to a side:
+   * on a shared device, A's plan sent with B's session names B's own id and
+   * claims nothing.
+   */
+  counterpartyId: string;
 }
 
+// Postgres text holds no NUL; letting one through would be a 500.
+const isId = (v: unknown): v is string => typeof v === 'string' && v !== '' && !v.includes('\0');
+
 /**
- * Returns null when the caller has no accepted offer of that id. Call inside
+ * The claim a sync body carries: null when it carries none. A malformed one is
+ * an error, never ignored: the changes beside it must not apply as an ordinary
+ * write.
+ */
+export function parseSettle(raw: unknown): { value: SettleClaim | null } | { error: string } {
+  if (raw === undefined) return { value: null };
+  const claim = raw as Partial<SettleClaim> | null;
+  if (!claim || !isId(claim.offerId) || !isId(claim.counterpartyId))
+    return { error: 'settleTrade needs an offerId and a counterpartyId.' };
+  return { value: { offerId: claim.offerId, counterpartyId: claim.counterpartyId } };
+}
+
+/** The rows a settlement changes that must still exist: table name and ids. */
+export type MustExist = Array<['user_cards' | 'user_binders', string[]]>;
+
+/**
+ * Returns null when the caller has no accepted offer of that id with that
+ * other party. Call inside
  * the sync transaction, after the user's rev lock and before any write.
  */
 export async function claimSettlement(
   client: PoolClient,
   userId: string,
-  offerId: string,
-  deletedCardIds: string[]
+  { offerId, counterpartyId }: SettleClaim,
+  mustExist: MustExist
 ): Promise<SettleVerdict | null> {
   const { rows } = await client.query<{
     proposer_id: string;
@@ -40,20 +65,23 @@ export async function claimSettlement(
     recipient_settled_at: string | null;
   }>(
     `SELECT proposer_id, proposer_settled_at, recipient_settled_at FROM trade_offers
-      WHERE id = $1 AND (proposer_id = $2 OR recipient_id = $2) AND status = 'accepted'
+      WHERE id = $1 AND status = 'accepted'
+        AND ((proposer_id = $2 AND recipient_id = $3) OR (recipient_id = $2 AND proposer_id = $3))
       FOR UPDATE`,
-    [offerId, userId]
+    [offerId, userId, counterpartyId]
   );
   if (rows.length === 0) return null;
   const side = rows[0].proposer_id === userId ? 'proposer' : 'recipient';
   if (rows[0][`${side}_settled_at`] !== null) return 'already';
 
   // Two offers can be settled by two devices at once, each planning to hand
-  // over the same copy. Only the first may: the second plans again.
-  const ids = [...new Set(deletedCardIds)];
-  if (ids.length > 0) {
+  // over the same copy. Only the first may: the second plans again. A binder
+  // deleted elsewhere likewise must not come back through its re-filed pins.
+  for (const [table, rowIds] of mustExist) {
+    const ids = [...new Set(rowIds)];
+    if (ids.length === 0) continue;
     const live = await client.query(
-      `SELECT 1 FROM user_cards WHERE user_id = $1 AND id = ANY($2::text[]) AND deleted_at IS NULL`,
+      `SELECT 1 FROM ${table} WHERE user_id = $1 AND id = ANY($2::text[]) AND deleted_at IS NULL`,
       [userId, ids]
     );
     if (live.rowCount !== ids.length) return 'stale';

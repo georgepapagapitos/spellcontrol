@@ -28,7 +28,7 @@ const syncLimiter = testAwareLimiter({ windowMs: 60_000, max: 600 });
  *            deletions: [{ kind, id }],
  *            cardGroupChecks?: [{ scryfallId, finish, baseline: copyId[] }] }
  *     → { applied, conflicts, cursor }
- *     `settleTrade: { offerId }`: the batch settles a trade, see trades/settle-claim.ts.
+ *     `settleTrade: { offerId, counterpartyId }`: the batch settles a trade, see trades/settle-claim.ts.
  *
  * Every user-data row carries its own monotonic `rev` (from `user_data_rev_seq`)
  * and a `deleted_at` tombstone. Clients pull deltas since the last cursor and
@@ -469,7 +469,8 @@ syncRouter.post('/', syncLimiter, requireOwner, async (req: Request, res: Respon
   const deleted = new Set(deletions.value.map((d) => `${d.kind}:${d.id}`));
   const writes = upserts.value.filter((u) => !deleted.has(`${u.kind}:${u.id}`));
 
-  const offerId = parseSettle(body.settleTrade);
+  const claim = parseSettle(body.settleTrade);
+  if ('error' in claim) return res.status(400).json({ error: claim.error });
   let settle: SettleVerdict | null = null;
 
   const now = Date.now();
@@ -492,9 +493,11 @@ syncRouter.post('/', syncLimiter, requireOwner, async (req: Request, res: Respon
     await lockUserRevs(client, userId);
 
     // A trade's card changes and its settled mark commit together, or neither.
-    if (offerId) {
-      const cardIds = deletions.value.filter((d) => d.kind === 'card').map((d) => d.id);
-      settle = await claimSettlement(client, userId, offerId, cardIds);
+    if (claim.value) {
+      settle = await claimSettlement(client, userId, claim.value, [
+        ['user_cards', deletions.value.filter((d) => d.kind === 'card').map((d) => d.id)],
+        ['user_binders', writes.filter((u) => u.kind === 'binder').map((u) => u.id)],
+      ]);
       if (settle !== 'done') {
         await client.query('ROLLBACK');
         if (!settle) return res.status(404).json({ error: 'Trade offer not found.' });

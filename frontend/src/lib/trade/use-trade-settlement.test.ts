@@ -59,10 +59,11 @@ async function serverCommit(id: string, added: EnrichedCard[], removed: string[]
   storeCards = [...storeCards.filter((c) => !removed.includes(c.copyId)), ...added];
   return 'done';
 }
+const catchUpMock = vi.fn<() => Promise<boolean>>();
 vi.mock('@/lib/sync/trade-commit', () => ({
-  catchUp: async () => {},
-  commitTradeRows: (id: string, added: EnrichedCard[], removed: string[]) =>
-    commitMock(id, added, removed),
+  catchUp: () => catchUpMock(),
+  commitTradeRows: (write: { offerId: string; added: EnrichedCard[]; removedIds: string[] }) =>
+    commitMock(write.offerId, write.added, write.removedIds),
 }));
 const added = () => commitMock.mock.calls.flatMap((c) => c[1]);
 const removedIds = () => commitMock.mock.calls.flatMap((c) => c[2]);
@@ -73,9 +74,10 @@ let storeCards: EnrichedCard[] = [];
 let storeHydrating = false;
 type StoreShape = { cards: EnrichedCard[]; hydrating: boolean };
 const storeListeners = new Set<(s: StoreShape) => void>();
+const noBinders: [] = [];
 function storeState(): StoreShape & { binders: [] } {
   return {
-    binders: [],
+    binders: noBinders,
     get cards() {
       return storeCards;
     },
@@ -154,6 +156,8 @@ function offer(over: Partial<TradeOffer> = {}): TradeOffer {
 }
 
 beforeEach(() => {
+  localStorage.clear();
+  catchUpMock.mockReset().mockResolvedValue(true);
   getCardByIdMock.mockReset();
   getCardsByNamesMock.mockReset();
   markTradeSettledMock.mockReset();
@@ -463,6 +467,19 @@ describe('useTradeSettlement', () => {
 
     await vi.waitFor(() => expect(listTradesMock).toHaveBeenCalledTimes(2));
     expect(commitMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('useTradeSettlement when the browser comes back online', () => {
+  it('sweeps again', async () => {
+    listTradesMock.mockResolvedValue({ offers: [], truncated: false });
+    const { unmount } = renderHook(() => useTradeSettlement());
+    await vi.waitFor(() => expect(listTradesMock).toHaveBeenCalledTimes(1));
+
+    window.dispatchEvent(new Event('online'));
+
+    await vi.waitFor(() => expect(listTradesMock).toHaveBeenCalledTimes(2));
+    unmount();
   });
 });
 

@@ -708,9 +708,8 @@ function resetDriverState(): void {
  */
 export async function clearCollectionRemote(): Promise<boolean> {
   if (!currentOwnerId || !(await estore.confirmDeviceSession())) return false;
-  // An import still being sent would land after the clear and bring cards back.
-  await webPushChain;
-  await clearCollectionSync();
+  // In the chain: an import still being sent would land after and bring cards back.
+  await inWriteChain(clearCollectionSync);
   // Nothing of these is held any more: an Undo's rows are new ones.
   for (const kind of ['card', 'import', 'list'] as const) replaceHeld(kind, []);
   // Queued card/import/list ops are now obsolete and would resurrect rows on
@@ -1175,13 +1174,26 @@ async function pullPages(
   return { appliedAny, counts };
 }
 
-async function pull(): Promise<void> {
+/**
+ * Unsent writes out, then a pull of its own. True only when that pull reached the
+ * server's end in this session: "settled" is not "level" (trade settlement).
+ */
+export async function pullToEnd(): Promise<boolean> {
+  await push();
+  await pushUnsyncedRows();
+  // startSync, or a pull that may have read the server before this call.
+  while (syncedState === 'syncing' || pullingEpoch === currentWipeEpoch())
+    await new Promise((r) => setTimeout(r, 100));
+  return pull();
+}
+
+async function pull(): Promise<boolean> {
   const epoch = currentWipeEpoch();
-  if (pullingEpoch === epoch || !currentOwnerId) return;
+  if (pullingEpoch === epoch || !currentOwnerId) return false;
   pullingEpoch = epoch;
   try {
     const first = await pullPages(epoch);
-    if (isStale(epoch)) return;
+    if (isStale(epoch)) return false;
     const counts = first.counts;
     let appliedAny = first.appliedAny;
 
@@ -1206,7 +1218,7 @@ async function pull(): Promise<void> {
       }
     };
     if (counts && !reconciledThisSession && (await hasDriftedFromServer(counts, unsent, recount))) {
-      if (isStale(epoch)) return;
+      if (isStale(epoch)) return false;
       reconciledThisSession = true;
       logger.warn('[sync] refetching from scratch to resync with the server');
       clearCursor();
@@ -1214,9 +1226,9 @@ async function pull(): Promise<void> {
       const before = await confirmedRevs();
       const seen = new Set<string>();
       await pullPages(epoch, seen);
-      if (isStale(epoch)) return;
+      if (isStale(epoch)) return false;
       await sweepUnseen(before, seen, epoch);
-      if (isStale(epoch)) return;
+      if (isStale(epoch)) return false;
       appliedAny = true;
     }
 
@@ -1232,17 +1244,20 @@ async function pull(): Promise<void> {
       emit();
     }
     recomputeError();
+    // A wipe during the rebuild: what was read is the last session's.
+    return !isStale(epoch);
   } catch (err) {
-    if (isStale(epoch)) return;
+    if (isStale(epoch)) return false;
     // Pages applied before a later page failed are in IDB only (E1166).
     if (hydrationSuspendDepth === 0 && unhydratedIds.size > 0) {
       await rehydrateStoresFromIdb(epoch).catch((e: unknown) => logger.warn('[sync]', e));
-      if (isStale(epoch)) return;
+      if (isStale(epoch)) return false;
     }
     noteSessionRejected(err);
     logger.warn('[sync] pull failed:', err);
     pullError = true;
     recomputeError();
+    return false;
   } finally {
     if (pullingEpoch === epoch) {
       pullingEpoch = null;
@@ -1358,9 +1373,17 @@ function webPush(
   priors: Map<string, estore.StoredRow | undefined>,
   epoch: number
 ): Promise<void> {
-  const run = webPushChain.then(() => webPushInner(muts, priors, epoch));
-  webPushChain = run.catch(() => {});
-  return run;
+  return inWriteChain(() => webPushInner(muts, priors, epoch));
+}
+
+/** Run after the write-throughs already started, and before any started later. */
+export function inWriteChain<T>(run: () => Promise<T>): Promise<T> {
+  const result = webPushChain.then(run);
+  webPushChain = result.then(
+    () => {},
+    () => {}
+  );
+  return result;
 }
 
 /** Settles once the write-throughs already started have finished, ok or not.

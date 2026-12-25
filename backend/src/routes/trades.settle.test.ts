@@ -48,8 +48,14 @@ async function friends(tag: string): Promise<[User, User]> {
     .post('/api/friends/requests')
     .set('Cookie', b.cookie)
     .send({ username: `${tag}-a` });
+  others.set(a.id, b.id);
+  others.set(b.id, a.id);
   return [a, b];
 }
+
+/** The other party of each test user's offers, as their client names it. */
+const others = new Map<string, string>();
+const claim = (user: User, offerId: string) => ({ offerId, counterpartyId: others.get(user.id) });
 
 const SOL = {
   oracleId: 'o-sol',
@@ -90,7 +96,7 @@ const settle = (user: User, offerId: string, added: string[], removed: string[])
   push(user, {
     upserts: added.map((id) => card(id)),
     deletions: removed.map((id) => ({ kind: 'card', id })),
-    settleTrade: { offerId },
+    settleTrade: claim(user, offerId),
   });
 
 async function seed(user: User, ids: string[]) {
@@ -170,12 +176,78 @@ describe('POST /api/sync with settleTrade', () => {
     const failed = await push(a, {
       upserts: [card('bad', { notes: '\u0000' })],
       deletions: [{ kind: 'card', id: 'c1' }],
-      settleTrade: { offerId: id },
+      settleTrade: claim(a, id),
     });
 
     expect(failed.status).toBe(500);
     expect(await isSettled(a, id)).toBe(false);
     expect(await liveCards(a)).toEqual(['c1']);
+  });
+
+  it('rejects a malformed claim instead of writing the cards without it', async () => {
+    const [a, b] = await friends('shape');
+    await seed(a, ['c1']);
+    const id = await offer(a, b);
+    const good = claim(a, id);
+
+    for (const settleTrade of [
+      null,
+      id,
+      {},
+      { offerId: id },
+      { ...good, offerId: 7 },
+      { ...good, offerId: '' },
+      { ...good, offerId: `${id}\u0000` },
+      { ...good, counterpartyId: 'x\u0000' },
+    ]) {
+      const res = await push(a, {
+        upserts: [card('gift')],
+        deletions: [{ kind: 'card', id: 'c1' }],
+        settleTrade,
+      });
+      expect(res.status, JSON.stringify(settleTrade)).toBe(400);
+    }
+    expect(await liveCards(a)).toEqual(['c1']);
+    expect(await isSettled(a, id)).toBe(false);
+  });
+
+  it("claims nothing for the other party's plan", async () => {
+    const [a, b] = await friends('shared');
+    await seed(b, ['theirs']);
+    const id = await offer(a, b);
+
+    // A's plan, arriving with B's session: it names B as the other party.
+    const res = await push(b, {
+      upserts: [card('for-a')],
+      deletions: [],
+      settleTrade: claim(a, id),
+    });
+
+    expect(res.status).toBe(404);
+    expect(await liveCards(b)).toEqual(['theirs']);
+    expect(await isSettled(b, id)).toBe(false);
+  });
+
+  it('writes the re-filed binder with the cards, and never revives a deleted one', async () => {
+    const [a, b] = await friends('pins');
+    await seed(a, ['c1', 'c2']);
+    const binder = (pin: string) => ({ kind: 'binder', id: 'b1', data: { id: 'b1', pin } });
+    await push(a, { upserts: [binder('c1')], deletions: [] });
+    const id = await offer(a, b);
+    const body = {
+      upserts: [binder('c2')],
+      deletions: [{ kind: 'card', id: 'c1' }],
+      settleTrade: claim(a, id),
+    };
+
+    await push(a, { upserts: [], deletions: [{ kind: 'binder', id: 'b1' }] });
+    expect((await push(a, body)).body.settle).toBe('stale');
+    expect(await isSettled(a, id)).toBe(false);
+
+    await push(a, { upserts: [binder('c1')], deletions: [] });
+    expect((await push(a, body)).body.settle).toBe('done');
+    const rows = (await request(app).get('/api/sync?since=0').set('Cookie', a.cookie)).body.rows;
+    expect(rows.find((r: { kind: string }) => r.kind === 'binder').data.pin).toBe('c2');
   });
 
   it('writes nothing for a stranger, or for an offer not accepted', async () => {
@@ -218,7 +290,7 @@ describe('POST /api/sync with settleTrade', () => {
         return push(a, {
           upserts: [card(`got-${id}`, broken ? { notes: '\u0000' } : { device })],
           deletions: [{ kind: 'card', id: copy }],
-          settleTrade: { offerId: id },
+          settleTrade: claim(a, id),
         }).then((res) => ({ id, res }));
       });
       for (const { id, res } of await Promise.all(attempts)) {
