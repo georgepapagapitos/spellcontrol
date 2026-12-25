@@ -78,3 +78,13 @@ describe('component catalog covers components/shared', () => {
     }
   });
 });
+
+// Without this the same UI photographs two ways, depending on how busy the
+// machine is, and the Visual catalog check fails a PR that changed nothing.
+describe('catalog photographs', () => {
+  it('pin text rendering while they are taken', () => {
+    const shots = readFileSync(join(src, '../../scripts/catalog-shots.mjs'), 'utf8');
+    const freeze = shots.match(/const FREEZE = `([^`]*)`/)?.[1] ?? '';
+    expect(freeze).toContain('text-rendering:geometricPrecision!important');
+  });
+});

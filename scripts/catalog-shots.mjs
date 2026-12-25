@@ -21,6 +21,11 @@
 // Determinism: animations, transitions and the caret are switched off, the
 // page reports ready only after web fonts settle, and the catalog carries no
 // network content, so an unchanged UI produces byte-identical files.
+// Text is drawn with `text-rendering: geometricPrecision`: without it Chrome on
+// the runner placed the glyphs of 16px system-font text differently from one
+// run to the next, mostly on a busy or cold machine, with an identical DOM
+// (phone/azorius__plain/form.png, 2072 pixels). geometricPrecision fixes
+// subpixel positioning and hinting in CSS, so the machine no longer picks.
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
@@ -74,7 +79,7 @@ const DATA_THEMES = new Set([DEFAULT_THEME, DEFAULT_DARK_THEME]);
 const takesDataAxis = (theme, typeset) =>
   DATA_THEMES.has(theme) && (theme === DEFAULT_THEME || typeset === DEFAULT_TYPESET);
 
-const FREEZE = `*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}`;
+const FREEZE = `*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important;text-rendering:geometricPrecision!important}`;
 
 async function main() {
   const browser = await puppeteer.launch({

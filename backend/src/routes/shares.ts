@@ -14,7 +14,7 @@ import { invalidatePublicUserCacheById } from '../publications/purge';
 import { invalidateResourcePageCache } from '../publications/resource-pages';
 import { supersedeDeleteReason, unpublishResources } from '../publications/unpublish';
 import { resolveShareLabels } from '../shares/labels';
-import { getSetMap } from '../sets';
+import { setMapForBinder } from '../shares/card-release-dates';
 import { verifyLineage } from '../shares/lineage';
 import { collectAllocatedCopyIds } from '@spellcontrol/binder-routing';
 import {
@@ -431,9 +431,7 @@ async function projectAndRespond(
     return res.json({ kind: 'list' as const, data: projected });
   }
   if (share.kind === 'binder') {
-    // Release-date sorts date every non-Secret-Lair card from the set map; a
-    // Scryfall hiccup degrades to undated (tie-broken) order, never a 500.
-    const setMap = await getSetMap().catch(() => undefined);
+    const setMap = await setMapForBinder(data.binders, share.resourceId);
     // decks/cubes are loaded for a binder share only when a Spare copies rule
     // needs them (see loadShareContext); otherwise they're empty and unread.
     const projected = projectBinder(

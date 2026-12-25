@@ -112,6 +112,29 @@ async function seed(cookie: string, names = { list: 'Wantlist', binder: 'Artifac
   });
 }
 
+describe('a binder page does not wait on Scryfall', () => {
+  it('asks for the set list only when the binder sorts by release date', async () => {
+    const outside = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new TypeError('Scryfall is unreachable'));
+    const owner = await makeUser('rv-own-offline');
+    await seed(owner);
+    const pub = await request(app).post('/api/publications/binders/b-1').set('Cookie', owner);
+    expect(
+      (await request(app).get(`/api/public/binders/${pub.body.publication.slug}`)).status
+    ).toBe(200);
+    const link = await request(app)
+      .post('/api/shares')
+      .set('Cookie', owner)
+      .send({ kind: 'binder', resourceId: 'b-1' });
+    expect((await request(app).get(`/api/shares/public/${link.body.share.token}`)).status).toBe(
+      200
+    );
+    expect(outside).not.toHaveBeenCalled();
+    outside.mockRestore();
+  });
+});
+
 const KINDS = [
   { kind: 'binder', segment: 'binders', id: 'b-1', name: 'Artifacts <b>', card: 'Sol Ring' },
   { kind: 'list', segment: 'lists', id: 'l-1', name: 'Wantlist', card: 'Mana Crypt' },

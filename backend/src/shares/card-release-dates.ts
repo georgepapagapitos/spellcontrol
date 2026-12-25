@@ -18,6 +18,7 @@
  */
 import type { EnrichedCard } from '@spellcontrol/binder-routing';
 import { getScryfallCache } from '../scryfall-cache';
+import { getSetMap, type SetMap } from '../sets';
 
 /** Cheap walk of raw binder JSONB: does any binder sort by release date? */
 export function anyBinderUsesReleaseDateSort(bindersRaw: unknown): boolean {
@@ -46,4 +47,22 @@ export function decorateCardsWithReleaseDates(cards: EnrichedCard[]): EnrichedCa
     const date = c.scryfallId ? cached.get(c.scryfallId)?.released_at : undefined;
     return date ? { ...c, releasedAt: date } : c;
   });
+}
+
+/**
+ * The set map for projecting one binder, or undefined when it does not sort by
+ * release date: the only thing that reads it. `getSetMap` can be a Scryfall
+ * request, so asking for it anyway made every public and shared binder read
+ * wait on Scryfall (10 s per read while it was unreachable).
+ */
+export async function setMapForBinder(
+  bindersRaw: unknown,
+  binderId: string
+): Promise<SetMap | undefined> {
+  const target = Array.isArray(bindersRaw)
+    ? bindersRaw.filter((b) => (b as { id?: unknown } | null)?.id === binderId)
+    : [];
+  if (!anyBinderUsesReleaseDateSort(target)) return undefined;
+  // A Scryfall hiccup degrades to undated (tie-broken) order, never a 500.
+  return getSetMap().catch(() => undefined);
 }

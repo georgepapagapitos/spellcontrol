@@ -10,7 +10,7 @@ import {
   type PublicBinder,
   type PublicList,
 } from '../shares/projections';
-import { getSetMap } from '../sets';
+import { setMapForBinder } from '../shares/card-release-dates';
 import { buildResourceLandingBody } from '../shares/landing-body';
 import { LruTtlCache } from './cache';
 import { generateDeckSlug } from './slug';
@@ -92,8 +92,7 @@ export async function loadPublicResourcePage(
   const base = { slug, publishedAt: Number(pub.published_at), updatedAt: Number(pub.updated_at) };
   let page: PublicResourcePage | null = null;
   if (kind === 'binder') {
-    // A Scryfall hiccup degrades to undated order, never a 500 (same as the share route).
-    const setMap = await getSetMap().catch(() => undefined);
+    const setMap = await setMapForBinder(data.binders, pub.resource_id);
     const projected = projectBinder(
       owner,
       pub.resource_id,

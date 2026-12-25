@@ -48,7 +48,7 @@ import {
   unhydratedIds,
 } from './partial-pull';
 import { changedRow } from './changed-rows';
-import { batchEnd, buildOutbound, upsertMutation } from './outbound';
+import { batchEnd, buildOutbound, forgetAcked, upsertMutation } from './outbound';
 import {
   carryDerived,
   changedSinceHeld,
@@ -682,6 +682,7 @@ function resetDriverState(): void {
   takeBinderRemapOwed();
   webUnsyncedIds.clear();
   hydratedUnsyncedIds = new Set();
+  forgetAcked();
   pushProgress = null;
 }
 
@@ -703,6 +704,7 @@ export async function clearCollectionRemote(): Promise<boolean> {
   if (!currentOwnerId || !(await estore.confirmDeviceSession())) return false;
   // In the chain: an import still being sent would land after and bring cards back.
   await inWriteChain(clearCollectionSync);
+  forgetAcked();
   // Nothing of these is held any more: an Undo's rows are new ones.
   for (const kind of ['card', 'import', 'list'] as const) replaceHeld(kind, []);
   // Queued card/import/list ops are now obsolete and would resurrect rows on
@@ -760,6 +762,9 @@ export async function refreshNow(): Promise<void> {
 export async function pushUnsyncedRows(): Promise<void> {
   if (shouldQueueLocally() || webUnsyncedIds.size === 0) return;
   const epoch = currentWipeEpoch();
+  // A row with a change still queued is the queue's to send, in its order: a
+  // drain that was cut short is resumed by `push`, never re-sent from here.
+  for (const key of await queue.queuedRows()) webUnsyncedIds.delete(key);
   const muts: queue.Mutation[] = [];
   for (const kind of estore.ALL_KINDS) {
     const wanted = new Set<string>();
@@ -1353,8 +1358,14 @@ async function webPushInner(
       const start = committed;
       const slice = muts.slice(start, end);
       // Everything from `start` on is still outstanding on the server, so that
-      // remainder — not the slice — is the printing-group baseline.
-      const { upserts, deletions, cardGroupChecks } = await buildOutbound(slice, muts.slice(start));
+      // remainder — not the slice — is the printing-group baseline. Before the
+      // account has been read there is no baseline to state.
+      const read = !isPullPartial() && (cursor > 0 || pulledOnce);
+      const { upserts, deletions, cardGroupChecks } = await buildOutbound(
+        slice,
+        read ? muts.slice(start) : null,
+        webUnsyncedIds
+      );
       if (isStale(epoch)) return;
       // Nothing left to send: every deck in it has been answered since.
       const result =
@@ -1377,6 +1388,8 @@ async function webPushInner(
     pushError = false;
     recomputeError();
     markSynced();
+    // The server answers: take up a drain that was cut off.
+    if ((await queue.size()) > 0) schedulePush();
   } catch (err) {
     // The device was wiped meanwhile: nothing to keep, revert or report.
     if (isStale(epoch)) return;
@@ -1428,7 +1441,7 @@ async function webPushInner(
                 message: `Couldn't save ${what}. Kept on this device.`,
                 tone: 'error',
                 actionLabel: 'Retry',
-                onAction: () => void pushUnsyncedRows(),
+                onAction: () => void retryUnsent(),
               }
       );
     } else {
@@ -1472,11 +1485,6 @@ async function push(): Promise<void> {
   let reportedProgress = false;
   try {
     if (!(await estore.confirmDeviceSession())) return;
-    // Every confirmed card delete still queued, read ONCE for this drain rather
-    // than per batch (a 13k-card clear would otherwise re-walk the whole queue
-    // 26 times). Acked ids are dropped below, so each batch's printing-group
-    // baseline names exactly the copies the server still holds.
-    let pendingDeletes = await queue.pendingCardDeletes();
     // Same slice progress the web push reports, so a queued bulk import on
     // native shows "Saving 3/7…" in the header instead of a bare spinner.
     // Sized once from the queue depth at drain start; ops enqueued mid-drain
@@ -1491,14 +1499,16 @@ async function push(): Promise<void> {
       const batch = await queue.peekBatch(NATIVE_DRAIN_BATCH);
       if (batch.length === 0) break;
 
-      const { upserts, deletions, cardGroupChecks } = await buildOutbound(
+      // The queue holds what was done signed out, by a device that had not
+      // read the account: it states no printing checks.
+      const { upserts, deletions } = await buildOutbound(
         batch.map((b) => b.m),
-        pendingDeletes
+        null
       );
       if (isStale(epoch)) return;
       const result =
         upserts.length + deletions.length > 0
-          ? await pushSync({ upserts, deletions, cardGroupChecks })
+          ? await pushSync({ upserts, deletions })
           : { applied: [], conflicts: [], cursor: 0 };
       if (isStale(epoch)) return;
       const hint = await applyPushResult(result, upserts, epoch, answers);
@@ -1511,8 +1521,6 @@ async function push(): Promise<void> {
       if (reportProgress) {
         setPushProgress({ done: Math.min(drained, totalSlices), total: totalSlices, ops: queued });
       }
-      const sent = new Set(batch.map((b) => b.m.id));
-      pendingDeletes = pendingDeletes.filter((m) => !sent.has(m.id));
       void refreshPending();
 
       // NEVER do `saveCursor(result.cursor)` here. The POST response's cursor is
@@ -1664,11 +1672,23 @@ function detachLifecycleListeners(): void {
   stopListeningToTabs();
 }
 
+/**
+ * Send what the device still holds: a queue whose drain was cut off, in its
+ * order, then the rows a failed write-through left behind.
+ */
+async function retryUnsent(): Promise<void> {
+  await push();
+  await pushUnsyncedRows();
+}
+/** Send first, as `startSync` does: a pull writes over a row not yet sent. */
+async function retryThenPull(): Promise<void> {
+  await retryUnsent();
+  await pull();
+}
+
 function onOnline(): void {
   setOnline(true);
-  void push();
-  void pushUnsyncedRows();
-  void pull();
+  void retryThenPull();
 }
 function onOffline(): void {
   setOnline(false);
@@ -1677,8 +1697,7 @@ function onFocus(): void {
   const now = Date.now();
   if (now - lastFocusPullAt < FOCUS_PULL_THROTTLE_MS) return;
   lastFocusPullAt = now;
-  void pushUnsyncedRows();
-  void pull();
+  void retryThenPull();
 }
 /**
  * A tab closing mid-push would strand the unsent tail as local-only rows.

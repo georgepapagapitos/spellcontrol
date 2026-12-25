@@ -500,6 +500,14 @@ describe('against a simple model', () => {
       await actions.undo();
       await check('undo');
     }
+    if (!signedIn) {
+      signedIn = true;
+      server.pageSize = 10_000;
+      tab.sync._setAutoPushEnabledForTests(true);
+      await tab.sync.startSync('u1');
+      await tab.settle();
+      await check('sign in');
+    }
   }
 
   it.each(Array.from({ length: 24 }, (_, i) => i + 1))(
