@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CoachFeed, type CoachFeedProps } from './CoachFeed';
 import type { Change } from '@/lib/coach/deck-change';
 import type { CutOutcome, CutSwapState } from '@/lib/coach/coach-cut-swaps';
+import type { BuyState } from '@/lib/coach/use-cut-swaps';
 
 vi.mock('@/lib/cards/card-thumbs', () => ({ useCardThumb: () => undefined }));
 vi.mock('./useCardCarousel', () => ({
@@ -18,9 +19,13 @@ vi.mock('./use-deck-hover-peek', () => ({
 }));
 
 let pairing: CutSwapState = { status: 'idle' };
+let buys: BuyState = { status: 'idle' };
+vi.mock('./use-missing-prices', () => ({
+  useCardPriceLookup: () => ({ prices: new Map([['gilded lotus', 2]]), loaded: true }),
+}));
 const retry = vi.fn();
 vi.mock('@/lib/coach/use-cut-swaps', () => ({
-  useCutSwaps: () => ({ state: pairing, buys: { status: 'idle' }, retry }),
+  useCutSwaps: () => ({ state: pairing, buys, retry }),
 }));
 
 const removal = (name: string, reason = 'Low inclusion') => ({
@@ -90,6 +95,7 @@ const section = () => screen.queryByRole('heading', { name: 'Cards you could cut
 
 beforeEach(() => {
   pairing = { status: 'idle' };
+  buys = { status: 'idle' };
   retry.mockClear();
   // Reduced motion: an apply fires on the click, not on the leave animation.
   window.matchMedia = ((q: string) => ({
@@ -152,6 +158,21 @@ describe('the Cuts lane once paired', () => {
     expect(onApplyMove).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'swap', name: 'Gilded Lotus', inName: 'Skull Prophet' })
     );
+  });
+
+  // A buy row has no leave animation, so an apply that waited on one sat parked
+  // until the tab was left (matchMedia says motion is fine here).
+  it('applies a buy on the press, not on an animation that never runs', () => {
+    window.matchMedia = (() => ({ matches: false })) as unknown as typeof window.matchMedia;
+    pairing = outcomes([['Skull Prophet', swapFor('Skull Prophet', 'Cultivate')]]);
+    const best = swapFor('Skull Prophet', 'Gilded Lotus');
+    if (best.status !== 'swap') throw new Error('fixture');
+    buys = { status: 'ready', buys: [{ cutName: 'Skull Prophet', delta: 3, change: best.change }] };
+    const onApplyMove = vi.fn();
+    renderCuts({ onApplyMove });
+    fireEvent.click(screen.getByRole('button', { name: /^Cards worth buying/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Swap Gilded Lotus' }));
+    expect(onApplyMove).toHaveBeenCalledWith(expect.objectContaining({ name: 'Gilded Lotus' }));
   });
 
   it('keeps a bare cut that repairs a rule, saying which', () => {
