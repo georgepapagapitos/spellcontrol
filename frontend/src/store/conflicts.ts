@@ -13,6 +13,8 @@ export interface DeckConflict {
   id: string;
   localDeck: Deck;
   serverDeck: Deck;
+  /** The rev `serverDeck` is. */
+  serverRev: number;
   detectedAt: number;
 }
 
@@ -38,4 +40,14 @@ export const useConflictsStore = create<ConflictsState>((set) => ({
 /** Imperative helper for non-component callers (mirrors `store/toasts.ts`'s `toast`). */
 export const conflictQueue = {
   push: (conflicts: DeckConflict[]) => useConflictsStore.getState().push(conflicts),
+  /**
+   * The deck moved on while its panel was open: compare against the newer
+   * copy, so that "Restore" is never a choice about one the panel didn't show.
+   */
+  follow: (id: string, serverDeck: Deck, serverRev: number) =>
+    useConflictsStore.setState((s) => ({
+      queue: s.queue.map((c) =>
+        c.id === id && serverRev > c.serverRev ? { ...c, serverDeck, serverRev } : c
+      ),
+    })),
 };
