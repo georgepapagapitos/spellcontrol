@@ -1597,6 +1597,9 @@ one into the other.
    and no target ("more than the deck needs"). Every line ends with a full stop.
    The commander is never named in "Often played with" (the facts line covers
    it), and two names with commas of their own are cut to one.
+   A paired cut's row holds one sentence about the card leaving, then "Swap in
+   X"; the case for the incoming card is in the preview. A theme fold is named
+   by its first word ("Graveyard cards").
 4. **One line of facts** (`rowFacts`, a `SeparatedList`): "34% of Lathril decks ·
    $17.84", or "You own this", or "In another of your decks"; "Game Changer" and
    "AI agrees" when true. A committed copy whose loss leaves another deck short

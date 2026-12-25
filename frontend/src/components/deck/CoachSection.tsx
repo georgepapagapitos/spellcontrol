@@ -46,9 +46,13 @@ function rowView(change: Change, ctx: RowCopyContext): RowView {
     const out = change.inName;
     return {
       card: out,
-      // The row is already titled with the card leaving.
-      reason: reason.replace(`${out} isn't on`, 'Not on').replace(`${out} is in `, 'In '),
-      // The play rate on a paired row is the replacement's, and the reason says it.
+      // One sentence about the card leaving; the rest is in the preview. The row
+      // is already titled with that card, so it isn't named again.
+      reason: (change.cutFact ?? '')
+        .replace(`${out} isn't `, 'Not ')
+        .replace(`${out} is in `, 'In ')
+        .replace(`${out} `, 'It '),
+      // The play rate on a paired row is the replacement's: the preview says it.
       facts: [
         { text: `Swap in ${change.name}` },
         ...facts.filter((f) => !/% of .*decks$/.test(f.text)),

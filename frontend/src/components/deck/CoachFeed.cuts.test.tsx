@@ -52,6 +52,7 @@ const swapFor = (cutName: string, addName: string): CutOutcome => ({
     name: addName,
     inName: cutName,
     pairedCut: true,
+    cutFact: `${cutName} is in 4% of this commander's decks.`,
     reason: `${cutName} is in 4% of this commander's decks. ${addName} is in 41% of this commander's decks.`,
     inclusion: 41,
   } satisfies Change,
@@ -123,9 +124,9 @@ describe('the Cuts lane once paired', () => {
     pairing = outcomes([['Skull Prophet', swap]]);
     const { container } = renderCuts();
     expect(container.textContent).toContain('In another of your decks');
-    // Under its own title the row doesn't say the leaving card's name again.
+    // One sentence, about the card leaving, which the title already names.
     expect(container.querySelector('.coach-row-reason')?.textContent).toBe(
-      "In 4% of this commander's decks. Toxic Deluge is in 41% of this commander's decks."
+      "In 4% of this commander's decks."
     );
   });
 

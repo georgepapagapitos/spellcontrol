@@ -81,6 +81,7 @@ describe('CutsBuys', () => {
     expect(rows[0].textContent).toContain('$0.50');
     expect(rows[0].textContent).toContain('Costs $0.50');
     // The order says which ranks first; no row calls itself the best.
+    expect(document.body.textContent).not.toContain('gains per dollar');
     expect(rows[0].textContent).not.toContain('gain per dollar');
     fireEvent.click(rows[0].querySelector('.coach-row-act')!);
     expect(onAct).toHaveBeenCalledTimes(1);

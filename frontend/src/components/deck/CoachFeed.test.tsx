@@ -455,6 +455,7 @@ describe('CoachFeed', () => {
       />
     );
     expect(screen.getByRole('heading', { name: 'Have a budget?' })).toBeTruthy();
+    expect(screen.getByText(/^See which swaps fit .+ or any amount\.$/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Plan upgrades' }));
     expect(onOpenChange).toHaveBeenCalledWith(true);
   });

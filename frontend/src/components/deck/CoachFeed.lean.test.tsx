@@ -86,6 +86,15 @@ describe('CoachFeed lean into', () => {
     expect(screen.getByRole('button', { name: new RegExp(`^${FOLD}`) })).toBeTruthy();
   });
 
+  it('heads a two-word theme with its plain first word', () => {
+    const slashed = {
+      abilities: [{ keyword: 'lifegain', label: 'Lifegain / drain' }],
+      tribes: [],
+    } as unknown as CommanderProfile;
+    render(<CoachFeed {...props({ commanderProfile: slashed })} />);
+    expect(screen.getByRole('button', { name: /^Lifegain cards/ })).toBeTruthy();
+  });
+
   it('offers nothing when no row serves a theme', () => {
     render(<CoachFeed {...props({ commanderProfile: null })} />);
     expect(screen.queryByRole('button', { name: /payoff cards/i })).toBeNull();
