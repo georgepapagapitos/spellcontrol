@@ -35,6 +35,7 @@ import { remapAllAllocations } from '@/lib/cube/remap-cube-allocations';
 import { toast } from '@/store/toasts';
 import type { EnrichedCard } from '@/types/index';
 import { useDecksStore, type Deck } from '@/store/decks';
+import { conflictQueue } from '@/store/conflicts';
 import { useCubeStore } from '@/store/cube';
 import { offlineSavedLine } from '@/lib/util/shared-copy';
 import { reconcileBinderRefs } from '@/lib/binder/binder-refs';
@@ -994,6 +995,7 @@ async function writeChanges<T>(
     const rowOpts = { toRow, getImportId, groupCounts: groupConfirmedCounts };
     const change = changedRow(kind, byId.get(id)!, existing, rowOpts);
     if (change) muts.push(change.mut);
+    if (change?.displaced) conflictQueue.push([change.displaced]);
     return change?.row;
   });
   if (isStale(epoch)) return nothing;

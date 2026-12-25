@@ -11,10 +11,14 @@ import type { Deck } from './decks';
  */
 export interface DeckConflict {
   id: string;
+  /** The version that did not stand, offered back. */
   localDeck: Deck;
-  serverDeck: Deck;
-  /** The rev `serverDeck` is. */
+  /** The version that stands. Null: the deck was deleted on another device. */
+  serverDeck: Deck | null;
+  /** The server rev `serverDeck` is. */
   serverRev: number;
+  /** The two versions are two tabs' of this device, not another device's. */
+  tab?: boolean;
   detectedAt: number;
 }
 
@@ -30,10 +34,19 @@ export const useConflictsStore = create<ConflictsState>((set) => ({
   push: (conflicts) =>
     set((s) => ({
       // A retried push for the same deck can re-detect the same conflict —
-      // replace rather than stack a duplicate entry for it.
-      queue: [...s.queue.filter((q) => !conflicts.some((c) => c.id === q.id)), ...conflicts],
+      // replace rather than stack a duplicate entry for it. A two-tab offer may
+      // hold the only copy of a version, so a device conflict leaves it queued.
+      queue: [
+        ...s.queue.filter((q) => !conflicts.some((c) => c.id === q.id && !!c.tab === !!q.tab)),
+        ...conflicts,
+      ],
     })),
-  dismiss: (id) => set((s) => ({ queue: s.queue.filter((c) => c.id !== id) })),
+  // The first for that deck: the one on screen.
+  dismiss: (id) =>
+    set((s) => {
+      const at = s.queue.findIndex((c) => c.id === id);
+      return { queue: s.queue.filter((_, i) => i !== at) };
+    }),
   clear: () => set({ queue: [] }),
 }));
 
@@ -44,7 +57,7 @@ export const conflictQueue = {
    * The deck moved on while its panel was open: compare against the newer
    * copy, so that "Restore" is never a choice about one the panel didn't show.
    */
-  follow: (id: string, serverDeck: Deck, serverRev: number) =>
+  follow: (id: string, serverDeck: Deck | null, serverRev: number) =>
     useConflictsStore.setState((s) => ({
       queue: s.queue.map((c) =>
         c.id === id && serverRev > c.serverRev ? { ...c, serverDeck, serverRev } : c

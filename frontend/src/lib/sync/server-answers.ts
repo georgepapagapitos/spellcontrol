@@ -4,7 +4,8 @@
  * keep it under its size ceiling.
  */
 import type { SyncPushResult, SyncRow, SyncUpsert } from '@/lib/account/auth-api';
-import { conflictQueue, type DeckConflict } from '@/store/conflicts';
+import { conflictQueue, useConflictsStore, type DeckConflict } from '@/store/conflicts';
+import type { Deck } from '@/store/decks';
 import { toast } from '@/store/toasts';
 import { baseRevFor } from './card-rows';
 import { describeConflicts, isDeckShaped, notifyForeignDeckEdit } from './conflict-copy';
@@ -12,12 +13,18 @@ import { recordDeckConflict } from './conflict-metrics';
 import { ackedDeck, pulledDeck, refusedDeck } from './deck-base';
 import * as estore from './entity-store';
 import type { EntityKind } from './entity-store';
-import { setHeldRev } from './held-rows';
+import { sameStoredRow, setHeldRev } from './held-rows';
 import type * as queue from './mutation-queue';
 import { upsertMutation } from './outbound';
 import { unhydratedIds } from './partial-pull';
 import type { storeRows } from './store-rows';
 import { isStale } from './wipe-epoch';
+
+/** The server's copy is the one another tab's panel is already holding out. */
+function replacedByTab(id: string, data: unknown): boolean {
+  const open = useConflictsStore.getState().queue.find((c) => c.id === id);
+  return !!open?.tab && !!data && sameStoredRow('deck', open.localDeck, data as object);
+}
 
 /** What applying an answer asks of the driver that received it. */
 export interface Driver {
@@ -94,7 +101,7 @@ export async function applyServerRows(
   if (isStale(epoch)) return;
 
   for (const [id, r] of decks) {
-    if (isDeckShaped(r.data)) conflictQueue.follow(id, r.data, r.rev);
+    conflictQueue.follow(id, isDeckShaped(r.data) ? r.data : null, r.rev);
   }
   if (decks.size > 0) {
     await estore.rewriteMany('deck', [...decks.keys()], (id, existing) => {
@@ -191,13 +198,14 @@ export async function applyPushResult(
         const c = result.conflicts!.find((x) => x.kind === 'deck' && x.id === theirs.id)!;
         if (out.resend) {
           resend.push(upsertMutation('deck', c.id, out.write!.data, undefined, undefined));
-        } else if (isDeckShaped(out.mine) && isDeckShaped(c.serverData)) {
+        } else if (isDeckShaped(out.mine) && (c.serverData == null || isDeckShaped(c.serverData))) {
           recordDeckConflict(c.id);
           panelable.push({
             id: c.id,
             localDeck: out.mine,
-            serverDeck: c.serverData,
+            serverDeck: c.serverData == null ? null : (c.serverData as Deck),
             serverRev: c.serverRev,
+            tab: replacedByTab(c.id, c.serverData),
             detectedAt: Date.now(),
           });
         } else if (!existing || out.mine !== undefined) {

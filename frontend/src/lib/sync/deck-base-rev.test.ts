@@ -84,7 +84,7 @@ async function twoTabs() {
 }
 async function panel() {
   const { useConflictsStore } = await import('@/store/conflicts');
-  return useConflictsStore.getState().queue.map((c) => [c.localDeck.name, c.serverDeck.name]);
+  return useConflictsStore.getState().queue.map((c) => [c.localDeck.name, c.serverDeck?.name]);
 }
 
 beforeEach(resetFake);
@@ -159,10 +159,7 @@ describe('a pull between a deck save and its send', () => {
     await tab.settle();
     expect(onServer()).toBeUndefined();
     expect(shown(tab)).toBeUndefined();
-    const { useToastsStore } = await import('@/store/toasts');
-    expect(useToastsStore.getState().toasts.map((t) => t.message)).toContain(
-      'Deck changed on another device. Kept the server version.'
-    );
+    expect(await panel()).toEqual([['Mine', undefined]]);
   });
 });
 
@@ -298,7 +295,7 @@ describe('the other tab after a refusal', () => {
 });
 
 describe('an edit made on a newer copy than the row holds', () => {
-  it('claims the rev it was made on, so it asks nothing', async () => {
+  it('claims the rev it was made on, so the server takes it', async () => {
     const { second, inFirst, inSecond } = await twoTabs();
     theirs('Theirs');
     await second.sync.refreshNow();
@@ -310,7 +307,9 @@ describe('an edit made on a newer copy than the row holds', () => {
     server.pushFails = false;
     await second.sync.refreshNow();
     await second.settle();
+    // Accepted with no refusal, and the save it replaced is offered back.
     expect(onServer()).toBe('Theirs, and more');
-    expect(await panel()).toEqual([]);
+    expect(server.conflicted).toEqual([]);
+    expect(await panel()).toEqual([['Stale', 'Theirs, and more']]);
   });
 });

@@ -3,7 +3,9 @@
  * IndexedDB holds at that moment. Split out of the driver (`index.ts`) to keep
  * it under its size ceiling.
  */
+import type { DeckConflict } from '@/store/conflicts';
 import { baseRevFor } from './card-rows';
+import { isDeckShaped } from './conflict-copy';
 import { madeOn } from './deck-base';
 import type { EntityKind, StoredRow } from './entity-store';
 import { FIELD_GROUPS } from './field-groups';
@@ -45,6 +47,21 @@ function rebase(
   return out;
 }
 
+/**
+ * A save about to replace another tab's unsent version of a deck: one this tab
+ * never loaded, so nothing but this offer would keep it (E1251).
+ */
+function displacedBy(
+  id: string,
+  theirs: unknown,
+  mine: unknown,
+  serverRev: number
+): DeckConflict | undefined {
+  if (!isDeckShaped(theirs) || !isDeckShaped(mine)) return undefined;
+  if (sameStoredRow('deck', theirs, mine)) return undefined;
+  return { id, localDeck: theirs, serverDeck: mine, serverRev, tab: true, detectedAt: Date.now() };
+}
+
 /** The row to store and the op to send, or null when there is nothing to save. */
 export function changedRow<T>(
   kind: EntityKind,
@@ -57,7 +74,7 @@ export function changedRow<T>(
     /** Set for cards: the confirmed size of each printing group (E129). */
     groupCounts: Map<string, number> | undefined;
   }
-): { row: StoredRow; mut: Mutation } | null {
+): { row: StoredRow; mut: Mutation; displaced?: DeckConflict } | null {
   const { id, base, derivedFrom } = candidate;
   const mine = opts.toRow(candidate.row);
   const key = `${kind}:${id}`;
@@ -107,7 +124,10 @@ export function changedRow<T>(
     existing == null ? opts.groupCounts : undefined
   );
   if (mut.op === 'upsert' && kind === 'deck' && syncedRev > 0) mut.clientRev = syncedRev;
+  const overUnsent =
+    kind === 'deck' && moved && !derivedFrom && !!live && live.rev <= 0 && !live.derived;
   return {
+    ...(overUnsent ? { displaced: displacedBy(id, live.data, r, syncedRev) } : {}),
     row: {
       id,
       data: r,

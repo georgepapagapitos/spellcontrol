@@ -2224,7 +2224,7 @@ describe('deck conflict panel (E170)', () => {
     expect(row?.data).toEqual({ id: 'd-1', name: 'theirs', cards: [] });
   });
 
-  it('falls back to the toast when the conflict has nothing diffable (deck deleted on another device)', async () => {
+  it('offers the edit back when the deck was deleted on another device', async () => {
     const { useConflictsStore } = await import('@/store/conflicts');
     const { useToastsStore } = await import('@/store/toasts');
     useConflictsStore.getState().clear();
@@ -2241,9 +2241,10 @@ describe('deck conflict panel (E170)', () => {
 
     await recordUpsert('deck', 'd-2', { id: 'd-2', name: 'mine edited', cards: [] });
 
-    expect(useConflictsStore.getState().queue).toHaveLength(0);
-    const toasts = useToastsStore.getState().toasts;
-    expect(toasts.some((t) => /deck changed on another device/i.test(t.message))).toBe(true);
+    expect(useConflictsStore.getState().queue).toMatchObject([
+      { id: 'd-2', localDeck: { name: 'mine edited' }, serverDeck: null, serverRev: 3 },
+    ]);
+    expect(useToastsStore.getState().toasts).toEqual([]);
   });
 });
 

@@ -1607,8 +1607,12 @@ they're different severities, not the same event from two call sites:
 
 - **Push rejected as stale** (`applyPushResult`) — the user's own edit was
   just discarded; recovering it needs a decision, so it's the `ConflictPanel`
-  modal above (or the plain toast when there's nothing diffable, e.g. the
-  deck was deleted on the other device).
+  modal above (the plain toast only when there's nothing to offer back).
+- **The deck was deleted on the other device** (E1251) — the same panel with no
+  diff: it says so and offers **Restore deck** (the same deck again, on every
+  device) or **Keep it deleted**.
+- **A save replaced another tab's unsent version** (E1251) — the same panel in
+  the saving tab, worded for two tabs. Neither version is called "yours".
 - **Foreign revision arrives via pull** (`applyServerRows`, gated to a
   strictly-higher incoming rev — see the rev-comparison note in `sync.ts`) —
   the user's current deck state is untouched; only that deck's ephemeral

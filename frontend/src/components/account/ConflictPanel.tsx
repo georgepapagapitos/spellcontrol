@@ -2,17 +2,23 @@ import { useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Modal } from '@/components/overlays/Modal';
 import { useConflictsStore, type DeckConflict } from '@/store/conflicts';
-import { useDecksStore } from '@/store/decks';
+import { restoreConflict } from '@/lib/sync/restore-conflict';
 import { toast } from '@/store/toasts';
 import { diffDeckCards, type CardDelta } from '@/lib/deck/deck-diff';
 import { DiffCardRow, type Tone } from '@/components/deck/DiffCardRow';
 import './ConflictPanel.css';
 import { Button } from '@/components/shared/Button';
 
-const SECTION_LABEL: Record<Tone, string> = {
-  // Order matters — what the user is about to lose comes first.
+// Order matters — what the user is about to lose comes first.
+const DEVICE_LABELS: Record<Tone, string> = {
   removed: 'Only in your edit (discarded)',
   added: 'Only in the kept version',
+  changed: 'Quantity changed',
+};
+/** Two tabs: either version may be this tab's, so neither is called "yours". */
+const TAB_LABELS: Record<Tone, string> = {
+  removed: 'Only in the other version (discarded)',
+  added: 'Only in the saved version',
   changed: 'Quantity changed',
 };
 const SECTION_ORDER: Tone[] = ['removed', 'added', 'changed'];
@@ -20,12 +26,20 @@ const SECTION_ORDER: Tone[] = ['removed', 'added', 'changed'];
 /** One diff section, reusing the shared DiffCardRow row markup (see
  *  components/deck/DiffCardRow.tsx) but with copy framed for "your edit vs.
  *  the version that was kept" instead of A-vs-B. */
-function ConflictDiffSection({ tone, deltas }: { tone: Tone; deltas: CardDelta[] }) {
+function ConflictDiffSection({
+  label,
+  tone,
+  deltas,
+}: {
+  label: string;
+  tone: Tone;
+  deltas: CardDelta[];
+}) {
   if (deltas.length === 0) return null;
   return (
     <div className="deck-diff-group">
       <h3 className="deck-diff-group-title">
-        {SECTION_LABEL[tone]} ({deltas.length})
+        {label} ({deltas.length})
       </h3>
       <ul className="deck-diff-list" role="list">
         {deltas.map((d) => (
@@ -47,7 +61,33 @@ function ConflictDialog({
   onDismiss: () => void;
 }) {
   const headingId = 'conflict-panel-title';
-  const name = conflict.serverDeck.name || conflict.localDeck.name || 'this deck';
+  const { serverDeck, tab } = conflict;
+  const deleted = serverDeck === null;
+  const name = serverDeck?.name || conflict.localDeck.name || 'this deck';
+  const words = deleted
+    ? {
+        title: 'was deleted on another device',
+        body: "Your last change wasn't saved. Restore the deck with it, or leave the deck deleted.",
+        keep: 'Keep it deleted',
+        restore: 'Restore deck',
+        done: `Restored "${name}".`,
+      }
+    : tab
+      ? {
+          title: 'was also changed in another tab',
+          body: 'Two tabs saved different versions. Keep the saved one or restore the other.',
+          keep: 'Keep saved version',
+          restore: 'Restore other version',
+          done: `Restored the other version of "${name}".`,
+        }
+      : {
+          title: 'changed on another device',
+          body: 'Another device saved a newer version first. Keep that one or restore your edits on top of it.',
+          keep: 'Keep server version',
+          restore: 'Restore my changes',
+          done: `Restored your changes to "${name}".`,
+        };
+  const labels = tab ? TAB_LABELS : DEVICE_LABELS;
 
   // Pure + synchronous (both decks are already in memory), but defensively
   // caught: a malformed Deck slipping past sync.ts's shape check must not
@@ -55,7 +95,7 @@ function ConflictDialog({
   // offers the same Restore/Keep actions — they don't depend on the diff.
   const diff = useMemo(() => {
     try {
-      return diffDeckCards(conflict.localDeck, conflict.serverDeck);
+      return conflict.serverDeck && diffDeckCards(conflict.localDeck, conflict.serverDeck);
     } catch {
       return null;
     }
@@ -64,13 +104,8 @@ function ConflictDialog({
     diff != null && diff.added.length + diff.removed.length + diff.changed.length === 0;
 
   const handleRestore = () => {
-    // replaceDeck sets the deck to the captured local snapshot; the decks
-    // store's sync subscriber (store/decks.ts) then persists + re-enqueues it
-    // automatically, with clientRev re-derived from the IDB row applyServerRows
-    // just stamped (the server's rev) — so this push targets the latest base
-    // instead of the stale one that just got rejected.
-    useDecksStore.getState().replaceDeck(conflict.id, conflict.localDeck);
-    toast.show({ message: `Restored your changes to "${name}".`, tone: 'success' });
+    restoreConflict(conflict);
+    toast.show({ message: words.done, tone: 'success' });
     onDismiss();
   };
 
@@ -82,14 +117,11 @@ function ConflictDialog({
           : 'Sync conflict'}
       </p>
       <h2 id={headingId} className="conflict-panel-title">
-        &quot;{name}&quot; changed on another device
+        &quot;{name}&quot; {words.title}
       </h2>
-      <p className="conflict-panel-body">
-        Another device saved a newer version first. Keep that one or restore your edits on top of
-        it.
-      </p>
+      <p className="conflict-panel-body">{words.body}</p>
 
-      {diff == null ? (
+      {deleted ? null : diff == null ? (
         <p className="deck-compare-empty-hint">
           Couldn&apos;t compare card lists. You can still keep either version.
         </p>
@@ -98,22 +130,24 @@ function ConflictDialog({
       ) : (
         <div className="conflict-panel-diff">
           <p className="deck-compare-summary">
-            {diff.removed.length} only yours · {diff.added.length} only kept · {diff.changed.length}{' '}
-            changed
+            {diff.removed.length} only {tab ? 'in the other' : 'yours'} · {diff.added.length} only{' '}
+            {tab ? 'saved' : 'kept'} · {diff.changed.length} changed
           </p>
           {SECTION_ORDER.map((tone) => (
-            <ConflictDiffSection key={tone} tone={tone} deltas={diff[tone]} />
+            <ConflictDiffSection key={tone} label={labels[tone]} tone={tone} deltas={diff[tone]} />
           ))}
         </div>
       )}
 
       <div className="conflict-panel-actions">
-        <Button to={`/decks/${conflict.id}`} onClick={onDismiss} className="conflict-panel-view">
-          View saved deck
-        </Button>
-        <Button onClick={onDismiss}>Keep server version</Button>
+        {!deleted && (
+          <Button to={`/decks/${conflict.id}`} onClick={onDismiss} className="conflict-panel-view">
+            View saved deck
+          </Button>
+        )}
+        <Button onClick={onDismiss}>{words.keep}</Button>
         <Button variant="primary" onClick={handleRestore} autoFocus>
-          Restore my changes
+          {words.restore}
         </Button>
       </div>
     </Modal>
@@ -143,7 +177,7 @@ export function ConflictPanel() {
 
   return createPortal(
     <ConflictDialog
-      key={current.id}
+      key={`${current.id}:${current.detectedAt}:${current.tab ? 'tab' : 'device'}`}
       conflict={current}
       moreWaiting={queueList.length - 1}
       onDismiss={() => dismiss(current.id)}
