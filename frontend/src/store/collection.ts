@@ -9,7 +9,6 @@ import { logger } from '@/lib/util/logger';
 import { carryDerived } from '@/lib/sync/held-rows';
 import { isApplyingServer } from '@/lib/sync/applying-server';
 import { isPullPartial, oweBinderRemap } from '@/lib/sync/partial-pull';
-import { persistLater } from '@/lib/sync/persist-later';
 import { sessionGuard } from '@/lib/sync/wipe-epoch';
 import { isForeignSession } from '@/lib/sync/device-session';
 import { track } from '@/lib/util/analytics';
@@ -2011,7 +2010,10 @@ useCollectionStore.subscribe((state, prev) => {
   // a missing IDB (tests) or network-down push must never crash the mutation;
   // the sync driver retries on next focus / online.
   if (isApplyingServer()) return;
-  void persistLater((sync) => sync.persistBindersState(state.binders)).catch(() => {});
+  const live = sessionGuard();
+  void import('@/lib/sync')
+    .then((sync) => (live() ? sync.persistBindersState(state.binders) : undefined))
+    .catch(() => {});
 });
 
 /**
