@@ -68,9 +68,7 @@ describe('winning results lead (E625)', () => {
   it('the combos lane row names the pieces and no result', () => {
     const [m] = winningCombos({ oneAway: [HENGE] }, DEATH);
     const c = fromComboCompletion(m, 'The Great Henge');
-    expect(c.reason).toBe(
-      'Commander Spellbook lists a combo with The Great Henge + Viscera Seer.'
-    );
+    expect(c.reason).toBe('Commander Spellbook lists a combo with The Great Henge + Viscera Seer.');
   });
 
   it('Next best move names the pieces and no result', () => {

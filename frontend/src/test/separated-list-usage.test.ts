@@ -259,7 +259,7 @@ const SEPARATOR_BASELINE: Record<string, number> = {
   'components/collection/ValueTrend.tsx': 3,
   'components/daily/DailyResultPanel.tsx': 1,
   'components/deck/AskYourOwn.tsx': 1,
-  'components/deck/BuildReportPanel.tsx': 2,
+  'components/deck/BuildReportPanel.tsx': 1,
   'components/deck/BuyListDialog.tsx': 1,
   'components/deck/CardGroupSheet.tsx': 1,
   'components/deck/ComboCollectionAside.tsx': 2,

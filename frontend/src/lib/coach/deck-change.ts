@@ -27,7 +27,6 @@ import { parsePrice } from '@/deck-builder/services/deckBuilder/costAnalyzer';
 import type { CostSwapRow } from '@/deck-builder/services/deckBuilder/costAnalyzer';
 import type { ComboMatch } from '@/types/combos';
 import { comboLine } from '@/deck-builder/services/winConditions/comboLine';
-import type { DeckPayoffs } from '@/deck-builder/services/winConditions/comboPayoffs';
 import type { CrossDeckMove } from './cross-deck-moves';
 import { classifyInclusion } from '@/lib/deck-analysis/inclusion-label';
 import type { BrewCandidate } from '@/deck-builder/services/deckBuilder/brewSlots';
@@ -179,6 +178,8 @@ export interface Change {
   roleLabel?: string;
   /** EDHREC inclusion % (0–100). Primary sort key for fill-gaps. undefined → "Off-meta". */
   inclusion?: number;
+  /** Combos lane: the line's other pieces. Completions off the same ones are one idea. */
+  comboPartners?: string;
   /** Combos lane: how many decks run the line. Orders promoted completions (coach-rank.ts). */
   comboPopularity?: number;
   /** Combos lane: how many cards the line takes. A two-card line floors a deck at Bracket 4. */
@@ -858,6 +859,10 @@ export function fromComboCompletion(
       owned: ownership === 'owned',
     }),
     ownership,
+    comboPartners: match.combo.cards
+      .map((c) => c.cardName)
+      .filter((n) => n !== missingCardName)
+      .join(' + '),
     comboPopularity: match.combo.popularity,
     comboPieces: match.combo.cards.length,
     comboEarly:

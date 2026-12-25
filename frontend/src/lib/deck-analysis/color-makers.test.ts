@@ -95,7 +95,7 @@ describe('the unsourced colors line', () => {
         commanders[0],
         commanders[1]
       );
-      for (const color of analyzeCastability(commanders, library, 50).unsourced) {
+      for (const color of analyzeCastability(commanders, library, 50).unsourced ?? []) {
         expect(`${deck.id} ${color} ${manaProduction.counts[color]}`).toBe(`${deck.id} ${color} 0`);
       }
     }

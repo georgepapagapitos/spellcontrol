@@ -8,3 +8,27 @@ export function comboLine(pieces: readonly string[], lead?: string): string {
   // Plus signs, since card names hold commas ("Grimgrin, Corpse-Born").
   return `Commander Spellbook lists a combo with ${named.join(' + ')}.`;
 }
+
+/** The line for each card that alone completes a combo, keyed by lowercase name. */
+export function oneAwayComboLines(
+  matches: ReadonlyArray<{
+    combo: { cards: ReadonlyArray<{ oracleId: string; cardName: string }> };
+    missingOracleIds: readonly string[];
+  }>
+): Map<string, string> {
+  const lines = new Map<string, string>();
+  for (const { combo, missingOracleIds } of matches) {
+    if (missingOracleIds.length !== 1) continue;
+    const card = combo.cards.find((c) => c.oracleId === missingOracleIds[0]);
+    const key = card?.cardName.toLowerCase();
+    if (!card || !key || lines.has(key)) continue;
+    lines.set(
+      key,
+      comboLine(
+        combo.cards.map((c) => c.cardName),
+        card.cardName
+      )
+    );
+  }
+  return lines;
+}

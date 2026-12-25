@@ -1,4 +1,4 @@
-import { comboLine } from '@/deck-builder/services/winConditions/comboLine';
+import { oneAwayComboLines } from '@/deck-builder/services/winConditions/comboLine';
 import { getCurrency } from '@/lib/collection/currency';
 import { getOwnPrice } from '@/lib/collection/printing-prices';
 import { formatMoney } from '@/lib/collection/format-money';
@@ -508,25 +508,7 @@ export const CardSearchPanel = forwardRef<CardSearchPanelHandle, Props>(function
     for (const g of suggestions ?? []) m.set(g.name.toLowerCase(), g);
     return m;
   }, [suggestions]);
-  const comboLineByName = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const match of oneAwayCombos ?? []) {
-      if (match.missingOracleIds.length !== 1) continue;
-      const card = match.combo.cards.find((c) => c.oracleId === match.missingOracleIds[0]);
-      if (!card) continue;
-      const key = card.cardName.toLowerCase();
-      if (!m.has(key)) {
-        m.set(
-          key,
-          comboLine(
-            match.combo.cards.map((c) => c.cardName),
-            card.cardName
-          )
-        );
-      }
-    }
-    return m;
-  }, [oneAwayCombos]);
+  const comboLineByName = useMemo(() => oneAwayComboLines(oneAwayCombos ?? []), [oneAwayCombos]);
 
   // Per-card SpellControl inclusion counts for this commander (social W4) —
   // one getCommanderStats(commanderKey) call per panel mount/key-change, never
