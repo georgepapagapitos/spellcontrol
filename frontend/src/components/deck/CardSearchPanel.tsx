@@ -1559,7 +1559,7 @@ function SuggestionsResults({
     // Unowned buy candidates show their price when EDHREC has one.
     const badgeLabel =
       row.ownership === 'unowned' && row.price
-        ? formatMoney(Number(row.price), { currency: 'USD' }) // usd: EDHREC's price
+        ? formatMoney(Number(row.price), { currency: row.priceCurrency ?? 'USD' }) // usd: when the row says no other
         : badge.label;
     return (
       <SearchResultRow

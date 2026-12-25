@@ -50,7 +50,7 @@ const CEILINGS: Record<string, number> = {
   'deck-builder/services/edhrec/client.ts': 2000,
   'deck-builder/services/scryfall/client.ts': 2200,
   'lib/cube/generate.ts': 1100,
-  'lib/sync/index.ts': 2100,
+  'lib/sync/index.ts': 2000,
   'pages/AdminPage.tsx': 1100,
   'playtest/store.ts': 1500,
   'store/collection.ts': 2100,
