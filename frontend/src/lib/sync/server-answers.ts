@@ -14,7 +14,7 @@ import * as estore from './entity-store';
 import type { EntityKind } from './entity-store';
 import { setHeldRev } from './held-rows';
 import type * as queue from './mutation-queue';
-import { upsertMutation } from './outbound';
+import { noteAcked, upsertMutation } from './outbound';
 import { unhydratedIds } from './partial-pull';
 import type { storeRows } from './store-rows';
 import { isStale } from './wipe-epoch';
@@ -38,6 +38,7 @@ export async function applyServerRows(
   deckRule: typeof pulledDeck = pulledDeck
 ): Promise<void> {
   if (isStale(epoch)) return;
+  noteAcked(rows.filter((r) => r.deletedAt != null));
   // What the stores hold for these rows, before any of them is overwritten.
   const heldNow = await driver.storeRows([...new Set(rows.map((r) => r.kind))]);
   if (isStale(epoch)) return;
@@ -226,6 +227,7 @@ export async function applyPushResult(
   // mutator removed it) so there's nothing to update.
   const byKind: Record<string, estore.StoredRow[]> = {};
   const deckRevs = new Map<string, number>();
+  noteAcked(result.applied);
   for (const a of result.applied) {
     if (a.deletedAt != null) continue;
     setHeldRev(a.kind, a.id, a.rev);

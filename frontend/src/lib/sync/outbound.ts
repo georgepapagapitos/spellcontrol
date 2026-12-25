@@ -47,6 +47,26 @@ function lastPerRow(muts: queue.Mutation[]): queue.Mutation[] {
   return [...new Map(muts.map((m) => [`${m.kind}:${m.id}`, m])).values()];
 }
 
+/**
+ * Cards this tab has sent and the server took. A change saved while that send
+ * was on its way was saved before the row had a rev, so the row can't say.
+ * Every removal the server reports or delivers takes its card out again.
+ */
+const acked = new Set<string>();
+
+export function noteAcked(
+  applied: ReadonlyArray<{ kind: string; id: string; deletedAt: number | null }>
+): void {
+  for (const a of applied) {
+    if (a.kind !== 'card') continue;
+    if (a.deletedAt == null) acked.add(a.id);
+    else acked.delete(a.id);
+  }
+}
+export function forgetAcked(): void {
+  acked.clear();
+}
+
 /** Printing checks the server takes in one request (backend routes/sync.ts). */
 const MAX_GROUP_CHECKS = 500;
 
@@ -80,10 +100,18 @@ export function batchEnd(muts: readonly queue.Mutation[], start: number, max: nu
  * always read fresh from local IDB here, so a chained same-device edit to the
  * same printing asserts against this device's latest confirmed view instead
  * of a value that would already be stale by the time it's sent.
+ *
+ * A check says "the server holds exactly these copies", and a wrong one gets a
+ * new card refused and removed. So none is sent when this device can't know:
+ * `pendingDeletes` is null (it has not read the account, so also every drain of
+ * the signed-out queue), or a copy of the printing is `unsure` (its send failed,
+ * and the server may or may not have taken it).
  */
 export async function buildOutbound(
   muts: queue.Mutation[],
-  pendingDeletes: readonly queue.Mutation[] = muts
+  pendingDeletes: readonly queue.Mutation[] | null = muts,
+  /** `kind:id` of rows whose send got no answer. */
+  unsure: ReadonlySet<string> = new Set()
 ): Promise<{
   upserts: SyncUpsert[];
   deletions: SyncDeletion[];
@@ -101,16 +129,13 @@ export async function buildOutbound(
   // back. That is how a settled trade silently un-settled itself on the
   // accepting device.
   //
-  // `pendingDeletes` spans the WHOLE outstanding queue, not just this batch
-  // (see queue.pendingCardDeletes). Scoping it to the batch is what made
-  // "Delete entire collection" unable to finish: a 13k-card clear drains 500
-  // ops at a time, almost every printing group has copies in more than one
-  // batch, so every batch under-claimed its baseline, the server rejected the
-  // deletes as stale and handed the rows straight back.
+  // `pendingDeletes` spans everything still to be sent, not just this request:
+  // copies of one printing land in several requests of a big change, and a
+  // baseline scoped to one of them under-claims.
   const deletedConfirmedByGroup = new Map<string, string[]>();
-  for (const m of pendingDeletes) {
+  for (const m of pendingDeletes ?? []) {
     if (m.op !== 'delete' || m.kind !== 'card' || !m.cardGroup) continue;
-    if ((m.syncedRev ?? 0) <= 0) continue;
+    if ((m.syncedRev ?? 0) <= 0 && !acked.has(m.id)) continue;
     const key = cardGroupKeyStr(m.cardGroup);
     const arr = deletedConfirmedByGroup.get(key) ?? [];
     arr.push(m.id);
@@ -146,16 +171,18 @@ export async function buildOutbound(
   }
 
   let cardGroupChecks: SyncCardGroupCheck[] | undefined;
-  if (candidateGroups.size > 0) {
+  if (pendingDeletes && candidateGroups.size > 0) {
     // Every confirmed copy of a printing, another tab's included: nothing
     // short of the whole store has them. One pass for all the groups.
     const confirmed = new Map<string, string[]>();
+    const unknown = new Set<string>();
     for (const row of await estore.getAllLive('card')) {
-      if (baseRevFor(row) <= 0) continue;
       const g = cardGroupIdentity(row.data);
       if (!g) continue;
       const key = cardGroupKeyStr(g);
       if (!candidateGroups.has(key)) continue;
+      if (unsure.has(`card:${row.id}`)) unknown.add(key);
+      if (baseRevFor(row) <= 0 && !acked.has(row.id)) continue;
       const ids = confirmed.get(key);
       if (ids) ids.push(row.id);
       else confirmed.set(key, [row.id]);
@@ -163,6 +190,7 @@ export async function buildOutbound(
     const checks: SyncCardGroupCheck[] = [];
     for (const g of candidateGroups.values()) {
       const key = cardGroupKeyStr(g);
+      if (unknown.has(key)) continue;
       // Set, not concat: a row restored by an earlier conflict can be live in
       // IDB while its delete is still queued, and a duplicated id would fail
       // the server's exact set comparison for no reason.

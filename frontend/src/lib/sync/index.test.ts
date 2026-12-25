@@ -50,6 +50,7 @@ import {
 import { pullSync, pushSync, clearCollectionSync } from '@/lib/account/auth-api';
 import * as estore from './entity-store';
 import * as queue from './mutation-queue';
+import { buildOutbound } from './outbound';
 import { addHeld } from './held-rows';
 import * as cardPrices from '@/lib/collection/card-prices';
 import type { Deck } from '@/store/decks';
@@ -1223,14 +1224,7 @@ describe('card printing-group reject-stale (E129)', () => {
       { copyId: 'c-2', scryfallId: 'S', finish: 'nonfoil' },
       { copyId: 'c-3', scryfallId: 'S', finish: 'nonfoil' }, // new add joining the owned group
     ] as unknown as Array<{ copyId: string; importId?: string }>);
-    mockPush.mockResolvedValueOnce({
-      applied: [{ kind: 'card', id: 'c-3', rev: 6, deletedAt: null }],
-      cursor: 6,
-    });
-    await startSync('user-1');
-    const body = mockPush.mock.calls[0][0] as {
-      cardGroupChecks?: Array<{ scryfallId: string; finish: string; baseline: string[] }>;
-    };
+    const body = await buildOutbound((await queue.peekBatch(10)).map((b) => b.m));
     // c-3 itself (rev 0, unconfirmed) is excluded from its own baseline — only
     // the two already-confirmed copies are asserted.
     expect(body.cardGroupChecks).toEqual([
@@ -1262,15 +1256,7 @@ describe('card printing-group reject-stale (E129)', () => {
     const batch = await queue.peekBatch(10);
     expect(batch[0].m).toMatchObject({ op: 'delete', id: 'c-2', syncedRev: 5 });
 
-    mockPush.mockResolvedValueOnce({
-      applied: [{ kind: 'card', id: 'c-2', rev: 6, deletedAt: 1 }],
-      cursor: 6,
-    });
-    await startSync('user-1');
-    const body = mockPush.mock.calls[0][0] as {
-      deletions: Array<{ kind: string; id: string }>;
-      cardGroupChecks?: Array<{ scryfallId: string; finish: string; baseline: string[] }>;
-    };
+    const body = await buildOutbound((await queue.peekBatch(10)).map((b) => b.m));
     expect(body.deletions).toEqual([{ kind: 'card', id: 'c-2' }]);
     // c-2 is already hard-deleted from live IDB, but the server still holds it:
     // the baseline must describe what the client believed the server had —
@@ -1302,11 +1288,7 @@ describe('card printing-group reject-stale (E129)', () => {
     ] as unknown as Array<{ copyId: string; importId?: string }>);
     const batch = await queue.peekBatch(10);
     expect((batch[0].m as { syncedRev?: number }).syncedRev).toBeUndefined();
-    mockPush.mockResolvedValueOnce({ applied: [], cursor: 5 });
-    await startSync('user-1');
-    const body = mockPush.mock.calls[0][0] as {
-      cardGroupChecks?: Array<{ scryfallId: string; finish: string; baseline: string[] }>;
-    };
+    const body = await buildOutbound((await queue.peekBatch(10)).map((b) => b.m));
     expect(body.cardGroupChecks).toEqual([
       { scryfallId: 'S', finish: 'nonfoil', baseline: ['c-1'] },
     ]);
@@ -1435,20 +1417,33 @@ describe('card printing-group reject-stale (E129)', () => {
     });
     await putHeld('card', rows);
     await persistCardsState([] as Array<{ copyId: string; importId?: string }>);
-    mockPush.mockResolvedValue({ applied: [], cursor: 9 });
-    await startSync('user-1');
+    const muts = (await queue.peekBatch(501)).map((b) => b.m);
 
-    type Body = {
-      cardGroupChecks?: Array<{ scryfallId: string; finish: string; baseline: string[] }>;
-    };
-    const groupS = (call: number) =>
-      (mockPush.mock.calls[call][0] as Body).cardGroupChecks?.find((c) => c.scryfallId === 'S');
+    const groupS = async (from: number, to: number) =>
+      (await buildOutbound(muts.slice(from, to), muts.slice(from))).cardGroupChecks?.find(
+        (c) => c.scryfallId === 'S'
+      )?.baseline;
     // Batch 1 holds only c-000, but the server still holds c-500 too — the
     // assertion has to name both or the group reads stale.
-    expect(groupS(0)?.baseline).toEqual(['c-000', 'c-500']);
-    // Batch 2: c-000 is acked and gone from the server, so it drops out.
-    expect(groupS(1)?.baseline).toEqual(['c-500']);
-    expect(await queue.size()).toBe(0);
+    expect(await groupS(0, 500)).toEqual(['c-000', 'c-500']);
+    // Batch 2: c-000 is sent and gone from the server, so it drops out.
+    expect(await groupS(500, 501)).toEqual(['c-500']);
+  });
+
+  it('a drain of the signed-out queue states no printing checks', async () => {
+    await putHeld('card', [
+      {
+        id: 'c-1',
+        data: { copyId: 'c-1', scryfallId: 'S', finish: 'nonfoil' },
+        rev: 5,
+        syncedRev: 5,
+        deletedAt: null,
+      },
+    ]);
+    await persistCardsState([] as Array<{ copyId: string; importId?: string }>);
+    mockPush.mockResolvedValueOnce({ applied: [], cursor: 5 });
+    await startSync('user-1');
+    expect(mockPush.mock.calls[0][0]).not.toHaveProperty('cardGroupChecks');
   });
 });
 
