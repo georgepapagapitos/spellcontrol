@@ -26,8 +26,15 @@ export function RemoveCopiesDialog({ cardName, total, removalLines, onConfirm, o
   // Remove it put "delete every copy of this printing" one Enter away.
   const [qty, setQty] = useState(1);
   const clamp = (n: number) => Math.max(1, Math.min(total, n));
-  const [openedTotal] = useState(total);
-  // What Remove would take: the count picked, never more than is owned now.
+  // A stack that shrinks under the picked count lowers it for good: if the
+  // stack grows again, the count stays where the person last saw it.
+  const [seenTotal, setSeenTotal] = useState(total);
+  const [stackChanged, setStackChanged] = useState(false);
+  if (seenTotal !== total) {
+    setSeenTotal(total);
+    setStackChanged(true);
+    if (qty > total) setQty(Math.max(1, total));
+  }
   const count = Math.min(qty, total);
   // Raw text mirror of qty — lets the field go blank/mid-edit; the clamp only
   // runs at commit (blur/Enter), not on every keystroke. Resynced from qty
@@ -92,7 +99,7 @@ export function RemoveCopiesDialog({ cardName, total, removalLines, onConfirm, o
           <span className="card-edit-qty-warn">This removes every copy of this printing.</span>
         )}
         <div role="status">
-          {total !== openedTotal && (
+          {stackChanged && (
             <p className="card-edit-stack-changed">
               Stack changed while open: now {total} {total === 1 ? 'copy' : 'copies'}.
             </p>

@@ -14,6 +14,7 @@ import { useCubeStore, type SavedCube } from '@/store/cube';
 import { useToastsStore } from '@/store/toasts';
 import { printingFinishKey } from './collection-mutations';
 import { buildAllocationMap } from './allocations';
+import { remapAllAllocations } from '@/lib/cube/remap-cube-allocations';
 import { holdBindings } from './removal-bindings';
 
 vi.mock('@/lib/sync', async (importOriginal) => ({
@@ -275,6 +276,188 @@ describe('the store removals with an Undo', () => {
     undoToast();
     expect(slotCopies('one')).toEqual(['a']);
     expect(collection().binders[0].pinnedCopyIds).toEqual(['a']);
+  });
+});
+
+describe('one copy, one holder, and only an owned one', () => {
+  const lea = (slotName: string) => ({ ...scry(slotName), id: `sf-${slotName}-LEA` });
+
+  it('fills both decks when an untouched copy is wanted by a slot changed since', async () => {
+    const cards = [
+      { ...card('x', 'Sol Ring', 'LEA'), importId: 'B' },
+      // Spare, and earlier than y: a slot that loses x goes back to y, not this.
+      { ...card('z', 'Sol Ring', 'LEA'), importId: 'B' },
+      { ...card('y', 'Sol Ring', 'LEA'), importId: 'B' },
+      { ...card('q'), importId: 'A' },
+    ];
+    const first = deck('first', [['Sol Ring', 'y']]);
+    first.cards[0].card = lea('Sol Ring');
+    seed({ cards, decks: [first, deck('second', [['Sol Ring', 'x']])] });
+    await collection().deleteImports(['A']);
+    expect(slotCopies('second')).toEqual(['x']);
+    useDecksStore.getState().setCardAllocation('first', 'first-0', null);
+    undoToast();
+    expect([...slotCopies('first'), ...slotCopies('second')]).toEqual(['y', 'x']);
+  });
+
+  it('never gives a slot the copy the Undo takes away again', async () => {
+    seed({
+      cards: [card('a'), card('b')],
+      decks: [deck('one', [['Sol Ring', 'a']]), deck('two', [['Sol Ring', 'b']])],
+    });
+    await collection().clearCards();
+    const undo = [...useToastsStore.getState().toasts].reverse().find((t) => t.onAction)!;
+    await collection().replaceAllCards([card('new')]);
+    remapAllAllocations(collection().cards);
+    expect(slotCopies('one')).toEqual(['new']);
+    undo.onAction!();
+    expect([...slotCopies('one'), ...slotCopies('two')]).toEqual(['a', 'b']);
+  });
+
+  const only = (c: EnrichedCard, importId: string) => ({ ...c, importId });
+
+  it('hands a slot changed since its own choice back when the Undo moved it', async () => {
+    seed({
+      cards: [
+        card('x', 'Sol Ring', 'LEA'),
+        card('y', 'Sol Ring', 'LEA'),
+        card('n', 'Sol Ring', 'LEA'),
+        only(card('q'), 'A'),
+      ],
+      decks: [deck('first', [['Sol Ring', 'x']]), deck('second', [['Sol Ring', 'q']])],
+    });
+    await collection().deleteImports(['A']);
+    useDecksStore.getState().setCardAllocation('first', 'first-0', 'n');
+    undoToast();
+    expect([...slotCopies('first'), ...slotCopies('second')]).toEqual(['n', 'q']);
+  });
+
+  it('gives a slot added since the stand-in when the Undo takes its copy back', async () => {
+    seed({
+      cards: [only(card('a'), 'A'), card('b')],
+      decks: [deck('zero', []), deck('one', [['Sol Ring', 'a']])],
+    });
+    await collection().deleteImports(['A']);
+    useDecksStore.getState().addCard('zero', scry('Sol Ring'));
+    undoToast();
+    expect([...slotCopies('zero'), ...slotCopies('one')]).toEqual(['b', 'a']);
+  });
+
+  it('does not write a copy the slot held that was already gone', () => {
+    seed({ cards: [card('a'), card('b')], decks: [deck('one', [['Sol Ring', 'ghost']])] });
+    const undo = remove(['a']);
+    expect(slotCopies('one')).toEqual(['b']);
+    undo();
+    expect(slotCopies('one')).toEqual(['b']);
+  });
+
+  it('does not write a pin that names no copy', () => {
+    const cards = [card('a'), card('b', 'Forest')];
+    const b = binder(cards, { pinnedCopyIds: ['b'] });
+    seed({ cards, binders: [{ ...b, pinnedCopyIds: ['b', 'ghost'] }] });
+    const undo = remove(['a']);
+    useCollectionStore.setState({
+      binders: [{ ...collection().binders[0], pinnedCopyIds: ['b', 'ghost'] }],
+    });
+    undo();
+    expect(collection().binders[0].pinnedCopyIds).toEqual(['b']);
+  });
+
+  it('keeps the printing a slot the removal left alone was holding', () => {
+    seed({
+      cards: [card('x', 'Sol Ring', 'LEA'), card('q')],
+      decks: [deck('one', [['Sol Ring', 'x']])],
+    });
+    const undo = remove(['q']);
+    undo();
+    expect(slotCopies('one')).toEqual(['x']);
+  });
+
+  it('keeps a pin added since on a list the removal left alone', () => {
+    const cards = [card('a'), card('x', 'Forest'), card('y', 'Opt')];
+    seed({ cards, binders: [binder(cards, { pinnedCopyIds: ['x'] })] });
+    const undo = remove(['a']);
+    useCollectionStore.getState().pinCardToBinder('b', 'y');
+    undo();
+    expect(collection().binders[0].pinnedCopyIds).toEqual(['x', 'y']);
+  });
+
+  it('gives a pin its copy back beside one pinned since', () => {
+    const cards = [card('a'), card('b'), card('c')];
+    seed({ cards, binders: [binder(cards, { pinnedCopyIds: ['a'] })] });
+    const undo = remove(['a']);
+    useCollectionStore.getState().pinCardToBinder('b', 'c');
+    undo();
+    expect(collection().binders[0].pinnedCopyIds).toEqual(['a', 'c']);
+  });
+
+  it('writes a seat that takes over the copy a later slot gives up', () => {
+    seed({
+      cards: [card('a'), card('b')],
+      decks: [
+        deck('one', [['Sol Ring', 'b']]),
+        deck('two', [], { commander: scry('Sol Ring'), commanderAllocatedCopyId: 'a' }),
+      ],
+    });
+    const undo = remove(['a', 'b']);
+    undo();
+    expect(slotCopies('one')).toEqual(['b']);
+    expect(deckById('two').commanderAllocatedCopyId).toBe('a');
+  });
+
+  it('finds a cube pick by its card after the picks are renumbered', () => {
+    seed({
+      cards: [card('a'), card('f', 'Forest')],
+      cubes: [
+        cube([
+          ['Sol Ring', 'a'],
+          ['Forest', 'f'],
+        ]),
+      ],
+    });
+    const undo = remove(['a', 'f']);
+    const kept = useCubeStore.getState().saved[0].picks[1];
+    useCubeStore.getState().updateSaved('cube', { picks: [{ ...kept, slotId: '0' }] });
+    undo();
+    expect(pickCopies()).toEqual(['f']);
+  });
+});
+
+describe('two removals undone oldest first', () => {
+  const three = () => [card('a'), card('b'), card('c')];
+
+  it('ends on the copy the slot started with', () => {
+    seed({ cards: three(), decks: [deck('one', [['Sol Ring', 'a']])] });
+    const first = remove(['a']);
+    const second = remove(['b']);
+    expect(slotCopies('one')).toEqual(['c']);
+    first();
+    second();
+    expect(slotCopies('one')).toEqual(['a']);
+  });
+
+  it('ends on the pin the binder started with', () => {
+    const cards = three();
+    seed({ cards, binders: [binder(cards, { pinnedCopyIds: ['a'] })] });
+    const first = remove(['a']);
+    const second = remove(['b']);
+    expect(collection().binders[0].pinnedCopyIds).toEqual(['c']);
+    first();
+    second();
+    expect(collection().binders[0].pinnedCopyIds).toEqual(['a']);
+  });
+
+  it('leaves a choice made between the two Undos', () => {
+    seed({
+      cards: [...three(), card('n', 'Sol Ring', 'LEA')],
+      decks: [deck('one', [['Sol Ring', 'a']])],
+    });
+    const first = remove(['a']);
+    const second = remove(['b']);
+    first();
+    useDecksStore.getState().setCardAllocation('one', 'one-0', 'n');
+    second();
+    expect(slotCopies('one')).toEqual(['n']);
   });
 });
 

@@ -83,4 +83,22 @@ describe('RemoveCopiesDialog when the stack shrinks while open (E1242)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove 2' }));
     expect(onConfirm).toHaveBeenCalledWith(2);
   });
+
+  it('never raises the count again when the stack grows back, and keeps the notice', () => {
+    const dialog = (total: number) => (
+      <RemoveCopiesDialog
+        cardName="Sol Ring"
+        total={total}
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />
+    );
+    const { rerender } = render(dialog(4));
+    const increase = screen.getByRole('button', { name: 'Increase' });
+    for (let i = 0; i < 3; i++) fireEvent.click(increase);
+    rerender(dialog(2));
+    rerender(dialog(4));
+    expect(screen.getByRole('button', { name: 'Remove 2' })).toBeTruthy();
+    expect(screen.getByText(/now 4 copies/)).toBeTruthy();
+  });
 });

@@ -30,6 +30,8 @@ const SEATS = [
 /** A deck slot, commander seat or cube pick, and the copy it holds. */
 interface Claim {
   copy: string | null;
+  /** The card's name: only a copy of it can stand in. */
+  name: string;
   /** What must not have changed for the copy to go back. */
   card: string;
   at:
@@ -45,6 +47,7 @@ function readClaims(): Map<string, Claim> {
       for (const c of deck[zone] ?? []) {
         out.set(`${deck.id}|${c.slotId}`, {
           copy: c.allocatedCopyId ?? null,
+          name: c.card.name,
           card: `${c.card.id}|${!!c.proxy}|${!!c.released}`,
           at: { kind: 'slot', deckId: deck.id, slotId: c.slotId },
         });
@@ -55,6 +58,7 @@ function readClaims(): Map<string, Claim> {
       if (!card) continue;
       out.set(`${deck.id}|${s.seat}`, {
         copy: deck[s.copy] ?? null,
+        name: card.name,
         card: `${card.id}|${!!deck[s.released]}`,
         at: { kind: 'seat', deckId: deck.id, seat: s.seat },
       });
@@ -71,6 +75,7 @@ function readClaims(): Map<string, Claim> {
       seen.set(name, n + 1);
       out.set(`${cube.id}|${name}|${n}`, {
         copy: p.allocatedCopyId,
+        name: p.card.name,
         card: '',
         at: { kind: 'pick', cubeId: cube.id, slotId: p.slotId, finishKey: p.printingFinishKey },
       });
@@ -127,7 +132,6 @@ function mergeRefs(
       ids.splice(Math.min(index, ids.length), 0, id);
       return;
     }
-    if (count(now.keys, key) > count(after.keys, key)) return;
     const at = ids.findIndex((other) => substitutes.includes(other) && keyOf(other) === key);
     if (at >= 0) ids[at] = id;
   });
@@ -137,7 +141,7 @@ function mergeRefs(
 function writeClaims(
   target: ReadonlyMap<string, string | null>,
   live: Map<string, Claim>,
-  cards: readonly EnrichedCard[]
+  cards: ReadonlyMap<string, EnrichedCard>
 ): void {
   const slots = new Map<string, { slotId: string; copyId: string | null }[]>();
   for (const [key, copy] of target) {
@@ -155,7 +159,7 @@ function writeClaims(
     } else {
       const { saved, updateSaved } = useCubeStore.getState();
       const cube = saved.find((c) => c.id === at.cubeId);
-      const restored = cards.find((c) => c.copyId === copy);
+      const restored = copy ? cards.get(copy) : undefined;
       if (!cube) continue;
       updateSaved(at.cubeId, {
         picks: cube.picks.map((p) =>
@@ -173,6 +177,44 @@ function writeClaims(
   for (const [deckId, binds] of slots) useDecksStore.getState().setCardAllocations(deckId, binds);
 }
 
+/** What every holder had on each side of one removal. */
+interface Held {
+  claims: { before: Map<string, Claim>; after: Map<string, Claim> };
+  refs: { before: Map<string, Refs>; after: Map<string, Refs> };
+}
+
+// Removals not undone yet, oldest first.
+// ponytail: the last 10; an Undo further back misses the hand-down below.
+const pending: Held[] = [];
+
+/**
+ * Undone out of order, a holder has moved on: a later removal took it from the
+ * stand-in the earlier one left. Give that later Undo the earlier starting
+ * point, so it ends where the holder began.
+ */
+function handDown<V>(
+  undone: { before: Map<string, V>; after: Map<string, V> },
+  later: readonly { before: Map<string, V>; after: Map<string, V> }[],
+  atUndo: ReadonlyMap<string, V>,
+  same: (a: V, b: V) => boolean
+): void {
+  for (const [key, left] of undone.after) {
+    const was = undone.before.get(key);
+    if (was === undefined || same(was, left)) continue;
+    let value = left;
+    let first: (typeof later)[number] | undefined;
+    for (const next of later) {
+      const from = next.before.get(key);
+      const to = next.after.get(key);
+      if (from === undefined || to === undefined || same(from, to) || !same(from, value)) continue;
+      first ??= next;
+      value = to;
+    }
+    const held = atUndo.get(key);
+    if (first && held !== undefined && same(held, value)) first.before.set(key, was);
+  }
+}
+
 /**
  * Call before a write that removes copies, then call the result straight after
  * it. What that returns is the Undo: give it the write that brings the copies
@@ -183,56 +225,94 @@ export function holdBindings(store: BinderStore) {
   const refsBefore = readRefs(store.getState().binders);
 
   return () => {
-    const claimsAfter = readClaims();
-    const refsAfter = readRefs(store.getState().binders);
+    const held: Held = {
+      claims: { before: claimsBefore, after: readClaims() },
+      refs: { before: refsBefore, after: readRefs(store.getState().binders) },
+    };
+    pending.push(held);
+    if (pending.length > 10) pending.shift();
 
     return (putBack: () => void): void => {
       const claimsAtUndo = readClaims();
       const refsAtUndo = readRefs(store.getState().binders);
+      const at = pending.indexOf(held);
+      if (at >= 0) {
+        const later = pending.splice(at).slice(1);
+        pending.push(...later);
+        handDown(
+          held.claims,
+          later.map((h) => h.claims),
+          claimsAtUndo,
+          (a, b) => a.copy === b.copy && a.card === b.card
+        );
+        handDown(
+          held.refs,
+          later.map((h) => h.refs),
+          refsAtUndo,
+          (a, b) => sameIds(a.ids, b.ids)
+        );
+      }
       withAllocationHealDeferred(() => {
         putBack();
-        restoreClaims(claimsBefore, claimsAfter, claimsAtUndo, store.getState().cards);
-        restoreRefs(store, refsBefore, refsAfter, refsAtUndo);
+        restoreClaims(held.claims, claimsAtUndo, store.getState().cards);
+        restoreRefs(store, held.refs.before, held.refs.after, refsAtUndo);
       });
     };
   };
 }
 
 function restoreClaims(
-  before: Map<string, Claim>,
-  after: Map<string, Claim>,
+  { before, after }: Held['claims'],
   atUndo: Map<string, Claim>,
   cards: readonly EnrichedCard[]
 ): void {
   const live = readClaims();
-  const target = new Map<string, string | null>();
-  const reverts = new Map<string, string | null>();
+  const owned = new Map(cards.map((c) => [c.copyId, c]));
+  // What each holder nothing has changed since the removal gets back.
+  const restored = new Map<string, string | null>();
   for (const [key, claim] of live) {
     const was = before.get(key);
     const left = after.get(key);
     const held = atUndo.get(key);
-    target.set(key, claim.copy);
     if (!was || !left || !held) continue;
-    if (was.copy === left.copy) {
-      // The removal left it alone, so bringing the copies back must too.
-      if (held.copy === was.copy) target.set(key, held.copy);
-    } else if (held.copy === left.copy && held.card === left.card && claim.card === left.card) {
-      reverts.set(key, was.copy);
-    }
+    if (held.copy !== left.copy || held.card !== left.card || claim.card !== left.card) continue;
+    if (was.copy === null || owned.has(was.copy)) restored.set(key, was.copy);
   }
   // A copy something else took up since the removal stays where it is.
   const takenSince = new Set(
-    [...atUndo].flatMap(([key, c]) => (!reverts.has(key) && c.copy ? [c.copy] : []))
+    [...live.keys()].flatMap((key) => {
+      const copy = restored.has(key) ? null : atUndo.get(key)?.copy;
+      return copy ? [copy] : [];
+    })
   );
-  for (const [key, copy] of reverts) if (copy && takenSince.has(copy)) reverts.delete(key);
-  const wanted = new Set(reverts.values());
-  for (const [key, copy] of target) {
-    if (!reverts.has(key) && copy && wanted.has(copy)) {
-      target.set(key, atUndo.get(key)?.copy ?? null);
+  for (const [key, copy] of restored) if (copy && takenSince.has(copy)) restored.delete(key);
+
+  // One copy, one holder, settled before anything is written: whoever the
+  // write above handed a copy that is going back gets another one.
+  const wanted = new Set(restored.values());
+  const target = new Map<string, string | null>();
+  const used = new Set<string>();
+  const displaced: [string, Claim][] = [];
+  for (const [key, claim] of live) {
+    const back = restored.get(key);
+    const copy = back !== undefined ? back : claim.copy;
+    if (back === undefined && copy && wanted.has(copy)) displaced.push([key, claim]);
+    else {
+      target.set(key, copy);
+      if (copy) used.add(copy);
     }
   }
-  for (const [key, copy] of reverts) target.set(key, copy);
-  writeClaims(target, live, cards);
+  for (const [key, claim] of displaced) {
+    const fits = (id: string | null | undefined): id is string =>
+      !!id && !used.has(id) && owned.get(id)?.name === claim.name;
+    const spare =
+      [atUndo.get(key)?.copy, before.get(key)?.copy].find(fits) ??
+      cards.find((c) => fits(c.copyId))?.copyId ??
+      null;
+    target.set(key, spare);
+    if (spare) used.add(spare);
+  }
+  writeClaims(target, live, owned);
 }
 
 function restoreRefs(
