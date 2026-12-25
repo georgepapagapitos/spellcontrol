@@ -5,6 +5,7 @@
 
 import type { Utilization } from './engine-helpers';
 import type { SimCard } from './opening-hand-sim';
+import type { ManaGate } from './gates';
 import type { CostReducer } from './reducers';
 import type { SpendRestriction } from './spend';
 
@@ -78,6 +79,14 @@ export type LandEntry =
   | { kind: 'reveal'; types: ManaMask }
   /** "unless you control a legendary creature". */
   | { kind: 'legendary' }
+  /** "If you control two or more other lands, it enters tapped" (Den of the Bugbear). Deck page only. */
+  | { kind: 'early' }
+  /** "you may reveal an Elf card from your hand" (Gilt-Leaf Palace). Deck page only. */
+  | { kind: 'revealTribe'; tribe: string }
+  /** "unless you control three or more other Islands". Deck page only. */
+  | { kind: 'typed'; types: ManaMask; count: number }
+  /** "unless your opponents control eight or more lands". Deck page only. */
+  | { kind: 'table'; count: number }
   | { kind: 'conditional' };
 
 /** A library search that puts lands onto the battlefield (a fetch land, Cultivate). */
@@ -120,6 +129,8 @@ export interface LandFace {
   /** Its mana ability needs this many lands in play (Temple of the False God: 5). 0 = none. */
   minLands: number;
   choice: ManaChoice | null;
+  /** Mana that needs something else first (`./gates.ts`). Deck page only. */
+  gate?: ManaGate;
 }
 
 /** What casting a nonland card does to the mana supply. */
@@ -132,6 +143,8 @@ export type RampEffect =
       /** Doesn't untap (Mana Vault): its units are spent once. */
       oneShot: boolean;
       choice: ManaChoice | null;
+      /** In-play bits it waits for (Mox Amber). Deck page only. */
+      needs?: number;
     }
   /** Puts lands from the library onto the battlefield (Cultivate, Wood Elves). */
   | { kind: 'search'; search: LandSearch; sacrificeLand: boolean }
@@ -195,6 +208,8 @@ export interface ManaCard {
   legendaryCreature: boolean;
   /** Legendary front face (a "legendary spells" restriction reads it). */
   legendary: boolean;
+  /** Has devoid (a "spell with devoid" restriction reads it). */
+  devoid?: boolean;
   /**
    * Mana that carries a spend restriction ("Spend this mana only to cast Myr
    * spells") or a cost the goldfish can't always pay (Springleaf Drum's other
@@ -292,6 +307,14 @@ export interface ManaSimOptions {
   drawOnTurnOne?: boolean;
   /** Opponents at the table (bond lands). Default 3. */
   opponents?: number;
+  /**
+   * The deck page's readings, which the deck generator leaves off: restricted
+   * mana is counted card by card (`./restricted.ts`), and a land search takes
+   * a random copy, not the one about to be drawn.
+   */
+  deckPage?: boolean;
+  /** With `deckPage`, the card behind each of `probes`, in order. */
+  probeCards?: readonly ManaCard[];
 }
 
 /** Castability of one cost across the simulated games. Rates are 0–1; null when never measurable. */

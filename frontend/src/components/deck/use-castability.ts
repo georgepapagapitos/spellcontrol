@@ -54,5 +54,6 @@ export function useCastability(
 
   const usable =
     library.length > 0 && (result?.key === key || (!!owner && result?.owner === owner));
-  return usable && result && result.report.measured > 0 ? result.report : null;
+  const report = usable ? result?.report : null;
+  return report && (report.measured > 0 || report.leftOut) ? report : null;
 }

@@ -38,6 +38,29 @@ function report(over: Partial<CastabilityReport> = {}): CastabilityReport {
 }
 
 describe('DeckCastability', () => {
+  it('claims neither "every" nor "N of N" once a spell was left out', () => {
+    const clean = report({ under: [], atBar: [], tightSymbol: null, measured: 3 });
+    const { rerender } = render(<DeckCastability report={{ ...clean, leftOut: 3 }} owner />);
+    expect(screen.getByText('3 scored')).toBeTruthy();
+    expect(screen.getByText(/The 3 spells scored have their colors on curve/)).toBeTruthy();
+    expect(screen.queryByText(/Every spell|of 3 pass/)).toBeNull();
+    // A color only the skipped spells want: no pass line, and no advice.
+    rerender(<DeckCastability report={{ ...clean, leftOut: 2, starved: ['U'] }} owner />);
+    expect(screen.queryByText(/tight color|Add blue/)).toBeNull();
+    expect(screen.queryByText(/colors on curve\./)).toBeNull();
+  });
+
+  it('says how many spells were not scored, and nothing when none were', () => {
+    const { rerender } = render(<DeckCastability report={report({ leftOut: 3 })} owner />);
+    expect(
+      screen.getByText(/3 spells aren't scored: what you pay for them varies \(X, convoke/)
+    ).toBeTruthy();
+    rerender(<DeckCastability report={report({ leftOut: 1 })} owner />);
+    expect(screen.getByText(/1 spell isn't scored: what you pay for it varies/)).toBeTruthy();
+    rerender(<DeckCastability report={report({ leftOut: 0 })} owner />);
+    expect(screen.queryByText(/scored/)).toBeNull();
+  });
+
   it('gives the owner the facts, card by card, and no advice', () => {
     render(<DeckCastability report={report()} owner />);
     expect(document.body.textContent).not.toMatch(/tight color|Add red|short|▾/);

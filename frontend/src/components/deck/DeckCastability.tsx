@@ -36,7 +36,7 @@ export function DeckCastability({
 }): JSX.Element {
   const titleId = useId();
   const [showAll, setShowAll] = useState(false);
-  const { under, atBar, measured, average } = report;
+  const { under, atBar, measured, average, starved, leftOut = 0 } = report;
   const limit = owner ? OWNER_ROWS : VISITOR_ROWS;
   const shown = showAll ? under : under.slice(0, limit);
   const whose = owner ? 'your' : "this deck's";
@@ -48,24 +48,33 @@ export function DeckCastability({
           Castable on curve
           <InfoTip
             label="castable on curve"
-            text="Odds of having the right colors on a card's turn, when you have the mana. The bar is Frank Karsten's: 89% plus the mana value."
+            text="Odds of having the right colors for a card's printed cost on its turn, when you have the mana. The bar is Frank Karsten's: 89% plus the mana value."
           />
         </h5>
-        <span className="deck-castability-count">
-          {under.length === 0
-            ? `${measured} ${measured === 1 ? 'spell' : 'spells'}`
-            : `${under.length} under the bar`}
-        </span>
+        {(under.length > 0 || measured > 0) && (
+          <span className="deck-castability-count">
+            {under.length > 0
+              ? `${under.length} under the bar`
+              : `${measured} ${leftOut ? 'scored' : measured === 1 ? 'spell' : 'spells'}`}
+          </span>
+        )}
       </div>
 
       {under.length === 0 ? (
-        <p className="deck-castability-clear">
-          <span className="deck-castability-pass" aria-hidden="true">
-            ✓{' '}
-          </span>
-          Every spell has its colors on curve.
-          {average !== null && ` ${pct(average)}% on average.`}
-        </p>
+        starved.length === 0 &&
+        measured > 0 && (
+          <p className="deck-castability-clear">
+            <span className="deck-castability-pass" aria-hidden="true">
+              ✓{' '}
+            </span>
+            {!leftOut
+              ? 'Every spell has its colors on curve.'
+              : measured === 1
+                ? 'The spell scored has its colors on curve.'
+                : `The ${measured} spells scored have their colors on curve.`}
+            {average !== null && ` ${pct(average)}% on average.`}
+          </p>
+        )
       ) : (
         <>
           {average !== null && (
@@ -107,6 +116,8 @@ export function DeckCastability({
       <p className="deck-castability-scope">
         Over {report.games.toLocaleString('en-US')} goldfish games.
         {costChangedBy && ` ${costChangedBy}'s cost changes aren't counted.`}
+        {leftOut > 0 &&
+          ` ${leftOut === 1 ? "1 spell isn't" : `${leftOut} spells aren't`} scored: what you pay for ${leftOut === 1 ? 'it' : 'them'} varies (X, convoke, delve and other cost cuts).`}
       </p>
     </section>
   );

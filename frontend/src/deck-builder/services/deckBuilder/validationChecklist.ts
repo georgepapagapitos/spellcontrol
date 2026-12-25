@@ -187,7 +187,7 @@ export function buildValidationChecklist(input: ValidationInput): ValidationResu
       id: 'colors',
       label: 'Mana colors',
       status: missing.length ? 'fail' : 'pass',
-      detail: missing.length ? `no ${missing.join(' or ')} source` : 'every color has a source',
+      detail: missing.length ? `no ${missing.join(' or ')} source` : 'each color can be made',
     });
   }
 

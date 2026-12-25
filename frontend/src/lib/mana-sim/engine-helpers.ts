@@ -39,6 +39,8 @@ export interface LandPerm {
   ready: number;
   /** Played as a land drop (a fetch's land counts); false = put in by a ramp spell. */
   fromDrop: boolean;
+  /** Restricted mana: the source's bit. */
+  bit?: number;
 }
 
 /** A rock, dork or other nonland mana permanent. */
@@ -48,6 +50,11 @@ export interface SourcePerm {
   oneShot: boolean;
   /** One-shot units not yet spent. */
   left: number;
+  /** Restricted mana: the source's bit and the units any other card gets. */
+  bit?: number;
+  alt?: ManaMask[];
+  /** In-play bits its mana waits for (`./gates.ts`). */
+  needs?: number;
 }
 
 /** A fetch in hand, for the re-chosen-drops supply. */
@@ -84,6 +91,18 @@ export function withoutOne(order: readonly number[], ids: readonly number[]): nu
     if (at >= 0) rest.splice(at, 1);
   }
   return rest;
+}
+
+/**
+ * Take one copy of `id` out of `order[from..]`, chosen by `roll` (0 to 1) and
+ * not by where it sits. Removing the FIRST copy, the one about to be drawn,
+ * made a searched-for basic all but vanish from the next draws. A random copy
+ * leaves the rest uniformly ordered, which is what the search's shuffle does.
+ */
+export function takeCopy(order: number[], from: number, id: number, roll: number): void {
+  const at: number[] = [];
+  for (let i = order.indexOf(id, from); i >= 0; i = order.indexOf(id, i + 1)) at.push(i);
+  order.splice(at[Math.floor(roll * at.length)], 1);
 }
 
 /** A fresh counter for one cost measured on one turn. */

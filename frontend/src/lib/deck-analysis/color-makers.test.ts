@@ -9,6 +9,7 @@ import raw from '@/test-fixtures/verdict-decks.json';
 import { buildManaData } from './build-mana-data';
 import { analyzeCastability } from './castability';
 import { couldMakeColor } from './color-makers';
+import { buildValidationChecklist } from '@/deck-builder/services/deckBuilder/validationChecklist';
 
 const CARDS = fixture as unknown as Record<string, ScryfallCard>;
 /** As an old saved deck holds it: no `produced_mana`. */
@@ -99,5 +100,37 @@ describe('the unsourced colors line', () => {
         expect(`${deck.id} ${color} ${manaProduction.counts[color]}`).toBe(`${deck.id} ${color} 0`);
       }
     }
+  });
+});
+
+describe('a color only the unscored spells want', () => {
+  const delve = (name: string, mana_cost: string) =>
+    ({
+      name,
+      mana_cost,
+      cmc: 8,
+      type_line: 'Sorcery',
+      oracle_text: 'Delve\nDraw three cards.',
+      keywords: ['Delve'],
+    }) as unknown as ScryfallCard;
+  const mountain = {
+    name: 'Mountain',
+    type_line: 'Basic Land \u2014 Mountain',
+    oracle_text: '({T}: Add {R}.)',
+    produced_mana: ['R'],
+    cmc: 0,
+  } as unknown as ScryfallCard;
+  const deck = [
+    delve('Treasure Cruise', '{7}{U}'),
+    delve('Dig Through Time', '{6}{U}{U}'),
+    ...Array.from({ length: 60 }, () => mountain),
+  ];
+
+  it('still fails the colors check when nothing makes it', () => {
+    const report = analyzeCastability([], deck);
+    expect(report.measured).toBe(0);
+    expect(report.unsourced).toEqual(['U']);
+    const checks = buildValidationChecklist({ cards: deck, unsourcedColors: ['blue'] }).checks;
+    expect(checks.find((c) => c.id === 'colors')?.status).toBe('fail');
   });
 });
