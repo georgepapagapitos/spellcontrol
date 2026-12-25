@@ -431,7 +431,7 @@ async function projectAndRespond(
     return res.json({ kind: 'list' as const, data: projected });
   }
   if (share.kind === 'binder') {
-    const setMap = await setMapForBinder(data.binders, share.resourceId);
+    const { setMap, incomplete } = await setMapForBinder(data.binders, share.resourceId);
     // decks/cubes are loaded for a binder share only when a Spare copies rule
     // needs them (see loadShareContext); otherwise they're empty and unread.
     const projected = projectBinder(
@@ -445,6 +445,7 @@ async function projectAndRespond(
     if (!projected) {
       return res.status(404).json({ error: 'Share not found.' });
     }
+    if (incomplete) res.set('Cache-Control', 'no-store');
     return res.json({ kind: 'binder' as const, data: projected });
   }
   if (share.kind === 'cube') {

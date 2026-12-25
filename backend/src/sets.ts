@@ -1,6 +1,8 @@
 /**
- * Fetches Scryfall's full set list (~800 sets, small payload) and caches it in memory.
- * Refreshes once per TTL window. Concurrent calls share a single in-flight request.
+ * Scryfall's full set list (~800 sets, small payload). The last good list is
+ * served at once, from memory or from the SQLite card cache after a restart,
+ * and refreshed in the background once it is older than the TTL. Only a
+ * process that has never held a list waits on Scryfall, and only briefly.
  */
 
 import {
@@ -8,6 +10,8 @@ import {
   SCRYFALL_PAGED_FETCH_TIMEOUT_MS,
   SCRYFALL_USER_AGENT,
 } from './scryfall';
+import { getScryfallCache } from './scryfall-cache';
+import { logger } from './logger';
 import { normalizeImageUris } from '@spellcontrol/deck-metrics';
 
 interface ScryfallSet {
@@ -37,23 +41,76 @@ export type SetMap = Record<string, SetSummary>;
 const TTL_MS = 24 * 60 * 60 * 1000;
 const SCRYFALL_SETS_URL = 'https://api.scryfall.com/sets';
 
+/** After a failed refresh, how long before Scryfall is asked again. */
+const SET_LIST_RETRY_MS = 60_000;
+/** The longest a read waits when no list has ever been loaded. */
+const SET_LIST_COLD_WAIT_MS = 3_000;
+
 let cached: { at: number; map: SetMap } | null = null;
 let inFlight: Promise<SetMap> | null = null;
+let retryAt = 0;
 
+/**
+ * Rejects only when no list has ever been loaded and Scryfall does not answer
+ * within {@link SET_LIST_COLD_WAIT_MS}. The request itself keeps going, so a
+ * slow answer is there for the next caller.
+ */
 export async function getSetMap(): Promise<SetMap> {
-  if (cached && Date.now() - cached.at < TTL_MS) return cached.map;
-  if (inFlight) return inFlight;
+  cached ??= loadStoredSetMap();
+  if (cached) {
+    // The catch is for the unhandled rejection; refreshSetMap already logged.
+    if (Date.now() - cached.at >= TTL_MS) refreshSetMap()?.catch(() => {});
+    return cached.map;
+  }
+  const pending = refreshSetMap();
+  if (!pending) throw new Error('The set list is unavailable.');
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error('Timed out waiting for the set list.')),
+      SET_LIST_COLD_WAIT_MS
+    );
+  });
+  return Promise.race([pending, deadline]).finally(() => clearTimeout(timer));
+}
 
+/** The one refresh in flight, a new one, or null while backing off. */
+function refreshSetMap(): Promise<SetMap> | null {
+  if (inFlight) return inFlight;
+  if (Date.now() < retryAt) return null;
   inFlight = fetchSetMap()
     .then((map) => {
       cached = { at: Date.now(), map };
+      storeSetMap(cached);
       return map;
+    })
+    .catch((err: unknown) => {
+      retryAt = Date.now() + SET_LIST_RETRY_MS;
+      logger.warn('[sets] set list refresh failed:', err);
+      throw err;
     })
     .finally(() => {
       inFlight = null;
     });
-
   return inFlight;
+}
+
+function loadStoredSetMap(): { at: number; map: SetMap } | null {
+  try {
+    const row = getScryfallCache().getSetList();
+    return row ? { at: row.cachedAt, map: JSON.parse(row.data) as SetMap } : null;
+  } catch (err) {
+    logger.warn('[sets] could not read the stored set list:', err);
+    return null;
+  }
+}
+
+function storeSetMap({ at, map }: { at: number; map: SetMap }): void {
+  try {
+    getScryfallCache().setSetList(JSON.stringify(map), at);
+  } catch (err) {
+    logger.warn('[sets] could not store the set list:', err);
+  }
 }
 
 async function fetchSetMap(): Promise<SetMap> {
@@ -68,6 +125,8 @@ async function fetchSetMap(): Promise<SetMap> {
     throw new Error(`Scryfall /sets returned HTTP ${response.status}`);
   }
   const json = (await response.json()) as ScryfallSetsResponse;
+  // An empty list is a broken answer: never let it replace the last good one.
+  if (!json.data?.length) throw new Error('Scryfall /sets returned no sets');
   const map: SetMap = {};
   for (const s of json.data) {
     const code = s.code.toUpperCase();

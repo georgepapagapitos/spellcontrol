@@ -9,6 +9,7 @@ export default defineConfig({
     globals: true,
     include: ['src/**/*.test.ts'],
     globalSetup: ['./vitest.global-setup.ts'],
+    setupFiles: ['./src/test-fetch-guard.ts'],
     // Every test here talks to a real Postgres and many register users through
     // bcrypt. Vitest's 5s default is comfortable for a single file and too
     // tight for the full suite across parallel workers on a loaded machine —
@@ -24,6 +25,7 @@ export default defineConfig({
         'src/server.ts',
         // Test infrastructure — only loaded by other tests, never shipped.
         'src/test-helpers.ts',
+        'src/test-fetch-guard.ts',
         // Pure type / table declarations; v8 reports them as 0% even though
         // they have no executable code in the build output.
         'src/db/schema.ts',

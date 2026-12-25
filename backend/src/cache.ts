@@ -92,6 +92,11 @@ export class ScryfallCache {
         cached_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_lookups_cached_at ON card_lookups(cached_at);
+      CREATE TABLE IF NOT EXISTS set_list (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        data TEXT NOT NULL,
+        cached_at INTEGER NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS card_rulings (
         scryfall_id TEXT PRIMARY KEY,
         data TEXT NOT NULL,
@@ -946,6 +951,19 @@ export class ScryfallCache {
     } catch (err) {
       logger.error('[cache] setRulings failed, rulings will not be cached:', err);
     }
+  }
+
+  /** The last good Scryfall set list (sets.ts), whatever its age. */
+  getSetList(): { data: string; cachedAt: number } | null {
+    const row = this.db.prepare('SELECT data, cached_at FROM set_list WHERE id = 1').get() as
+      { data: string; cached_at: number } | undefined;
+    return row ? { data: row.data, cachedAt: row.cached_at } : null;
+  }
+
+  setSetList(data: string, cachedAt: number): void {
+    this.db
+      .prepare('INSERT OR REPLACE INTO set_list (id, data, cached_at) VALUES (1, ?, ?)')
+      .run(data, cachedAt);
   }
 
   stats(): { total: number; fresh: number } {
