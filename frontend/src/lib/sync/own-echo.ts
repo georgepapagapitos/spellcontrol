@@ -42,6 +42,17 @@ export function forgetStoresRead(): void {
 }
 
 /**
+ * Whether another tab has written a synced store since the stores were read. Its
+ * edit is then on the device and not here, and no pull need deliver it: it may
+ * still be unsent. A save made from these stores would write over it.
+ */
+export async function movedByOthers(): Promise<boolean> {
+  if (!readAt) return false;
+  const now = await estore.readWriterMarks();
+  return estore.SYNCED_KINDS.some((kind) => othersWrote(readAt?.[kind], now[kind]));
+}
+
+/**
  * What follows every read of the device into the stores: copy claims that the
  * cards no longer back are re-matched, and saved like any other deck write.
  */

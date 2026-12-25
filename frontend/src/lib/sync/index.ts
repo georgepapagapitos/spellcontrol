@@ -63,8 +63,14 @@ import {
 } from './held-rows';
 import { applyPushResult, applyServerRows, type Driver } from './server-answers';
 import { listenToTabs, stopListeningToTabs, tellTabs, type TabMessage } from './tab-messages';
-import { storeRows } from './store-rows';
-import { afterStoresRead, forgetStoresRead, noteStoresReread, watchStores } from './own-echo';
+import { storeLists, storeRows } from './store-rows';
+import {
+  afterStoresRead,
+  forgetStoresRead,
+  movedByOthers,
+  noteStoresReread,
+  watchStores,
+} from './own-echo';
 
 /**
  * Whether a mutation should go to the durable IDB outbox + debounced drain
@@ -1235,10 +1241,17 @@ async function pull(): Promise<boolean> {
 
     // Stores read mid-pull are re-read even if this pull brought nothing new:
     // the corrections that waited for the whole account run on that read.
-    if (appliedAny || storesReadPartial() || unhydratedIds.size > 0) {
+    // Another tab's edit may be on the device and not yet on the server, so the
+    // pull brings nothing for it (own-echo.ts movedByOthers).
+    const owed = appliedAny || storesReadPartial() || unhydratedIds.size > 0;
+    // Taken before the check below, to tell an edit made from here on.
+    const unlessEdited = owed ? undefined : await storeLists();
+    if (owed || (await movedByOthers())) {
       // Stores that already show the device (this tab's own edits coming back)
       // are not rebuilt: that would redraw every screen (E1209, own-echo.ts).
-      if (!(await alreadyShown?.())) await rehydrateStoresFromIdb(epoch);
+      if (!(await alreadyShown?.())) {
+        await rehydrateStoresFromIdb(epoch, false, undefined, unlessEdited);
+      }
     }
     broadcastCursor();
     pullError = false;
@@ -1693,7 +1706,35 @@ function onOnline(): void {
 function onOffline(): void {
   setOnline(false);
 }
+/**
+ * Read another tab's saves before the person edits here. From the device, so it
+ * needs no pull: one that is slow, fails or is throttled leaves this tab behind.
+ * Focus and visibility both fire on a tab switch; they share one check.
+ */
+let catchingUp: Promise<void> | null = null;
+async function readIfOthersWrote(): Promise<void> {
+  // Taken first: an edit made from here on is told by it.
+  const before = await storeLists();
+  // A pull that is running asks the same when it ends.
+  if (!(await movedByOthers()) || pullingEpoch !== null || hydrationSuspendDepth > 0) return;
+  if (!(await estore.confirmDeviceSession())) return;
+  await rehydrateStoresFromIdb(currentWipeEpoch(), false, undefined, before);
+}
+function catchUpWithTabs(): Promise<void> {
+  return (catchingUp ??= readIfOthersWrote()
+    .catch((err: unknown) => logger.warn('[sync] could not check for another tab’s changes:', err))
+    .finally(() => {
+      catchingUp = null;
+    }));
+}
+
 function onFocus(): void {
+  // Before the pull, which may be slow to answer.
+  void catchUpWithTabs().then(pullOnFocus);
+}
+function pullOnFocus(): void {
+  // Signed out while the check ran.
+  if (!listenersAttached) return;
   const now = Date.now();
   if (now - lastFocusPullAt < FOCUS_PULL_THROTTLE_MS) return;
   lastFocusPullAt = now;
@@ -1776,7 +1817,12 @@ async function rehydrateStoresFromIdb(
   epoch = currentWipeEpoch(),
   throughLock = false,
   /** Rows read ahead of this call, if they still stand (boot-read.ts). */
-  readAhead?: () => Promise<SyncedRows | null>
+  readAhead?: () => Promise<SyncedRows | null>,
+  /**
+   * The stores as they were before this read, for one nothing is owed by: an
+   * edit made while it ran wins, or rows read before its save would undo it.
+   */
+  unlessEdited?: Awaited<ReturnType<typeof storeLists>>
 ): Promise<void> {
   // `throughLock`: startSync's read while an expired session's lock is still on.
   const stale = () => (throughLock ? isWiped(epoch) : isStale(epoch));
@@ -1839,6 +1885,10 @@ async function rehydrateStoresFromIdb(
   const { useCollectionStore } = await import('@/store/collection');
   // A wipe ran while the rows were read: they belong to the last account.
   if (stale()) return;
+  if (unlessEdited) {
+    const now = await storeLists();
+    if (estore.SYNCED_KINDS.some((kind) => now[kind] !== unlessEdited[kind])) return;
+  }
 
   // Both before the setState: the double-claim heals it triggers ask. The
   // stores are about to hold everything IDB holds.
