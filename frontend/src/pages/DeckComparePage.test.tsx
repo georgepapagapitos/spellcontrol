@@ -365,3 +365,29 @@ describe('DeckComparePage', () => {
     expect(screen.queryByText(/without a price/)).toBeNull();
   });
 });
+
+describe('DeckComparePage bracket', () => {
+  it('states each bracket once, with the estimate only where the stated one differs', () => {
+    const stated = {
+      ...deckA,
+      bracketOverride: 4,
+      bracketScheme: '2026-12',
+      bracketEstimation: { bracket: 2, scheme: '2026-12' },
+    };
+    mockUseDecksStore.mockImplementation(
+      (sel: (s: { decks: (typeof deckA)[]; hydrated: boolean }) => unknown) =>
+        sel({ decks: [stated, deckB], hydrated: true })
+    );
+    mockDiffDecks.mockReturnValue({
+      ...emptyDiff,
+      bracket: { a: { bracket: 4 }, b: { bracket: 3 } },
+    });
+    const { container } = renderPage('?a=a&b=b');
+    const columns = [...container.querySelectorAll('.deck-compare-2up > .deck-compare-col')];
+    const power = columns.filter((c) => c.querySelector('.deck-compare-bracket-num'));
+    expect(power.map((c) => c.textContent?.replace(/\s+/g, ' '))).toEqual([
+      'Deck ABracket 4 · High-PowerSet by its owner. The list plays Bracket 2 · Battlecruiser.',
+      'Deck BBracket 3 · Clash',
+    ]);
+  });
+});
