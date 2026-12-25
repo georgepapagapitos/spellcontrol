@@ -415,32 +415,30 @@ export async function getById(kind: EntityKind, id: string): Promise<StoredRow |
 }
 
 /** Bulk upsert. Each row replaces any prior row with the same id. */
-export async function putMany(kind: EntityKind, rows: StoredRow[]): Promise<void> {
-  if (rows.length === 0) return;
-  const gated = await gatedTx([storeName(kind)]);
-  if (!gated) return;
-  const { tx } = gated;
-  const store = tx.objectStore(storeName(kind));
-  await Promise.all(rows.map((r) => store.put(r)));
-  await tx.done;
-}
-
-/**
- * Apply many tombstones in ONE transaction per kind. Applying server deletions
- * one-at-a-time opened a fresh IDB transaction per row, which crawled when a
- * delta carried thousands of tombstones (large/heavily-edited accounts catching up).
- */
-export async function putTombstones(
+export async function putMany(
   kind: EntityKind,
-  rows: Array<{ id: string; rev: number; deletedAt: number }>
+  rows: StoredRow[],
+  /** Asked about a row with an unsent edit: true leaves it as it is. */
+  keep?: (unsent: StoredRow, next: StoredRow) => boolean
 ): Promise<void> {
   if (rows.length === 0) return;
   const gated = await gatedTx([storeName(kind)]);
   if (!gated) return;
   const { tx } = gated;
   const store = tx.objectStore(storeName(kind));
+  // Only a row at rev 0 can be unsent, and the index reads just those.
+  const unsent =
+    keep &&
+    new Map(
+      ((await store.index('rev').getAll(IDBKeyRange.upperBound(0))) as StoredRow[])
+        .filter(isLocalOnly)
+        .map((r) => [r.id, r])
+    );
   await Promise.all(
-    rows.map((r) => store.put({ id: r.id, data: null, rev: r.rev, deletedAt: r.deletedAt }))
+    rows.map((r) => {
+      const held = unsent?.get(r.id);
+      return held && keep!(held, r) ? undefined : store.put(r);
+    })
   );
   await tx.done;
 }
@@ -453,7 +451,9 @@ export async function putTombstones(
 export async function rewriteMany(
   kind: EntityKind,
   ids: string[],
-  build: (id: string, stored: StoredRow | undefined) => StoredRow | undefined
+  build: (id: string, stored: StoredRow | undefined) => StoredRow | undefined,
+  /** Always a get per row: for a caller that would not have read the store. */
+  perRow = false
 ): Promise<void> {
   if (ids.length === 0) return;
   const gated = await gatedTx([storeName(kind)]);
@@ -462,7 +462,7 @@ export async function rewriteMany(
   const store = tx.objectStore(storeName(kind));
   // One read for a bulk save: a get per row is what a 10,000 card edit paid for.
   const all =
-    ids.length > 200
+    ids.length > 200 && !perRow
       ? new Map(((await store.getAll()) as StoredRow[]).map((r) => [r.id, r]))
       : undefined;
   await Promise.all(

@@ -170,6 +170,27 @@ export async function queuedRows(): Promise<Set<string>> {
   return new Set((await db.getAll(STORE_NAME)).map(({ m }) => `${m.kind}:${m.id}`));
 }
 
+/**
+ * Drop what is queued for these `kind:id` rows: something newer has taken over.
+ * Of the rows in `removals`, only a queued removal.
+ */
+export async function dropRows(
+  keys: ReadonlySet<string>,
+  removals: ReadonlySet<string> = new Set()
+): Promise<void> {
+  if (keys.size === 0 && removals.size === 0) return;
+  const db = await getDB();
+  const tx = db.transaction(STORE_NAME, 'readwrite');
+  let cursor = await tx.store.openCursor();
+  while (cursor) {
+    const { m } = cursor.value as QueuedMutation;
+    const key = `${m.kind}:${m.id}`;
+    if (keys.has(key) || (m.op === 'delete' && removals.has(key))) await cursor.delete();
+    cursor = await cursor.continue();
+  }
+  await tx.done;
+}
+
 /** Remove the named seq entries (drained on a successful push). */
 export async function ack(seqs: number[]): Promise<void> {
   if (seqs.length === 0) return;

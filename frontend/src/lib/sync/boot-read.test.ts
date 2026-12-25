@@ -98,10 +98,7 @@ describe('the boot read', () => {
     ['this tab locked its writes', () => lockWrites()],
     ['a pull moved the cursor', () => localStorage.setItem(CURSOR_KEY, '42')],
     ['a row was saved', () => estore.putMany('binder', [row('b2')])],
-    [
-      'a row was deleted',
-      () => estore.putTombstones('binder', [{ id: 'b1', rev: 4, deletedAt: 1 }]),
-    ],
+    ['a row was deleted', () => estore.deleteMany('binder', ['b1'])],
     ['the device was wiped', () => estore.wipeAll('next-session')],
     [
       'the device changed hands without this tab hearing',

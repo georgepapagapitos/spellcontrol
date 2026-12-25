@@ -7,6 +7,7 @@
 import { pushSync } from '@/lib/account/auth-api';
 import type { BinderDef, EnrichedCard } from '@/types/index';
 import { stripCardPrice } from './card-rows';
+import { dropRows } from './mutation-queue';
 import { confirmDeviceSession } from './entity-store';
 import { takeSaveTurn } from './held-rows';
 import { inWriteChain, pullToEnd } from './index';
@@ -63,7 +64,7 @@ export function commitTradeRows(
       return 'abandoned';
     }
     if (!unchanged()) return 'changed';
-    const result = await pushSync({
+    const body = {
       upserts: [
         ...write.added.map((c) => ({
           kind: 'card' as const,
@@ -75,7 +76,13 @@ export function commitTradeRows(
       ],
       deletions: write.removedIds.map((id) => ({ kind: 'card' as const, id })),
       settleTrade: { offerId: write.offerId, counterpartyId: write.counterpartyId },
-    });
+    };
+    const result = await pushSync(body);
+    // Anything still queued for these rows is older: sent later, it would hand
+    // back a traded card.
+    if (result.settle === 'done' || result.settle === undefined) {
+      await dropRows(new Set([...body.upserts, ...body.deletions].map((m) => `${m.kind}:${m.id}`)));
+    }
     return result.settle ?? 'unclaimed';
   });
 }

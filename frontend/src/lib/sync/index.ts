@@ -61,6 +61,9 @@ import {
   removedFromSnapshot,
   replaceHeld,
 } from './held-rows';
+import { inDrainTurn, inWriteChain, inWriteTurn, writeThroughSettled } from './write-chain';
+
+export { inWriteChain, writeThroughSettled };
 import { applyPushResult, applyServerRows, type Driver } from './server-answers';
 import { listenToTabs, stopListeningToTabs, tellTabs, type TabMessage } from './tab-messages';
 import { storeRows, watchForEdits } from './store-rows';
@@ -709,13 +712,16 @@ function resetDriverState(): void {
 export async function clearCollectionRemote(): Promise<boolean> {
   if (!currentOwnerId || !(await estore.confirmDeviceSession())) return false;
   // In the chain: an import still being sent would land after and bring cards back.
-  await inWriteChain(clearCollectionSync);
+  await inWriteChain(async () => {
+    await clearCollectionSync();
+    // Queued card/import/list ops are now obsolete and would resurrect rows on
+    // the next drain.
+    await queue.dropKinds(['card', 'import', 'list']);
+  });
   forgetAcked();
   // Nothing of these is held any more: an Undo's rows are new ones.
   for (const kind of ['card', 'import', 'list'] as const) replaceHeld(kind, []);
-  // Queued card/import/list ops are now obsolete and would resurrect rows on
-  // the next drain; the local rows are gone server-side, so drop both.
-  await queue.dropKinds(['card', 'import', 'list']);
+  // The local rows are gone server-side too.
   await estore.wipeKinds(['card', 'import', 'list']);
   // The clear is the person's own write too: its Undo restores these rows.
   for (const key of unhydratedIds.keys()) {
@@ -740,7 +746,7 @@ export async function flushSync(): Promise<void> {
   await push();
   // Web: let a detached (background) push finish, then retry anything it
   // left unsent — logout wipes IDB, so this is the last chance for those rows.
-  await webPushChain;
+  await writeThroughSettled();
   await pushUnsyncedRows();
 }
 
@@ -1294,37 +1300,12 @@ const answers: Driver = {
   resend: (muts, epoch) => void webPush(muts, new Map(), epoch),
 };
 
-/**
- * Serialize web write-throughs. Without the native durable queue's single-drain
- * lock, two rapid edits to the same deck would POST concurrently, both reading
- * the same pre-ack `syncedRev` → the second self-conflicts. Chaining them lets
- * each push's ack stamp the new `syncedRev` before the next reads it (see
- * buildOutbound). Errors are swallowed off the chain so one failure doesn't
- * wedge later writes; callers still await their own run for its own result.
- */
-let webPushChain: Promise<void> = Promise.resolve();
 function webPush(
   muts: queue.Mutation[],
   priors: Map<string, estore.StoredRow | undefined>,
   epoch: number
 ): Promise<void> {
-  return inWriteChain(() => webPushInner(muts, priors, epoch));
-}
-
-/** Run after the write-throughs already started, and before any started later. */
-export function inWriteChain<T>(run: () => Promise<T>): Promise<T> {
-  const result = webPushChain.then(run);
-  webPushChain = result.then(
-    () => {},
-    () => {}
-  );
-  return result;
-}
-
-/** Settles once the write-throughs already started have finished, ok or not.
- *  Sends nothing and re-sends nothing; a write started later is not awaited. */
-export function writeThroughSettled(): Promise<void> {
-  return webPushChain;
+  return inWriteTurn(muts, () => webPushInner(muts, priors, epoch));
 }
 
 /**
@@ -1342,6 +1323,18 @@ export function writeThroughSettled(): Promise<void> {
 // the native drain's 500, while leaving headroom under the cap.
 const WEB_PUSH_CHUNK = 2000;
 
+/**
+ * Imports these cards belong to that the device holds: a removal of one still
+ * queued has been undone, and sent later it would delete the cards with it.
+ */
+async function undoneImportRemovals(upserts: queue.Mutation[]): Promise<Set<string>> {
+  const ids = new Set(
+    upserts.flatMap((m) => (m.op === 'upsert' && m.importId ? [m.importId] : []))
+  );
+  const held = await estore.getLive('import', [...ids]);
+  return new Set(held.map((r) => `import:${r.id}`));
+}
+
 async function webPushInner(
   muts: queue.Mutation[],
   priors: Map<string, estore.StoredRow | undefined>,
@@ -1351,6 +1344,16 @@ async function webPushInner(
 ): Promise<void> {
   // The stored stamp too: a message from another tab can be missed.
   if (isStale(epoch) || !(await estore.confirmDeviceSession())) return;
+  // What is still queued for these rows (a sign-in upload that was cut off) is
+  // older than this write and must not be sent after it. A row sent from here is
+  // taken over at once, as a failed one is kept and re-sent from the device; a
+  // removal only once the server has it, as a failed one is put back.
+  const queued = (await queue.size()) > 0;
+  const keys = (list: queue.Mutation[]) => new Set(list.map((m) => `${m.kind}:${m.id}`));
+  if (queued) {
+    const upserts = muts.filter((m) => m.op === 'upsert');
+    await queue.dropRows(keys(upserts), await undoneImportRemovals(upserts));
+  }
   // muts the SERVER has committed — advanced right after pushSync resolves, so a
   // throw in the local rev-stamp (applyPushResult) below never reverts a chunk
   // the server already accepted (F19: that showed a visible revert of committed
@@ -1385,6 +1388,7 @@ async function webPushInner(
           : { applied: [], conflicts: [], cursor: 0 };
       if (isStale(epoch)) return;
       committed = end;
+      if (queued) await queue.dropRows(keys(slice));
       if (reportProgress) {
         setPushProgress({
           done: i + 1,
@@ -1409,6 +1413,9 @@ async function webPushInner(
     // Committed chunks keep their optimistic value (the server has them;
     // pull() reconciles the rev). Of the rest, upserts are kept locally and
     // marked unsynced; deletes are reverted.
+    // Put back below, so a queued copy of the removal must not go out later.
+    const failed = muts.slice(committed).filter((m) => m.op === 'delete');
+    await queue.dropRows(new Set(), new Set(failed.map((m) => `${m.kind}:${m.id}`)));
     const restoreByKind = new Map<EntityKind, estore.StoredRow[]>();
     let kept = 0;
     let reverted = 0;
@@ -1506,9 +1513,11 @@ async function push(): Promise<void> {
     reportedProgress = reportProgress;
     if (reportProgress) setPushProgress({ done: 0, total: totalSlices, ops: queued });
     let drained = 0;
-    while (true) {
+    // One request, in line with the write-throughs: a newer write of a queued row
+    // waits for the batch being sent, and the next batch is read after it.
+    const sendBatch = async (): Promise<'sent' | 'empty' | 'stale'> => {
       const batch = await queue.peekBatch(NATIVE_DRAIN_BATCH);
-      if (batch.length === 0) break;
+      if (batch.length === 0) return 'empty';
 
       // The queue holds what was done signed out, by a device that had not
       // read the account: it states no printing checks.
@@ -1516,14 +1525,14 @@ async function push(): Promise<void> {
         batch.map((b) => b.m),
         null
       );
-      if (isStale(epoch)) return;
+      if (isStale(epoch)) return 'stale';
       const result =
         upserts.length + deletions.length > 0
           ? await pushSync({ upserts, deletions })
           : { applied: [], conflicts: [], cursor: 0 };
-      if (isStale(epoch)) return;
+      if (isStale(epoch)) return 'stale';
       const hint = await applyPushResult(result, upserts, epoch, answers);
-      if (isStale(epoch)) return;
+      if (isStale(epoch)) return 'stale';
       if (hint > serverRevHint) serverRevHint = hint;
 
       await queue.ack(batch.map((b) => b.seq));
@@ -1545,6 +1554,13 @@ async function push(): Promise<void> {
       // into the returned hint, so serverRevHint reflects it without adopting it
       // as our pull cursor.)
       markSynced();
+      return 'sent';
+    };
+    // An empty queue waits for nothing: a write-through in flight may take long.
+    while ((await queue.size()) > 0) {
+      const step = await inDrainTurn(sendBatch);
+      if (step === 'stale') return;
+      if (step === 'empty') break;
     }
     // Nudge peer tabs to pull (we wrote new revs), but pass the server hint
     // explicitly rather than our own cursor — our cursor intentionally lags.

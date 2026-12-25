@@ -29,6 +29,10 @@ vi.mock('./held-rows', () => ({
   },
 }));
 vi.mock('./entity-store', () => ({ confirmDeviceSession: async () => !foreign }));
+const dropped = vi.fn(async (_keys: ReadonlySet<string>) => {});
+vi.mock('./mutation-queue', () => ({
+  dropRows: (keys: ReadonlySet<string>) => dropped(keys),
+}));
 vi.mock('./wipe-epoch', () => ({ isStale: () => stale }));
 
 const write: TradeWrite = {
@@ -71,6 +75,8 @@ describe('commitTradeRows', () => {
       deletions: [{ kind: 'card', id: 'old' }],
       settleTrade: { offerId: 'o', counterpartyId: 'bob' },
     });
+    // What was still queued for these rows is older and must not follow.
+    expect(dropped).toHaveBeenCalledWith(new Set(['card:trade-o-0', 'binder:b1', 'card:old']));
   });
 
   it('sends nothing once the session is over, or another tab took the device', async () => {
