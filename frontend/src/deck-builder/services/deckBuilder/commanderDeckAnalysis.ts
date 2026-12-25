@@ -456,6 +456,8 @@ export interface AnalyzeCommanderDeckParams {
   mainboardTarget?: number;
   colorIdentity?: string[];
   mtgFormat?: string;
+  /** What the deck's price cap and budget are in: the rows are priced in it. */
+  currency?: 'USD' | 'EUR';
   /** Combos already matched by the editor's combos panel. */
   detectedCombos?: DetectedCombo[];
   /**
@@ -859,9 +861,14 @@ export async function analyzeCommanderDeck(
     });
     if (pricedGapFit) {
       const priced = await onCopies(scryfallBudget, [gapAnalysis], ([all]) =>
-        cutGapsByPrice(all!, pricedGapFit, DEFAULT_GAP_LIMIT, params.mtgFormat, lookup).then(
-          () => true
-        )
+        cutGapsByPrice(
+          all!,
+          pricedGapFit,
+          DEFAULT_GAP_LIMIT,
+          params.mtgFormat,
+          lookup,
+          params.currency
+        ).then(() => true)
       );
       // Cut off: unpriced rows, which the surfaces don't offer under a cap.
       if (!priced) gapAnalysis.splice(DEFAULT_GAP_LIMIT);
@@ -971,7 +978,7 @@ export async function analyzeCommanderDeck(
       // optimizer has priced alternatives and Optimize's curve-fill/confidence
       // bands work (the manual path doesn't get the generator's enrichment).
       await onCopies(scryfallBudget, [gradeBracket.analysis.recommendations], ([recs]) =>
-        enrichRecommendationPrices(recs!, scryfallBudget.miss)
+        enrichRecommendationPrices(recs!, scryfallBudget.miss, params.currency)
       );
       const swaps = computeOptimizeSwaps(
         gradeBracket.analysis,
@@ -998,8 +1005,7 @@ export async function analyzeCommanderDeck(
         )
       );
       // Budget downgrades: cheaper role-equivalents drawn from the same EDHREC
-      // recommendation pool. USD-canonical (matches the baked recommendation
-      // prices); currency localization is a future refinement.
+      // recommendation pool, priced in the deck's currency.
       // Protect cards we must not suggest trimming: generator-stamped
       // must-includes (user/deck/combo), detected-combo pieces, and the
       // synergy load-bearing set — same intent as the optimizer's protection.
@@ -1016,7 +1022,11 @@ export async function analyzeCommanderDeck(
         params.commander.name,
         params.partnerCommander?.name,
         gradeBracket.analysis.recommendations,
-        { mustIncludeNames: budgetProtected, inclusionOf: (n) => cardInclusionMap[n] }
+        {
+          mustIncludeNames: budgetProtected,
+          inclusionOf: (n) => cardInclusionMap[n],
+          currency: params.currency,
+        }
       );
     }
 
@@ -1027,14 +1037,16 @@ export async function analyzeCommanderDeck(
     const stamp = (synergy?: SynergyAnalysis['suggestions']) =>
       onCopies(
         scryfallBudget,
-        [gapAnalysis, optimizeSwaps?.additions, synergy],
-        ([gaps, additions, suggestions]) =>
+        [gapAnalysis, optimizeSwaps?.additions, synergy, hiddenGems],
+        ([gaps, additions, suggestions, gems]) =>
           stampCandidateCardData(
             {
               mtgFormat: params.mtgFormat,
               gaps,
               additions,
               synergy: suggestions,
+              gems,
+              currency: params.currency,
               loose: (params.oneAwayCombos ?? []).flatMap((m) =>
                 m.combo.cards
                   .filter((c) => m.missingOracleIds.includes(c.oracleId))
