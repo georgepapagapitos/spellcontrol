@@ -1,12 +1,6 @@
 import { logger } from '@/lib/util/logger';
 import { setApplyingServer } from './applying-server';
-import {
-  pushSync,
-  clearCollectionSync,
-  type SyncRow,
-  type SyncUpsert,
-  type SyncPushResult,
-} from '@/lib/account/auth-api';
+import { pushSync, clearCollectionSync } from '@/lib/account/auth-api';
 import * as queue from './mutation-queue';
 import * as estore from './entity-store';
 import { hasDriftedFromServer } from './drift';
@@ -39,9 +33,6 @@ import {
 import { freshenCollectionImages, freshenDeckImages } from '@/lib/cards/card-image-versions';
 import { remapAllAllocations } from '@/lib/cube/remap-cube-allocations';
 import { toast } from '@/store/toasts';
-import { conflictQueue, type DeckConflict } from '@/store/conflicts';
-import { recordDeckConflict } from './conflict-metrics';
-import { describeConflicts, isDeckShaped, notifyForeignDeckEdit } from './conflict-copy';
 import type { EnrichedCard } from '@/types/index';
 import { useDecksStore, type Deck } from '@/store/decks';
 import { useCubeStore } from '@/store/cube';
@@ -59,7 +50,6 @@ import {
 } from './partial-pull';
 import { changedRow } from './changed-rows';
 import { batchEnd, buildOutbound, upsertMutation } from './outbound';
-import { ackedDeck, pulledDeck, refusedDeck } from './deck-base';
 import {
   carryDerived,
   changedSinceHeld,
@@ -71,8 +61,8 @@ import {
   saveFailed,
   removedFromSnapshot,
   replaceHeld,
-  setHeldRev,
 } from './held-rows';
+import { applyPushResult, applyServerRows, type Driver } from './server-answers';
 import { listenToTabs, stopListeningToTabs, tellTabs, type TabMessage } from './tab-messages';
 import { storeRows } from './store-rows';
 
@@ -1160,7 +1150,7 @@ async function pullPages(
         // Before the first row lands: a tab closed mid-write leaves a part too.
         markPullPartial();
         for (const r of page.rows) seen?.add(`${r.kind}:${r.id}`);
-        await applyServerRows(page.rows, true, epoch);
+        await applyServerRows(page.rows, true, epoch, answers);
         // Never advance a cursor past rows a wipe just threw away.
         if (isStale(epoch)) break;
         saveCursor(page.cursor);
@@ -1257,119 +1247,15 @@ async function pull(): Promise<void> {
   }
 }
 
-/**
- * Reflect a /api/sync push response onto local state: adopt any conflicts
- * the server reported (reject-stale — keep the server version, drop ours)
- * for decks (per-row optimistic concurrency) and cards (E129's
- * printing-group cardinality check), then stamp the canonical server revs
- * onto our just-written local rows so a later pull re-delivering them is an
- * idempotent no-op. Returns the highest server rev seen (used only as a
- * cross-tab broadcast hint — never as a pull cursor; see the note in push()).
- * Shared by the native queue drain (push) and the web write-through path
- * (webPush).
- *
- * Deck conflicts (E170): rather than just toasting "kept the server
- * version" and discarding the local edit, the pre-overwrite local IDB row is
- * captured here — the ONLY chance to grab it, since applyServerRows below
- * replaces it with the server's data — and queued into the conflict-panel
- * store so the user sees a real diff and can restore their edit on top of
- * the server's version. Falls back to the old toast when either side isn't
- * Deck-shaped (a delete-conflict has `serverData: null`, or malformed data
- * on some pre-migration row) — the panel would have nothing to diff anyway.
- * A conflict-frequency counter fires for every deck conflict regardless of
- * which path it takes (conflict-metrics.ts) — evidence for whether the
- * whole-deck LWW model needs revisiting.
- */
-async function applyPushResult(
-  result: SyncPushResult,
-  /** What was sent, to tell a deck's own write from another device's. */
-  sent: SyncUpsert[],
-  epoch: number
-): Promise<number> {
-  let hint = 0;
-  if (isStale(epoch)) return hint;
-  const sentDecks = new Map(sent.filter((u) => u.kind === 'deck').map((u) => [u.id, u]));
-  if (result.conflicts && result.conflicts.length > 0) {
-    const panelable: DeckConflict[] = [];
-    const toastable = result.conflicts.filter((c) => c.kind === 'card');
-    const resend: queue.Mutation[] = [];
-    await applyServerRows(
-      result.conflicts.map((c) => ({
-        kind: c.kind,
-        id: c.id,
-        data: c.serverData,
-        rev: c.serverRev,
-        deletedAt: c.serverData == null ? Date.now() : null,
-        ...(c.importId !== undefined ? { importId: c.importId } : {}),
-      })),
-      false,
-      epoch,
-      (existing, theirs) => {
-        const out = refusedDeck(existing, sentDecks.get(theirs.id), theirs);
-        const c = result.conflicts!.find((x) => x.kind === 'deck' && x.id === theirs.id)!;
-        if (out.resend) {
-          resend.push(upsertMutation('deck', c.id, out.write!.data, undefined, undefined));
-        } else if (isDeckShaped(out.mine) && isDeckShaped(c.serverData)) {
-          recordDeckConflict(c.id);
-          panelable.push({
-            id: c.id,
-            localDeck: out.mine,
-            serverDeck: c.serverData,
-            serverRev: c.serverRev,
-            detectedAt: Date.now(),
-          });
-        } else if (!existing || out.mine !== undefined) {
-          recordDeckConflict(c.id);
-          toastable.push(c);
-        }
-        return out.write;
-      }
-    );
-    if (isStale(epoch)) return hint;
-
-    if (panelable.length > 0) conflictQueue.push(panelable);
-    if (toastable.length > 0) toast.show({ message: describeConflicts(toastable), tone: 'info' });
-    for (const c of result.conflicts) {
-      if (c.serverRev > hint) hint = c.serverRev;
-    }
-    // A tab that had this edit on screen has no newer rev to pull it by.
-    tellRowsSaved();
-    // Behind whatever is being sent now. Not awaited: it may be this very push.
-    if (resend.length > 0) void webPush(resend, new Map(), epoch);
-  }
-
-  // Stamp the canonical server revs onto local rows. For upserts, the local row
-  // exists in IDB with rev=0 — replace its rev so a subsequent pull doesn't
-  // re-deliver it. For deletions / cascades, the local row is already gone (the
-  // mutator removed it) so there's nothing to update.
-  const byKind: Record<string, estore.StoredRow[]> = {};
-  const deckRevs = new Map<string, number>();
-  for (const a of result.applied) {
-    if (a.deletedAt != null) continue;
-    setHeldRev(a.kind, a.id, a.rev);
-    if (a.kind === 'deck') {
-      deckRevs.set(a.id, a.rev);
-      continue;
-    }
-    const existing = await estore.getById(a.kind, a.id);
-    if (existing) {
-      (byKind[a.kind] ??= []).push({ ...existing, rev: a.rev, syncedRev: a.rev });
-    }
-  }
-  for (const [kind, rows] of Object.entries(byKind)) {
-    if (isStale(epoch)) return hint;
-    await estore.putMany(kind as EntityKind, rows);
-  }
-  if (deckRevs.size > 0) {
-    if (isStale(epoch)) return hint;
-    await estore.rewriteMany('deck', [...deckRevs.keys()], (id, existing) =>
-      ackedDeck(existing, sentDecks.get(id), deckRevs.get(id)!)
-    );
-  }
-
-  if (result.cursor > hint) hint = result.cursor;
-  return hint;
-}
+/** The driver's side of applying a server answer (server-answers.ts). */
+const answers: Driver = {
+  storeRows,
+  hydrate: async (epoch) => {
+    if (hydrationSuspendDepth === 0) await rehydrateStoresFromIdb(epoch);
+  },
+  tellRowsSaved,
+  resend: (muts, epoch) => void webPush(muts, new Map(), epoch),
+};
 
 /**
  * Serialize web write-throughs. Without the native durable queue's single-drain
@@ -1455,7 +1341,7 @@ async function webPushInner(
           ops: muts.length,
         });
       }
-      const hint = await applyPushResult(result, upserts, epoch);
+      const hint = await applyPushResult(result, upserts, epoch, answers);
       if (isStale(epoch)) return;
       broadcastCursor(hint);
     }
@@ -1586,7 +1472,7 @@ async function push(): Promise<void> {
           ? await pushSync({ upserts, deletions, cardGroupChecks })
           : { applied: [], conflicts: [], cursor: 0 };
       if (isStale(epoch)) return;
-      const hint = await applyPushResult(result, upserts, epoch);
+      const hint = await applyPushResult(result, upserts, epoch, answers);
       if (isStale(epoch)) return;
       if (hint > serverRevHint) serverRevHint = hint;
 
@@ -1679,116 +1565,6 @@ function schedulePush(): void {
     pushTimer = null;
     void push();
   }, PUSH_DEBOUNCE_MS);
-}
-
-// ── Apply server deltas → local IDB + in-memory stores ─────────────────────
-
-async function applyServerRows(
-  rows: SyncRow[],
-  notifyForeignDeckEdits: boolean,
-  epoch: number,
-  deckRule: typeof pulledDeck = pulledDeck
-): Promise<void> {
-  if (isStale(epoch)) return;
-  // What the stores hold for these rows, before any of them is overwritten.
-  const heldNow = await storeRows([...new Set(rows.map((r) => r.kind))]);
-  if (isStale(epoch)) return;
-  const hold = (key: string) => {
-    if (!unhydratedIds.has(key)) unhydratedIds.set(key, heldNow.get(key));
-  };
-  // Batch by kind so we can write all upserts / all deletes in one IDB tx per kind.
-  const upsertsByKind = new Map<EntityKind, estore.StoredRow[]>();
-  const deletionsByKind = new Map<EntityKind, { id: string; rev: number; deletedAt: number }[]>();
-  for (const r of rows) {
-    if (r.deletedAt != null) {
-      const arr = deletionsByKind.get(r.kind) ?? [];
-      arr.push({ id: r.id, rev: r.rev, deletedAt: r.deletedAt });
-      deletionsByKind.set(r.kind, arr);
-    } else {
-      const arr = upsertsByKind.get(r.kind) ?? [];
-      arr.push({
-        id: r.id,
-        data: r.data,
-        rev: r.rev,
-        syncedRev: r.rev,
-        deletedAt: null,
-        ...(r.kind === 'card' ? { importId: r.importId ?? '' } : {}),
-      });
-      upsertsByKind.set(r.kind, arr);
-    }
-  }
-  // Decks go on their own: each is decided and written in one transaction, as
-  // an edit still to be sent is not the server's to overwrite (E1240).
-  const decks = new Map<string, estore.StoredRow>(
-    (upsertsByKind.get('deck') ?? []).map((r) => [r.id, r])
-  );
-  for (const d of deletionsByKind.get('deck') ?? []) decks.set(d.id, { ...d, data: null });
-  upsertsByKind.delete('deck');
-  deletionsByKind.delete('deck');
-  /** Decks the server's copy has replaced. */
-  const changedDeckIds = new Set<string>();
-
-  for (const [kind, rows] of upsertsByKind) {
-    if (isStale(epoch)) return;
-    for (const r of rows) hold(`${kind}:${r.id}`);
-    await estore.putMany(kind, rows);
-  }
-  // Write a tombstone row (data: null, deletedAt set) rather than hard-removing
-  // the key, so a re-delivered tombstone on a lagging cursor stays deleted
-  // instead of resurrecting as a live row. getAllLive filters these out.
-  // Batched (one tx per kind) — a delta carrying thousands of tombstones must
-  // not open thousands of IDB transactions.
-  for (const [kind, dels] of deletionsByKind) {
-    if (isStale(epoch)) return;
-    for (const d of dels) hold(`${kind}:${d.id}`);
-    await estore.putTombstones(kind, dels);
-  }
-  if (isStale(epoch)) return;
-
-  for (const [id, r] of decks) {
-    if (isDeckShaped(r.data)) conflictQueue.follow(id, r.data, r.rev);
-  }
-  if (decks.size > 0) {
-    await estore.rewriteMany('deck', [...decks.keys()], (id, existing) => {
-      const next = deckRule(existing, decks.get(id)!);
-      if (!next) return next;
-      hold(`deck:${id}`);
-      if (next.deletedAt != null || next.rev > baseRevFor(existing)) changedDeckIds.add(id);
-      return next;
-    });
-  }
-  if (isStale(epoch)) return;
-
-  // A deck row genuinely changed on the server (another device edited it —
-  // incoming rev strictly higher than what we already had) → this device's
-  // undo/redo snapshots for that deck are now stale; replaying them would
-  // clobber the remote edit (LWW). Drop those stacks. Deletions always
-  // invalidate. A same-rev upsert (our own just-pushed row re-delivered) must
-  // NOT invalidate — that was dropping a mid-edit undo stack on every idle
-  // focus/online pull. Dynamic import avoids a load-order cycle (deck-history
-  // → decks store → sync). Only runs when a delta actually delivered deck
-  // rows, so idle focus-pulls with nothing new don't touch history at all.
-  if (changedDeckIds.size > 0) {
-    try {
-      const { deckHistory } = await import('@/store/deck-history');
-      // Read BEFORE invalidate() clears the stacks: only decks that actually
-      // had an undo/redo entry lost something the user could feel (E174) —
-      // notifyForeignDeckEdits is false for applyPushResult's own re-apply of
-      // OUR rejected push's conflicts, since that path already surfaces its
-      // own panel/toast and would otherwise double-notify for the same deck.
-      const lostHistoryIds = notifyForeignDeckEdits
-        ? [...changedDeckIds].filter((id) => deckHistory.hasHistory(id))
-        : [];
-      deckHistory.invalidate(changedDeckIds);
-      if (lostHistoryIds.length > 0) notifyForeignDeckEdit(lostHistoryIds.length);
-    } catch {
-      /* history is a UX nicety; never let it break sync */
-    }
-  }
-
-  if (hydrationSuspendDepth === 0) {
-    await rehydrateStoresFromIdb(epoch);
-  }
 }
 
 /**
