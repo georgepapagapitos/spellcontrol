@@ -90,7 +90,9 @@ export function changedRow<T>(
   // was made on, so the server reports a conflict instead of taking it.
   const clash =
     kind === 'deck' && candidate.rev !== undefined && moved && baseRevFor(live) > candidate.rev;
-  const syncedRev = clash ? candidate.rev! : baseRevFor(existing);
+  // A card's tombstone is not a confirmed copy: a copy brought back over one is
+  // new to the server, and naming it in a printing check gets it refused.
+  const syncedRev = clash ? candidate.rev! : baseRevFor(kind === 'card' ? live : existing);
   const importId = kind === 'card' && opts.getImportId ? opts.getImportId(r) : undefined;
   const mut = upsertMutation(
     kind,

@@ -22,6 +22,7 @@ import { Chip } from '@/components/shared/Chip';
 import { X } from 'lucide-react';
 import { PROXY_HINT } from '@/lib/util/shared-copy';
 import { LoadError } from '@/components/shared/LoadError';
+import { RemovalLines } from './RemovalLines';
 import { useQuantityField } from './use-quantity-field';
 /** True when a printing's availability means the user owns at least one copy. */
 function isOwnedAvailability(a: ChangeOwnership): boolean {
@@ -124,6 +125,8 @@ interface Props {
     acquiredPrice?: string;
     priceOverride?: string;
   };
+  /** What lowering the quantity to `qty` would take that isn't a plain copy. */
+  removalLines?: (qty: number) => string[];
   /**
    * The copy's current printing, used only when the live printings lookup
    * fails: quantity, condition, flags and prices can still be saved against
@@ -201,6 +204,7 @@ export function CardEditDialog({
   resolveOwnedFinishes,
   details,
   mixedDetails: liveMixedDetails,
+  removalLines,
   fallbackCard,
   onConfirm,
   onCancel,
@@ -456,6 +460,10 @@ export function CardEditDialog({
     : overrideText !== initialOverrideText && (override ?? 0) !== (details?.priceOverride ?? 0);
 
   const qtyChanged = quantity !== undefined && qty !== quantity;
+  const removing = quantity === undefined ? 0 : Math.max(0, quantity - qty);
+  // The copies about to go that aren't plain.
+  const removed = removing > 0 && removalLines ? removalLines(qty) : [];
+  const hasNotes = removed.length > 0 || quantityField.stackChanged || finishLost;
 
   const isDirty =
     selectedId !== currentScryfallId ||
@@ -885,24 +893,33 @@ export function CardEditDialog({
             )}
           </div>
         )}
+      </div>
 
-        {(finishLost || quantityField.stackChanged) && (
-          // Stuck to the foot of the dialog's scroller, above Save: in view
-          // wherever the printings list is scrolled to.
-          <div className="card-edit-foot-notes" role="status">
-            {quantityField.stackChanged && (
-              <p>
-                Stack changed while open: now {quantity} {quantity === 1 ? 'copy' : 'copies'}.
-              </p>
-            )}
-            {finishLost && (
-              <p>
-                Not printed in {FINISH_LABELS[currentFinish].toLowerCase()}. Saves as{' '}
-                {FINISH_LABELS[selectedFinish].toLowerCase()}.
-              </p>
-            )}
-          </div>
-        )}
+      {/* Between the scroller and Save, so it covers nothing and is in view
+          wherever the dialog is scrolled to. Always mounted: a live region that
+          arrives with its text in it may not be read out. It scrolls and holds
+          nothing focusable, so it takes focus itself. */}
+      <div
+        className={hasNotes ? 'card-edit-foot-notes' : 'sr-only'}
+        role={hasNotes ? 'region' : undefined}
+        aria-label={hasNotes ? 'Before you save' : undefined}
+        tabIndex={hasNotes ? 0 : undefined}
+      >
+        <div role="status">
+          {removed.length > 0 && <RemovalLines count={removing} lines={removed} />}
+          {quantityField.stackChanged && (
+            <p>
+              Stack changed while open: now {quantity} {quantity === 1 ? 'copy' : 'copies'}.
+              {removing > 0 && removed.length === 0 && ` Saving removes ${removing}.`}
+            </p>
+          )}
+          {finishLost && (
+            <p>
+              Not printed in {FINISH_LABELS[currentFinish].toLowerCase()}. Saves as{' '}
+              {FINISH_LABELS[selectedFinish].toLowerCase()}.
+            </p>
+          )}
+        </div>
       </div>
 
       <div className="modal-footer">

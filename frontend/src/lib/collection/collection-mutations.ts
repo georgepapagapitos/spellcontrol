@@ -1,5 +1,6 @@
 import { printingFinishKey } from '@spellcontrol/binder-routing';
 import type { EnrichedCard } from '@/types/index';
+import { copiesToRemove, type CopyClaims } from './removal-order';
 
 /**
  * Stable key for a printing + finish — the same grouping the collection table
@@ -21,26 +22,18 @@ export interface RemoveCopiesResult {
  * Remove up to `count` physical copies of a single printing+finish from the
  * collection.
  *
- * Unallocated copies are dropped before allocated ones so that, when the user
- * owns spares, deleting some doesn't needlessly break a deck's binding.
- * `replaceAllCards` re-runs `remapAllocations` afterwards regardless, so any
- * binding that *is* broken self-heals to "unowned" — this just avoids
- * pointless churn when it's avoidable.
+ * The plainest copies go first (`copiesToRemove`), so deleting spares never
+ * takes a copy with a note, a price or a deck's claim while a plain one exists.
  */
 export function removeCopiesOfPrinting(
   allCards: EnrichedCard[],
   key: string,
   count: number,
-  allocatedCopyIds: ReadonlySet<string>
+  claims: CopyClaims
 ): RemoveCopiesResult {
   const matching = allCards.filter((c) => printingFinishKey(c) === key);
-  const n = Math.max(0, Math.min(count, matching.length));
-  if (n === 0) return { next: allCards, removed: [] };
-
-  const ordered = [...matching].sort(
-    (a, b) => (allocatedCopyIds.has(a.copyId) ? 1 : 0) - (allocatedCopyIds.has(b.copyId) ? 1 : 0)
-  );
-  const removed = ordered.slice(0, n);
+  const removed = copiesToRemove(matching, count, claims);
+  if (removed.length === 0) return { next: allCards, removed };
   const removedIds = new Set(removed.map((c) => c.copyId));
   const next = allCards.filter((c) => !removedIds.has(c.copyId));
   return { next, removed };
