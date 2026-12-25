@@ -184,7 +184,7 @@ describe('estimateBracket — hard floors', () => {
     expect(r.bracket).toBe(4);
     expect(r.breakdown.twoCardComboCount).toBe(1);
     expect(r.hardFloors[0].detail).toBe(
-      'Brackets 1 to 3 allow no two-card combos. Bracket 4 is the first that does.'
+      "Brackets 1 to 3 allow no two-card combos you built for. The estimate can't tell intent, so it counts every one in the list."
     );
   });
 
