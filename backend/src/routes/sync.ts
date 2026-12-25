@@ -494,10 +494,7 @@ syncRouter.post('/', syncLimiter, requireOwner, async (req: Request, res: Respon
 
     // A trade's card changes and its settled mark commit together, or neither.
     if (claim.value) {
-      settle = await claimSettlement(client, userId, claim.value, [
-        ['user_cards', deletions.value.filter((d) => d.kind === 'card').map((d) => d.id)],
-        ['user_binders', writes.filter((u) => u.kind === 'binder').map((u) => u.id)],
-      ]);
+      settle = await claimSettlement(client, userId, claim.value, writes, deletions.value);
       if (settle !== 'done') {
         await client.query('ROLLBACK');
         if (!settle) return res.status(404).json({ error: 'Trade offer not found.' });

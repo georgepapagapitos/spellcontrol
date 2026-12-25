@@ -4,6 +4,10 @@
  * gets said by a later pass.
  */
 import { toast } from '@/store/toasts';
+import { DECK_SLOT_ZONES, zoneSlots } from '@/store/deck-zones';
+import type { Deck } from '@/store/decks';
+import type { SavedCube } from '@/store/cube';
+import type { EnrichedCard } from '@/types/index';
 import type { TradeOffer } from './trades-client';
 import type { SettlementRelease } from './trade-settlement';
 
@@ -58,12 +62,50 @@ export function clearNote(key: string): void {
 }
 
 /**
- * Whether the collection shows the note's changes. A settlement another device
- * made with other copies leaves some of these in place, and says nothing here.
+ * What of a note is still true of the collection, or null when the collection
+ * doesn't show its changes (another device settled with other copies). A slot
+ * that has a real copy again no longer needs saying.
  */
-export function noteLanded(note: TradeNote, owned: ReadonlySet<string>): boolean {
-  if (note.removed.length > 0) return note.removed.every((id) => !owned.has(id));
-  return note.added.some((id) => owned.has(id));
+export function stillApplies(
+  note: TradeNote,
+  cards: readonly EnrichedCard[],
+  decks: readonly Deck[],
+  cubes: readonly SavedCube[]
+): TradeNote | null {
+  const owned = new Set(cards.map((c) => c.copyId));
+  const landed =
+    note.removed.length > 0
+      ? note.removed.every((id) => !owned.has(id))
+      : note.added.some((id) => owned.has(id));
+  if (!landed) return null;
+  const real = new Set(cards.filter((c) => !c.proxy).map((c) => c.copyId));
+  const released = note.released.filter((r) => stillShort(r, real, decks, cubes));
+  return { ...note, released };
+}
+
+/** Whether a deck or cube of that name still has a slot for it with no real copy. */
+function stillShort(
+  { name, ownerName }: SettlementRelease,
+  real: ReadonlySet<string>,
+  decks: readonly Deck[],
+  cubes: readonly SavedCube[]
+): boolean {
+  const lacks = (copyId: string | null | undefined) => !copyId || !real.has(copyId);
+  return (
+    decks
+      .filter((d) => d.name === ownerName)
+      .some(
+        (d) =>
+          (d.commander?.name === name && lacks(d.commanderAllocatedCopyId)) ||
+          (d.partnerCommander?.name === name && lacks(d.partnerCommanderAllocatedCopyId)) ||
+          DECK_SLOT_ZONES.some((zone) =>
+            zoneSlots(d, zone).some((s) => s.card.name === name && lacks(s.allocatedCopyId))
+          )
+      ) ||
+    cubes
+      .filter((c) => c.name === ownerName)
+      .some((c) => (c.picks ?? []).some((p) => p.card.name === name && lacks(p.allocatedCopyId)))
+  );
 }
 
 export function announceTrade(note: TradeNote): void {

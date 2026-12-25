@@ -18,15 +18,13 @@ import {
   describeSettlement,
   describeMismatch,
   type SettlementAddition,
-  type SettlementRelease,
 } from './trade-settlement';
-import { DECK_SLOT_ZONES, zoneSlots } from '@/store/deck-zones';
 import {
   announceTrade,
   clearNote,
-  noteLanded,
   readNote,
   saveNote,
+  stillApplies,
   tradeKey,
   type TradeNote,
 } from './trade-notes';
@@ -303,36 +301,13 @@ async function sayIfLanded(key: string, note: TradeNote, session: number): Promi
     return;
   }
   clearNote(key);
-  const { cards } = useCollectionStore.getState();
-  if (!noteLanded(note, new Set(cards.map((c) => c.copyId)))) return;
-  // A slot that has a real copy again no longer needs saying.
-  const real = new Set(cards.filter((c) => !c.proxy).map((c) => c.copyId));
-  const released = note.released.filter((r) => stillShort(r, real));
-  announceTrade({ ...note, released });
-}
-
-/** Whether a deck or cube of that name still has a slot for it with no real copy. */
-function stillShort(release: SettlementRelease, real: ReadonlySet<string>): boolean {
-  const lacks = (copyId: string | null | undefined) => !copyId || !real.has(copyId);
-  return (
-    useDecksStore
-      .getState()
-      .decks.filter((d) => d.name === release.ownerName)
-      .some(
-        (d) =>
-          (d.commander?.name === release.name && lacks(d.commanderAllocatedCopyId)) ||
-          (d.partnerCommander?.name === release.name && lacks(d.partnerCommanderAllocatedCopyId)) ||
-          DECK_SLOT_ZONES.some((zone) =>
-            zoneSlots(d, zone).some((s) => s.card.name === release.name && lacks(s.allocatedCopyId))
-          )
-      ) ||
-    useCubeStore
-      .getState()
-      .saved.filter((c) => c.name === release.ownerName)
-      .some((c) =>
-        (c.picks ?? []).some((p) => p.card.name === release.name && lacks(p.allocatedCopyId))
-      )
+  const now = stillApplies(
+    note,
+    useCollectionStore.getState().cards,
+    useDecksStore.getState().decks,
+    useCubeStore.getState().saved
   );
+  if (now) announceTrade(now);
 }
 
 /**

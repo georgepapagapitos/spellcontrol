@@ -45,8 +45,7 @@ export function parseSettle(raw: unknown): { value: SettleClaim | null } | { err
   return { value: { offerId: claim.offerId, counterpartyId: claim.counterpartyId } };
 }
 
-/** The rows a settlement changes that must still exist: table name and ids. */
-export type MustExist = Array<['user_cards' | 'user_binders', string[]]>;
+type Row = { kind: string; id: string };
 
 /**
  * Returns null when the caller has no accepted offer of that id with that
@@ -57,7 +56,8 @@ export async function claimSettlement(
   client: PoolClient,
   userId: string,
   { offerId, counterpartyId }: SettleClaim,
-  mustExist: MustExist
+  writes: Row[],
+  deletions: Row[]
 ): Promise<SettleVerdict | null> {
   const { rows } = await client.query<{
     proposer_id: string;
@@ -77,8 +77,11 @@ export async function claimSettlement(
   // Two offers can be settled by two devices at once, each planning to hand
   // over the same copy. Only the first may: the second plans again. A binder
   // deleted elsewhere likewise must not come back through its re-filed pins.
-  for (const [table, rowIds] of mustExist) {
-    const ids = [...new Set(rowIds)];
+  for (const [table, kind, changed] of [
+    ['user_cards', 'card', deletions],
+    ['user_binders', 'binder', writes],
+  ] as const) {
+    const ids = [...new Set(changed.filter((r) => r.kind === kind).map((r) => r.id))];
     if (ids.length === 0) continue;
     const live = await client.query(
       `SELECT 1 FROM ${table} WHERE user_id = $1 AND id = ANY($2::text[]) AND deleted_at IS NULL`,
