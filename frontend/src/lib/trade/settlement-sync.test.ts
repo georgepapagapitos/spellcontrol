@@ -362,4 +362,29 @@ describe('signing out', () => {
 
     expect(localStorage.getItem('spellcontrol-trade-notes')).toBeNull();
   });
+
+  it('while a later pass is still catching up: the note is not written back', async () => {
+    seed();
+    const tab = await signedIn();
+    server.lostAnswers = 1;
+    await settle();
+    // The pass has listed the offers for this session when the sign-out lands.
+    spies.list.mockImplementation(async () => {
+      await tab.sync.stopSyncAndWipeLocal();
+      return { offers: [offer({ settled: true })] };
+    });
+    // Read before the wipe, as a pass already holding it does.
+    const notes = await import('@/lib/trade/trade-notes');
+    const held = notes.readNote(notes.tradeKey(offer()));
+    const read = vi.spyOn(notes, 'readNote').mockReturnValue(held);
+
+    const { useTradeSettlement } = await hook();
+    renderHook(() => useTradeSettlement());
+    await vi.waitFor(() => expect(spies.list).toHaveBeenCalled());
+    await tab.settle();
+    await new Promise((r) => setTimeout(r, 50));
+    read.mockRestore();
+
+    expect(localStorage.getItem('spellcontrol-trade-notes')).toBeNull();
+  });
 });

@@ -297,7 +297,8 @@ async function applySettlement(offer: TradeOffer, session: number): Promise<bool
 /** Say what an earlier try did, for whatever of it still applies. */
 async function sayIfLanded(key: string, note: TradeNote, session: number): Promise<void> {
   if (!(await catchUp()) || isStale(session) || isPullPartial()) {
-    saveNote(key, note);
+    // Signing out took the notes with it: never write one back.
+    if (!isStale(session)) saveNote(key, note);
     return;
   }
   clearNote(key);
