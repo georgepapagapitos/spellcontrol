@@ -19,6 +19,7 @@ import {
   type Change,
   type ChangeOwnership,
 } from './deck-change';
+import type { LandChange } from './upgrade-plan';
 import { keptFromCuts } from '@/lib/deck/deck-locks';
 import { commandZoneNames } from '@/lib/deck/suggestion-rules';
 import type { Deck } from '@/store/decks';
@@ -230,9 +231,15 @@ export function buildCoachChanges(
   // Swaps/cuts from cost + bracket-fit + lands (have specific target slots, skip
   // dedup), plus the optimizer's cut rows (ownership-blind: the card is already
   // in the deck), enriched with the cardFit misfits (E222).
-  const landChanges: Change[] = (src.landUpgrades ?? []).map((m) =>
-    fromLandUpgradeMove(m, resolveOwnership(m.inName))
-  );
+  // The other lands that could take the same cut ride along unseen: only the
+  // upgrade plan reads them, and they pass the deck's settings like any row.
+  const landChange = (m: LandUpgradeMove) => fromLandUpgradeMove(m, resolveOwnership(m.inName));
+  const landChanges: LandChange[] = (src.landUpgrades ?? []).map((m) => {
+    const landOptions = m.alternatives
+      ?.map(landChange)
+      .filter((c) => !settingsFit || settingsFit(c));
+    return { ...landChange(m), ...(landOptions?.length && { landOptions }) };
+  });
   const optimizeCuts = mergeMisfitCuts(
     (src.optimize?.removals ?? []).map((o) => fromOptimizeCard(o, 'cut')),
     src.misfits ?? []

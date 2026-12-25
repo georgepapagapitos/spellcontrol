@@ -240,6 +240,7 @@ export async function planLaneAdvise(
           basics: tools.basics,
           fetchers: tools.fetchers,
           judge: judge ?? undefined,
+          landWorth: tools.landWorth,
         },
         { budget: cfg.budget, goal: cfg.goal, ownedFree: true }
       );

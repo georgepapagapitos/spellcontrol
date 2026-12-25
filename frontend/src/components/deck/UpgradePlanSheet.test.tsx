@@ -89,6 +89,7 @@ const cut = (name: string): Change => ({
 });
 
 const tools: UpgradePlanTools = {
+  landWorth: () => null,
   estimate: 2,
   current: 2,
   gameChangersInDeck: 0,

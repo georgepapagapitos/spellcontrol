@@ -37,7 +37,7 @@ import { fitsColorIdentity } from '@/lib/deck/deck-validation';
 import { producedManaColors } from '@/lib/deck-analysis/mana-sources';
 import { isBasicLandName } from '@/lib/collection/allocations';
 import { isChannelLand, isMdfcLand } from '../scryfall/client';
-import { buildManabaseSummary, fetchedBasicRequirement } from './manabaseMath';
+import { buildManabaseSummary, cardColorPips, fetchedBasicRequirement } from './manabaseMath';
 import { countBasicFetchers } from './deckAnalyzer';
 import { isPremiumCard } from './premiumCards';
 import { planJobServed, readDeckLandPlan } from './landPlan';
@@ -72,6 +72,12 @@ export interface LandUpgradeMove {
   fixesShortColors: string[];
   /** Colors it adds that the cut land didn't make (WUBRG letters). */
   addsColors: string[];
+  /**
+   * Every other candidate that would also pass as a swap for this cut. The
+   * Coach feed shows one land per cut and never reads these; the upgrade plan
+   * does, so a dear land is weighed against a much cheaper one (E1230).
+   */
+  alternatives?: LandUpgradeMove[];
 }
 
 function isLand(card: ScryfallCard): boolean {
@@ -318,10 +324,11 @@ export function computeLandUpgrades(
     // made (no color regression), (c) beats it by the margin. Prefer one that
     // fixes a short color, then an owned copy over an unowned one of comparable
     // merit (via OWNED_PREFERENCE), then raw merit.
-    const pick = candidates
-      .filter((cand) => !usedIn.has(cand.card.name))
+    const fits = candidates
       .filter((cand) => [...out.colors].every((c) => cand.colors.has(c)))
-      .filter((cand) => cand.score >= out.score + UPGRADE_MARGIN)
+      .filter((cand) => cand.score >= out.score + UPGRADE_MARGIN);
+    const pick = fits
+      .filter((cand) => !usedIn.has(cand.card.name))
       .sort((a, b) => {
         const aFix = [...a.colors].some((c) => shortColors.has(c)) ? 1 : 0;
         const bFix = [...b.colors].some((c) => shortColors.has(c)) ? 1 : 0;
@@ -332,26 +339,123 @@ export function computeLandUpgrades(
       })[0];
     if (!pick) continue;
 
-    const fixesShort = [...pick.colors].filter((c) => shortColors.has(c));
-    const addsColors = [...pick.colors].filter((c) => !out.colors.has(c));
-    moves.push({
-      outName: out.card.name,
-      outCard: out.card,
-      inName: pick.card.name,
-      inCard: pick.card,
-      owned: pick.owned,
-      outScore: out.score,
-      inScore: pick.score,
-      fixesShortColors: fixesShort,
-      addsColors,
-      reason: buildReason(out, pick, fixesShort),
-    });
+    const moveFor = (cand: Candidate): LandUpgradeMove => {
+      const fixesShort = [...cand.colors].filter((c) => shortColors.has(c));
+      return {
+        outName: out.card.name,
+        outCard: out.card,
+        inName: cand.card.name,
+        inCard: cand.card,
+        owned: cand.owned,
+        outScore: out.score,
+        inScore: cand.score,
+        fixesShortColors: fixesShort,
+        addsColors: [...cand.colors].filter((c) => !out.colors.has(c)),
+        reason: buildReason(out, cand, fixesShort),
+      };
+    };
+    const alternatives = fits.filter((cand) => cand !== pick).map(moveFor);
+    moves.push({ ...moveFor(pick), ...(alternatives.length > 0 && { alternatives }) });
     usedIn.add(pick.card.name);
     usedOut.add(out.card.name);
     if (basic) spareBasics--;
   }
 
   return moves;
+}
+
+/** Worth of a land with every color of the deck, untapped. */
+const FULL_WORTH = 60;
+const TEMPO: Record<Entry, number> = { untapped: 1, conditional: 0.85, tapped: 0.65 };
+/** What a land is worth beyond its colors when the deck asks for its type. */
+const TYPE_BONUS = 8;
+/** What a basic is worth beyond its color when the deck counts or rewards it. */
+const BASIC_BONUS = 15;
+/** The commander is cast again and again, so its pips weigh this many times. */
+const COMMANDER_PIPS = 3;
+const BASIC_TYPES = ['plains', 'island', 'swamp', 'mountain', 'forest'] as const;
+/** A pain trigger is a cost, not a second job (City of Brass). */
+const PAIN_TRIGGER = /^whenever .* becomes tapped, it deals \d+ damage to you\.$/;
+
+const wholeText = (card: ScryfallCard): string =>
+  [card.oracle_text ?? '', ...(card.card_faces ?? []).map((f) => f.oracle_text ?? '')]
+    .join('\n')
+    .replace(/\([^)]*\)/g, '')
+    .toLowerCase();
+
+/**
+ * What a land is worth to THIS deck as a mana source, 0 to about 70, or null
+ * when its value isn't its mana (a utility land, or one doing the deck's job),
+ * which this reading has no business judging. The upgrade plan uses it to
+ * weigh a dear land against a much cheaper one (E1230): the share of the
+ * deck's colored pips the land can pay, discounted when it enters tapped and
+ * for the life it costs, plus what the deck gets from its land type. A basic
+ * is worth more in a deck that counts it, and a nonbasic is a plain Mountain
+ * beside the deck's own Blood Moon. The landSlotMerit scale is not used here:
+ * it counts colors, so a five-color land read 56 over a Mountain in a deck
+ * that only needs red.
+ */
+export function createLandWorth(
+  deckCards: readonly ScryfallCard[],
+  identity: ReadonlySet<string>,
+  commanders: readonly ScryfallCard[] = []
+): (card: ScryfallCard) => number | null {
+  const nonLands = deckCards.filter((c) => !isLand(c));
+  const plan = readDeckLandPlan(nonLands, commanders);
+
+  const pips = new Map<string, number>([...identity].map((c) => [c, 1]));
+  const weigh = (cards: readonly ScryfallCard[], times: number) => {
+    for (const card of cards)
+      for (const [color, n] of Object.entries(cardColorPips(card)))
+        if (pips.has(color)) pips.set(color, pips.get(color)! + n * times);
+  };
+  weigh(nonLands, 1);
+  weigh(commanders, COMMANDER_PIPS);
+  const total = [...pips.values()].reduce((s, n) => s + n, 0);
+  const share = (colors: Iterable<string>) =>
+    [...colors].reduce((s, c) => s + (pips.get(c) ?? 0), 0) / Math.max(1, total);
+
+  const texts = [...commanders, ...deckCards].map(wholeText);
+  const says = (re: RegExp) => texts.some((t) => re.test(t));
+  const noNonbasics = says(/\bnonbasic lands don't untap\b/);
+  const moons = says(/\bnonbasic lands are mountains\b/);
+  // Types the deck searches for ("a Forest or Island card") or counts.
+  const asked = BASIC_TYPES.filter((type) =>
+    says(
+      new RegExp(
+        `search your library for [^.\\n]*\\b${type}\\b|\\b${type}s? you control\\b|for each ${type}\\b`
+      )
+    )
+  );
+  const countsBasics = says(/\bbasic lands? you control\b/);
+
+  return (card) => {
+    if (!isLand(card) || identity.size === 0) return null;
+    const type = (card.type_line ?? card.card_faces?.[0]?.type_line ?? '').toLowerCase();
+    const typed = asked.some((t) => new RegExp(`\\b${t}\\b`).test(type));
+    const colors = sourceColors(card, identity);
+    if (isBasicLandName(card.name)) {
+      return FULL_WORTH * share(colors) + (typed || countsBasics ? BASIC_BONUS : 0);
+    }
+    if (planJobServed(card, plan)) return null;
+    const lines = frontOracle(card).split('\n');
+    if (isUtilityLand(card) && !lines.some((l) => PAIN_TRIGGER.test(l.trim()))) return null;
+    const entry = entersAs(card);
+    if (noNonbasics) return 0;
+    if (moons) return FULL_WORTH * share(identity.has('R') ? ['R'] : []) * TEMPO[entry];
+    // Color mana behind a condition (Spire of Industry), or borrowed from the
+    // deck's other lands (Reflecting Pool), is there about half the time.
+    const gated =
+      /\badd\b[^.]*\. activate (?:this ability )?only if\b|a land you control could produce/;
+    const gate = gated.test(frontOracle(card)) ? 0.5 : 1;
+    // A basic-only fetch brings one color, the better of them.
+    const reach = fetchesOnlyBasics(card)
+      ? Math.max(...[...identity].map((c) => share([c])))
+      : /an opponent controls could produce/.test(frontOracle(card))
+        ? share(colors) / 2
+        : share(colors);
+    return FULL_WORTH * gate * reach * TEMPO[entry] - painPenalty(card) + (typed ? TYPE_BONUS : 0);
+  };
 }
 
 // Owned/unowned status already shows as its own "Owned" chip on the row

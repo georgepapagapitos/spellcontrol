@@ -18,6 +18,10 @@
  * costs: every `PRICE_SCALE` of its price asks for another `MIN_GAIN` of
  * value over the cut, so money left over is not a reason to buy (E1230).
  *
+ * A dear land is also read for what it is worth to this deck (the colors it can
+ * pay for, how fast) and against the best land at a fraction of its price,
+ * which takes its place when it does about as much.
+ *
  * Pairing keeps the deck's shape: an empty slot first, then land for land and
  * nonland for nonland, same role first, a role never cut below its target
  * unless the add fills it, basics never below what the fetch lands need, and a
@@ -45,6 +49,9 @@ export interface UpgradePlanOptions {
   /** Deck cards the player chose to keep: never cut. */
   kept?: ReadonlySet<string>;
 }
+
+/** A land row carrying the other lands that could take the same cut. */
+export type LandChange = Change & { landOptions?: Change[] };
 
 export interface UpgradePlanContext {
   /** Add and swap candidates in Coach rank order. Other types are ignored. */
@@ -83,6 +90,12 @@ export interface UpgradePlanContext {
    * protection set holds) is passed over for the next weakest card.
    */
   judge?: PlanJudge;
+  /**
+   * What a land is worth to this deck (`createLandWorth`), by name, or null
+   * when the card isn't a plain mana source. Absent → lands are not weighed
+   * against cheaper ones.
+   */
+  landWorth?: (name: string, card?: Change['card']) => number | null;
 }
 
 export type LeftOutReason =
@@ -159,6 +172,19 @@ const UNRATED_INCLUSION = 20;
  *  a small gain. Under `PRICE_SCALE` the sidegrade rule already covers it. */
 const worthItsPrice = (value: number, cost: number) =>
   value >= MIN_GAIN * Math.max(1, cost / PRICE_SCALE);
+
+/** A land at or under this price is cheap: it is never weighed against another. */
+export const CHEAP_LAND = 2;
+/** "Much cheaper": at most this share of the dear land's price (or CHEAP_LAND). */
+const CHEAPER_SHARE = 0.25;
+/** A budget this many times a land's extra cost halves the bar it has to clear:
+ *  five colors and $500 may well want what a $50 plan should pass over. */
+const BUDGET_SHARE = 0.1;
+/** Over `PRICE_SCALE`, the much cheaper land must fall this short on the land
+ *  worth scale (a third of a full land) before the dear one is worth it. */
+const DEAR_LAND_GAIN = 20;
+/** Cheap lands put to the judge for one slot: each verdict is a simulation. */
+const MAX_STAND_INS = 3;
 
 const BASIC = /^(?:Snow-Covered )?(?:Plains|Island|Swamp|Mountain|Forest)$|^Wastes$/;
 /** Lands that fetch a basic, by name when the Change carries no card text.
@@ -283,7 +309,59 @@ export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions):
   /** Cuts the judge may refuse before a card is given up on. */
   const MAX_CUT_TRIES = 8;
 
+  // Every land that could take a cut, by the card it would take.
+  const landRows = candidates
+    .filter((c) => c.lane === 'lands')
+    .flatMap((c: LandChange) => [c, ...(c.landOptions ?? [])]);
+
   const picks: PlannedMove[] = [];
+  const picked = (name: string) => picks.some((p) => key(p.change.name) === key(name));
+
+  /** Lands at a fraction of `c`'s price, the one worth most to the deck first. */
+  function cheaperLands(c: Change, cost: number) {
+    if (!ctx.landWorth) return [];
+    const limit = Math.max(CHEAP_LAND, cost * CHEAPER_SHARE);
+    const rows: { change: Change; worth: number; cost: number }[] = [];
+    for (const change of landRows) {
+      if (key(change.name) === key(c.name) || excluded.has(key(change.name))) continue;
+      const price = costOf(change);
+      if (price == null || price > limit || picked(change.name)) continue;
+      const worth = ctx.landWorth(change.name, change.card);
+      if (worth != null) rows.push({ change, worth, cost: price });
+    }
+    return rows.sort((a, b) => b.worth - a.worth || a.cost - b.cost);
+  }
+
+  /** The cheap land offered in a dear one's place: the best that would take
+   *  the very same cut and that the judge accepts there. */
+  const standIn = (c: Change, cutName: string | null, cost: number) =>
+    cheaperLands(c, cost)
+      .filter((r) => !cutName || key(r.change.inName ?? '') === key(cutName))
+      .filter((r) => !cutName || basicAllowed(r.change, cutName))
+      .slice(0, MAX_STAND_INS)
+      .find((r) => ctx.judge?.verdict(r.change, cutName, priorPicks()).status !== 'refused')
+      ?.change;
+
+  /**
+   * Whether a dear land adds enough for its price. It has to beat the card it
+   * takes. When a much cheaper land would take that slot, or it costs more
+   * than `PRICE_SCALE`, it also has to beat the best much cheaper land.
+   */
+  function landWorthItsPrice(c: Change, cutName: string | null, cost: number): boolean {
+    if (cost <= CHEAP_LAND || !isLand(c) || ctx.isGameChanger(c)) return true;
+    const worth = ctx.landWorth?.(c.name, c.card);
+    if (worth == null) return true;
+    const gain = worth - (cutName ? (ctx.landWorth!(cutName) ?? 0) : 0);
+    if (cost <= PRICE_SCALE && !standIn(c, cutName, cost)) return gain >= MIN_GAIN;
+    // The yardstick is any cheap land for this deck, offered for this cut or not.
+    const cheap = cheaperLands(c, cost)[0];
+    const extra = cost - (cheap?.cost ?? 0);
+    const scale = Math.max(PRICE_SCALE, opts.budget * BUDGET_SHARE);
+    const floor = cost > PRICE_SCALE ? DEAR_LAND_GAIN : MIN_GAIN;
+    const need = Math.max(floor, (MIN_GAIN * extra) / scale);
+    return Math.min(gain, worth - (cheap?.worth ?? 0)) >= need;
+  }
+
   const leftOut: LeftOut[] = [];
   let nextOverBudget: UpgradePlan['nextOverBudget'] = null;
   let spent = 0;
@@ -292,8 +370,11 @@ export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions):
   let slots = Math.max(0, ctx.openSlots);
   let gcRoom = opts.goal === 'up' ? ctx.gameChangerRoom : Infinity;
 
-  for (const c of ordered) {
-    if (excluded.has(key(c.name))) continue;
+  // A cheaper land joins the queue right behind the dear one it stands in for.
+  const queue = [...ordered];
+  for (let at = 0; at < queue.length; at++) {
+    const c = queue[at];
+    if (excluded.has(key(c.name)) || picked(c.name)) continue;
     const cost = costOf(c);
     if (cost == null) {
       leftOut.push({ change: c, reason: 'no-price', cost: null });
@@ -310,8 +391,9 @@ export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions):
     }
 
     // A card the budget can't reach and the next pick is already named: nothing
-    // below changes the plan, so skip the slot search and the judge.
-    if (cost > remaining && nextOverBudget) continue;
+    // below changes the plan, so skip the slot search and the judge. A land is
+    // still searched: a cheaper one may take its slot.
+    if (cost > remaining && nextOverBudget && !isLand(c)) continue;
 
     // Find its slot: a pre-paired swap brings its own cut unless the player
     // kept that card, then an empty slot, then the pool. With a judge the
@@ -344,6 +426,8 @@ export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions):
     let cutName: string | null = null;
     let cut: Change | undefined;
     let found = false;
+    // The cut a dear land could not justify itself against.
+    let standInFor: { cutName: string | null } | undefined;
     for (const o of tries) {
       // A pre-paired swap was already judged against its cut by its own engine.
       const prePaired = c.type === 'swap' && o.cutName === c.inName;
@@ -352,6 +436,10 @@ export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions):
       // rate reads, so its price is not held against that reading.
       if (o.cutName && cost > PRICE_SCALE && !ctx.isGameChanger(c)) {
         if (!worthItsPrice(valueOf(c, o.cut), cost)) continue;
+      }
+      if (!landWorthItsPrice(c, o.cutName, cost)) {
+        standInFor ??= o;
+        continue;
       }
       if (ctx.judge) {
         const v = ctx.judge.verdict(c, o.cutName, priorPicks());
@@ -362,6 +450,11 @@ export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions):
       ({ cutName, cut } = { cutName: o.cutName, cut: o.cut });
       found = true;
       break;
+    }
+    // Only a dear land has a stand-in, so the queue can't chase its own tail.
+    if (isLand(c) && cost > CHEAP_LAND && (standInFor || (found && cost > remaining))) {
+      const cheap = standIn(c, standInFor ? standInFor.cutName : cutName, cost);
+      if (cheap && !queue.includes(cheap)) queue.splice(at + 1, 0, cheap);
     }
     if (!found) {
       // It had a slot and none took it (no clear gain, or refused), or every cut is held.

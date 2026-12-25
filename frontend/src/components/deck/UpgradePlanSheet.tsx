@@ -46,6 +46,7 @@ import { KeepTogether, SeparatedList } from '@/components/shared/SeparatedList';
 import { toSwapAgainst, type Change } from '@/lib/coach/deck-change';
 import {
   planUpgrades,
+  type LandChange,
   type LeftOut,
   type PlannedMove,
   type UpgradeGoal,
@@ -169,7 +170,11 @@ export function UpgradePlanSheet({
     budgetChoice === 'custom' ? Math.max(0, Number.parseFloat(customAmount) || 0) : budgetChoice;
 
   // Owned moves too: the lookup also fills the card cache `protects` reads.
-  const priceNames = useMemo(() => liveMoves.map((c) => c.name), [liveMoves]);
+  const priceNames = useMemo(
+    () =>
+      liveMoves.flatMap((c: LandChange) => [c.name, ...(c.landOptions ?? []).map((o) => o.name)]),
+    [liveMoves]
+  );
   const {
     prices,
     loaded: pricesLoaded,
@@ -240,6 +245,7 @@ export function UpgradePlanSheet({
           basics: i.tools.basics,
           fetchers: i.tools.fetchers,
           judge: i.judge,
+          landWorth: i.tools.landWorth,
         },
         { budget, goal, ownedFree, excluded, kept }
       ),

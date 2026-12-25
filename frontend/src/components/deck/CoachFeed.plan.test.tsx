@@ -59,6 +59,7 @@ const card = (name: string) => ({ id: `sf-${name}`, name }) as unknown as Scryfa
 const DECK_CARDS = ['Sol Ring', 'Arcane Signet'];
 
 const tools: UpgradePlanTools = {
+  landWorth: () => null,
   estimate: 2,
   current: 2,
   gameChangersInDeck: 0,
