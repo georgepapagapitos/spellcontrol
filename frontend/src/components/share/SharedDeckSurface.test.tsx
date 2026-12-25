@@ -426,7 +426,7 @@ describe('SharedDeckSurface', () => {
     expect(screen.getByRole('link', { name: /Edit this deck/i })).toBeTruthy();
   });
 
-  it('carries the estimate alongside a stated bracket that differs, in the hero and the Power hero (2026-09-24 ruling)', () => {
+  it('carries the estimate alongside a stated bracket that differs, in the hero and on the Power tab (2026-09-24 ruling)', () => {
     renderSurface(
       makeDeck({
         commander: { name: 'Atraxa, Praetors’ Voice', type_line: 'Legendary Creature' },
@@ -439,12 +439,11 @@ describe('SharedDeckSurface', () => {
     );
     const hero = document.querySelector('.deck-editor-hero')!;
     expect(hero.querySelector('.deck-hero-bracket')?.textContent).toContain('Bracket 2 · est. 4');
-    // PowerHero's own secondary line, same rule as the owner's deck page —
-    // only rendered once the Power tab is active. The label's dot is glued
-    // with no-break spaces (keep-together-dot-glue.test.ts).
+    // The Power tab's head, in the visitor's voice.
     fireEvent.click(screen.getByRole('tab', { name: 'Power' }));
-    expect(document.querySelector('.power-hero-bracket')?.textContent).toMatch(
-      /^Set to Bracket\s*2\s·\sBattlecruiser, but the list plays Bracket 4 · High-Power\./
+    expect(screen.getByRole('heading', { name: /^Bracket\s2\s·\sBattlecruiser$/ })).toBeTruthy();
+    expect(document.querySelector('.power-head')?.textContent).toMatch(
+      /Its owner set this\. The list plays Bracket 4 · High-Power\./
     );
   });
 
@@ -472,6 +471,11 @@ describe('SharedDeckSurface', () => {
       })
     );
     fireEvent.click(screen.getByRole('tab', { name: 'Power' }));
+    const fold = [...document.querySelectorAll('details')].find((d) =>
+      d.textContent?.startsWith('How the bracket is estimated')
+    )!;
+    fold.open = true;
+    fireEvent(fold, new Event('toggle'));
     for (const [name, slug] of [
       ["Jeska's Will", 'jeska'],
       ['Kinnan, Bonder Prodigy', 'kinnan'],
@@ -493,9 +497,7 @@ describe('SharedDeckSurface', () => {
     expect(hero.querySelector('.deck-hero-bracket')?.textContent).toContain('Bracket 3');
     expect(hero.querySelector('.deck-hero-bracket')?.textContent).not.toContain('est.');
     fireEvent.click(screen.getByRole('tab', { name: 'Power' }));
-    expect(document.querySelector('.power-hero-bracket')?.textContent).not.toContain(
-      'but the list'
-    );
+    expect(document.querySelector('.power-head')?.textContent).not.toContain('The list plays');
   });
 
   it("reads the viewer's owned cards as owned, not as missing", () => {

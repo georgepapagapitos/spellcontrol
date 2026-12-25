@@ -210,7 +210,6 @@ vi.mock('../components/deck/DeckTestHandPanel', () => ({ DeckTestHandPanel: () =
 vi.mock('../components/deck/NextBestMove', () => ({ NextBestMove: () => <div /> }));
 vi.mock('../components/deck/DeckTokensSheet', () => ({ DeckTokensSheet: () => <div /> }));
 vi.mock('../components/deck/use-deck-tokens', () => ({ useDeckTokens: () => [] }));
-vi.mock('../components/deck/PowerHero', () => ({ PowerHero: () => <div /> }));
 vi.mock('../components/deck/EnginePanel', () => ({ EnginePanel: () => <div /> }));
 vi.mock('../components/deck/WinConditionPanel', () => ({ WinConditionPanel: () => <div /> }));
 vi.mock('../components/deck/CardFitPanel', () => ({ CardFitPanel: () => <div /> }));

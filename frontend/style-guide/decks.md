@@ -90,7 +90,7 @@ below it) but differs on the one point that matters most:
 - **UX-334's strip's tap opens a sheet** layered on the same page — nothing
   underneath is disturbed, so the whole row can be a single `<button>`.
 - **This strip's tap NAVIGATES** — the detail lives in the Power tab's
-  existing Combos / Win-conditions / Bracket panels one screen over, not in a
+  Combos, How it plays and head sections one screen over, not in a
   new local sheet (reusing that detail view, rather than building a second one
   that duplicates it, is the point). But the strip itself lives _inside_ the
   add-cards overlay, and that overlay owns real, easy-to-lose state (the
@@ -231,10 +231,8 @@ three times on one screen, so these rulings now hold:
   what the hero does _not_ say: avg mana value, archetype, missing, new
   arrivals. Never re-print a hero number in a strip, panel title or badge below
   it. (Tab health badges are exempt — they are verdicts, not the number.)
-  One exception, on a phone only (2026-10-08): the header's one-line meta
-  leaves the bracket out, because the Power tab's badge directly under it
-  already shows the bracket and the phone screen would otherwise say it twice.
-  A stated bracket's "est. N" is then on the Power tab itself.
+  The Power tab label carries no number (2026-12-25), so the header states the
+  bracket on a phone too, and inside the Power tab its heading states it once.
 - **On a desktop (≥1024px) the stat strip sits on the tab row (2026-10-08,
   E589).** It renders right of Deck · Power · Coach, each stat one line (value
   then label), and rides the sticky tab row as the list scrolls. It is still
@@ -256,35 +254,11 @@ three times on one screen, so these rulings now hold:
   (Color → Distribution / Mana base) are fine because they name _parts_. The
   compare page names its sections itself, so `DeckCurvePhases` /
   `DeckTypeBreakdown` carry no heading anywhere.
-- **The Power hero states the verdict; the panels show the working.** The
-  Bracket panel does not repeat "Bracket N · Label" (the hero already does).
-  The stated-vs-estimate `BracketVerdictStrip` renders only when a bracket is
-  stated: on Auto the headline IS the estimate, and the strip read "Bracket
-  Auto · Estimate B4 · Auto · No bracket set" (2026-09-25, E415).
-- **The Bracket panel shows its evidence, sized to fit (2026-09-25, E415).**
-  - Hard floors are hairline rows, `tag | body`: "Bracket 4" in a narrow
-    serif-caps column, then the reason, its detail, and the cards that set
-    it as art tiles (the deck copy's `art_crop` through `scryfallArtCrop`,
-    name under it, the whole tile the preview button, a plain plate when no
-    art is on hand). Never a bordered table or an accent-barred box for what
-    is usually one reason. Under a 26rem container the tag stacks over the
-    body.
-  - The power signal is a `MeterBar` on its real 0–100 scale with the next
-    threshold the estimator can cross as the tick (66 for the bump under
-    floor 4, `unlimitedAt` for Bracket 5 at floor 4), the ends and the tick's number printed under it,
-    and one sentence under that: how many points to the line and which
-    bracket it lands on, or why no points get there (Bracket 5 on power
-    needs the Game Changers; a floor of 5 is set by contents). No tick when no threshold is left. A bare "51/100" never said
-    what 51 meant.
-  - The component table and the floor-plus-signal arithmetic sit behind one
-    `<details>` titled "How the points add up", with a turning chevron. The
-    score is already stated above it, so the summary doesn't repeat it.
-- **The Combos panel opens on the tab with something in it (2026-09-25).**
-  The tab is derived: the owner's pick once they tap one, else "One card
-  away" when nothing in the 99 is complete and something is one away, else
-  "In deck". An empty "In deck" that the owner picked points at the next tab.
+- **The Combos panel opens on the list with something in it.** With one of
+  the two lists empty there are no tabs, only that list's name and count: a tab
+  that says 0 is a way of saying "none".
 - **A role has one number on the page (2026-09-24).** The role chips above
-  the list, the Power tab's Roles panel, the deck checks, the Coach and Next
+  the list, the Power tab's counts, the deck checks, the Coach and Next
   best move all read one live count: the mainboard, each card once under its
   main role (`countedRoleOf`), lands and the commander excluded, the same
   count the generator and the AI's `check_bracket` use. A chip lights exactly
@@ -294,13 +268,13 @@ three times on one screen, so these rulings now hold:
   overlapping density line, the frozen snapshot), and one Sram deck showed
   Removal as 11, 10 and 6. Never add a second tally beside it; if a card's
   other roles matter, they belong on that card (the inspector lists them).
-- **A role row carries one chance, in neutral tone (2026-10-10).** Beside the
-  count, the Roles panel says the exact odds of at least one card of the role by
+- **A role carries one chance, in neutral tone (2026-10-10).** The Power tab's
+  folded "Odds by turn" says the exact odds of at least one card of the role by
   the turn it matters, on the play before a mulligan: ramp by turn 2, removal
-  and card advantage by 4, board wipes by 6 (`lib/deck-analysis/role-odds.ts`,
+  and card draw by 4, board wipes by 6 (`lib/deck-analysis/role-odds.ts`,
   hypergeometric, so the same deck always reads the same number). The note line
-  names the assumption once. The odds never take the warning color. A role with no cards shows no
-  odds, and the shared deck page reads the same.
+  names the assumption once. The odds never take the warning color. A role with
+  no cards shows no odds.
 - **A role shows its count alone (2026-12-24).** No "6/8", no target tick or
   bar, and no table of where targets come from: a fixed target read as a
   verdict on decks it didn't fit. The generator still builds to targets, and
@@ -1367,7 +1341,7 @@ below hero), with `--border-strong` border + chevron arrow.
 The app does not grade a deck (E1218): no score, band word, headline or letter
 grade, on the deck page, the compare page or a public page. The one named tier
 is the bracket: write "Bracket 3 · Clash", never a bare "3". Raw numbers stay
-inside their own panel (BracketBreakdown's "Power signal" table).
+inside the code: no score is shown to a person (§ Power tab).
 
 ## Bracket: the owner's word, the Estimate is computed (2026-09-24 ruling)
 
@@ -1381,23 +1355,19 @@ They are two different facts and the copy never blurs them into one:
   is. "Manual" read as a caveat on the number, as if the computed one were
   more legitimate. Both readings are wrong: a stated bracket is the primary
   fact, the Estimate is supporting evidence.
-- **The Power tab states one verdict sentence (2026-11 ruling, DK-03).** On
-  Auto the headline IS the Estimate: "Bracket 4 · High-Power". Once a bracket
-  is stated, one sentence compares it with the Estimate in the fixed
-  `Bracket N · Label` vocabulary: "Set to Bracket 3 · Clash, but the list
-  plays Bracket 4 · High-Power." (or "…, and the list plays there."). The
-  bracket menu sits in the same headline row. No hedged verdict ("Borderline
-  3/4", "Unconfirmed"), no second Estimate line, no stated-vs-estimate strip,
-  and no hard-floor "because:" line in the hero: the hard floor and its cards
-  show only in the Bracket panel's breakdown.
+- **The Power tab states one verdict (2026-11 ruling, DK-03).** The heading is
+  the stated bracket, or the estimate on Auto. When a stated bracket differs
+  from the estimate, one line under it says so ("You set this. The list plays
+  Bracket 4 · High-Power."; a visitor reads "Its owner set this."). No
+  "Borderline 3/4" pill and no stated-vs-estimate strip.
 - **The December 2026 bracket update (E1153).** Tier names are Exhibition,
   Battlecruiser, Clash, High-Power and Unlimited, always from `bracketLabel`;
   no surface keeps its own table of names. A stated bracket the owner set
   before the update reads in today's numbers, and the hero says so under the
   verdict ("Set before the December 2026 update. Bracket 4 then is Bracket 5
-  now."). The Bracket panel opens with a one-time note on the change, cleared
-  per device with "Got it", in the hairline-and-accent-rule shape the judgment
-  call's own side uses, never a bordered box.
+  now."). The Power tab's head (and the bracket checker) shows a one-time note
+  on the change, cleared per device with "Got it", in the hairline-and-accent-rule
+  shape the judgment call's own side uses, never a bordered box.
 - **Bracket 1 (Exhibition) is never "above target."** The estimator never
   returns 1 — Exhibition is a theme-first build intent the estimator can't
   confirm from card content, so it floors at Bracket 2 (`BASELINE_BRACKET` in
@@ -1407,19 +1377,11 @@ They are two different facts and the copy never blurs them into one:
   once the Estimate clears 2 (3+) does the verdict read "Plays above,"
   and even then the coaching language says cuts bring it to Bracket 2,
   never to Bracket 1 itself.
-- **Source + borderline.** `bracketSource(est)` (`@spellcontrol/deck-metrics`)
-  names where the Estimate comes from — `'contents'` (a hard floor set it),
-  `'power'` (the power signal lifted it past its floor, bump or Bracket 5 alike),
-  or `'baseline'` (neither fired; it sits at Bracket 2 by default) — and the
-  Bracket panel says so in one plain sentence next to the verdict strip. The
-  sentence always names the Estimate ("The estimate comes from what's in the
-  list."): under a strip that shows a stated B2, "Set by what's in the list"
-  read as if the list had set the owner's number.
-  `bracketBorderline(est)` flags when the power signal sits within
-  `SOFT_SCORE.borderlineWithin` of the threshold that could move the deck;
-  render it as a compact neutral "Borderline N/M" pill (the Tag chips plate:
-  `--surface-raised` / `--text-secondary` / `--border`, never `--accent` —
-  it's a hint, not a verdict) next to whichever line shows the Estimate.
+- **Source and close calls.** A deck raised above its rules by the strength of
+  its cards says so in words ("No single rule does this: the strength of the
+  cards raised it."). `bracketBorderline(est)` gives one line with both sides
+  ("Close call with Bracket 3: the cards are nearly strong enough, but no rule
+  in the list asks for it.", `borderlineSentence`).
 - **A stated bracket shown to someone other than the owner carries the
   Estimate too (2026-09-24 amendment).** The rule above covers the owner's
   own deck page. Everywhere else that reads a bracket for a LIST or for
@@ -1455,46 +1417,60 @@ They are two different facts and the copy never blurs them into one:
     stated, estimate 4". A badge never carries its own separate aria-label;
     it rides in the tile's/row's existing accessible name.
 
-### The Bracket panel: Settled, then the Judgment (2026-09-25)
+### Power tab (2026-12-25)
 
-Four calculators read the same list and split 2–2 on one question (is a
-Ruthless-rated two-card combo "early" in a list with two tutors?), each taking
-a side without saying so. Players trust what the rules settle and distrust
-the rest, so the panel labels which is which:
+The tab is open sections on the page, not framed panels, in this order
+(`components/deck/PowerTab.tsx`). Each block renders only when it has something
+certain to say: never a filler heading, never "No combos".
 
-- **Settled** heads the floors ("Settled · At least Bracket 3"): what the
-  rules fix. "At least" whenever the estimate sits above it or could.
-- **Judgment** appears only when the estimate is borderline
-  (`bracketBorderline`), and argues the call both ways: "Reads as 4" and
-  "Reads as 3", one line of evidence each, ours marked "Our call" in words.
-  Two sources: a Bracket 4 that rests on Spellbook's Ruthless rating alone
-  (`ratingOnlyComboFloor`: its combo is shown as Settled at 3, and the
-  question is whether it's early), or a power signal near a line. A bracket
-  the rules settle gets no Judgment block, whatever the deck.
-- The sides are hairline columns under a rule (outlines belong to controls);
-  ours takes a 2px `--accent` rule. The Settled/Judgment labels are pills;
-  Judgment wears the warn plate, the words carry the meaning.
-- **Spellbook's words get a gloss every time.** "Ruthless, its rating for
-  combos that belong at Bracket 4 and up." A player can't be expected to
-  know Spellbook's scale.
-- **The Judgment ends with the owner's answer** ("Which does your table play
-  it at?", a `SegmentedControl` of the two brackets). Picking one states the
-  deck's Bracket: it is the stated-bracket control, not a second feedback
-  system, so the hero reacts per the ruling above. Owner only.
-- **Tell your pod** closes the panel for the owner: one copyable sentence
-  (`lib/deck-analysis/bracket-pod-line.ts`) with the bracket, Game Changers by name, the
-  deciding combo, land denial, extra turns, and what the deck does NOT run.
-  It speaks in the owner's voice once they state a bracket the estimate
-  disagrees with. Copy confirms with the app's toast; Share only where
-  `canShare()`.
-- **At the table** sits above the pod line for the owner (`BracketTableRead`,
-  `lib/play/table-read.ts`): tracked wins against an even share (one over the pod
-  size, per decided game), the even share ticked on a `MeterBar`. Below 10
-  games it says how many more give a read, and never guesses. Twice an even
-  share reads "may play above the tables you take it to", half or less
-  "below". It never moves the estimate and never names a bracket: the
-  opponents' brackets are unknown. The seat rule (`seatCountsForDeck`) is the
-  one the Table record uses, so the two can't count different games.
+1. **The head.** "Bracket 2 · Battlecruiser" as the heading, once. Under it the
+   pod line's facts in plain words (`bracketPodFacts`: what the list runs and
+   what it doesn't, naming the cards behind anything that raises it), the
+   estimator's own sentence for each rule at that level (which says whether it
+   is official or SpellControl's reading), a close-call line when borderline,
+   and, for the owner, "Share with your pod" (the whole pod line: the share
+   sheet, else the clipboard with a toast) and "Change bracket" (the stated
+   bracket control; its closed label is the action, not the number).
+2. **How it plays** (`PowerPlays`): a name only when certain (a creature type
+   most creatures share, or the archetype `resolveAutoArchetype` gives), one
+   plain sentence on how it wins (`winSentence`), and the cards that do it as a
+   sideways strip of whole card images that open the carousel. Absent when the
+   detector states no path.
+3. **Combos**, only when one is in the deck or a card away.
+4. **What your cards do**: Ramp, Card draw, Removal, Board wipes, Protection,
+   Gets cards back, Tutors, Mana sinks. Two across on a phone, four on a
+   computer; a tap opens the cards (`CardGroupSheet`). No targets, no warning
+   colors, empty ones left out.
+5. **What you can answer**: the same for Creatures, Artifacts, Enchantments,
+   Planeswalkers, Graveyards and Spells on the stack, then one line naming what
+   nothing answers (only what the colors could answer).
+6. **Folded, closed** (`PowerFold`, body mounted on first open): How the
+   bracket is estimated, Odds by turn, Ways to win, Other themes in the deck,
+   the archetype checks, Your games with this deck.
+
+**No score reaches a person.** No "12/100", no points, no distance to the next
+bracket, anywhere the estimate is shown (the bracket checker too). The
+estimator is unchanged; "What else it looks at" lists the cards in words.
+
+**Plain words.** Not "enablers", "payoffs", "producers", "Settled", "hard
+floors" or "tribal / typal". A theme row says "31 feed it, 30 reward it"; its
+name is `plainAxisLabel`. A visitor reads "this deck" and "the cards", and gets
+no owner controls.
+
+**How it is estimated** lists "What sets it" (one hairline row per rule, `tag |
+body`, its cards as art tiles; stacked under a 26rem container), a "Close call"
+block only when borderline (hairline columns "Reads as 4" and "Reads as 3",
+ours marked "Our call" with a 2px accent rule, ending in "Which does your table
+play it at?", which states the deck's bracket), "How sure it is" otherwise,
+"What else it looks at", Speed, Commander Spellbook's second opinion (their
+tag, credited, never mapped to our numbers) and "Does this look right?".
+Spellbook's words get a gloss every time.
+
+**At the table** (`BracketTableRead`, "Your games with this deck"): tracked
+wins against an even share (one over the pod size, per decided game), the even
+share ticked on a `MeterBar`. Below 10 games it says how many more give a read.
+Twice an even share reads "may play above the tables you take it to", half or
+less "below". It never moves the estimate and never names a bracket.
 
 ### The combo clock says what it measures (2026-09-25)
 
@@ -1519,7 +1495,7 @@ the rest, so the panel labels which is which:
 
 ## Archetype checks (E1038, 2026-10-24)
 
-A section under the Roles panel's support roles (`SupportRoles`), not a panel of its own. It is titled for the deck's plan ("Aristocrats checks") and lists only the checks that have something to say; a deck at or over every floor shows no section at all, never a reassurance.
+A folded row on the Power tab (`ArchetypeChecks`), not a panel of its own. It is titled for the deck's plan ("Aristocrats checks") and lists only the checks that have something to say; a deck at or over every floor shows no section at all, never a reassurance.
 
 - **Each row carries its claim and its denominator.** "Most Aristocrats decks run 4 or more repeatable sacrifice outlets. This one has 1." then "11 of 12 EDHREC average aristocrats decks and 8 of 8 Archidekt lists run 4 or more." A bare "you're low" is never shown: players distrust a number with no sample behind it.
 - **Floors are measured, not borrowed.** Every threshold is in `archetypeChecks.ts` with its sample pair, taken from `docs/research/deck-intelligence-2026-10/08-archetype-densities-measured.md` section 7.2. A new check needs its sample first; a floor that fires on more than a quarter of the real lists is a note, not a warning.

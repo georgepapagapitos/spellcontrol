@@ -58,8 +58,7 @@ describe('Combos panel counts', () => {
 
   it('lists a combo waiting for an unnamed card as one card away, not in the deck', async () => {
     panel(false, [waiting]);
-    expect(await screen.findByRole('tab', { name: 'In deck, 0 combos' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'One card away, 1 combos' })).toBeTruthy();
+    expect(await screen.findByText('One card away (1)')).toBeTruthy();
     expect(screen.getByText('A creature you can sacrifice')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^add/i })).toBeNull();
   });

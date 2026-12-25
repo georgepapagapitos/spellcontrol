@@ -2,11 +2,10 @@ import { bracketLabel } from '@/deck-builder/services/deckBuilder/bracketEstimat
 
 /**
  * The one formatter for "Bracket N + tier label" text. Composed independently
- * in three places (PowerHero's hero, the Bracket panel heading, Bracket
+ * in three places (the Power heading, the Bracket panel heading, Bracket
  * Breakdown's prose) had drifted to three different punctuation conventions —
  * a mid-dot, an em-dash, and parentheses — for the identical fact (B6-10).
- * PowerHero keeps its own JSX (the bracket number animates in a separate
- * `<strong>`), but every plain-text call site routes through this.
+ * Every plain-text call site routes through this.
  */
 export function formatBracketLabel(bracket: number): string {
   return `Bracket ${bracket} · ${bracketLabel(bracket)}`;
@@ -17,23 +16,6 @@ export function formatBracketLabel(bracket: number): string {
 export const EXHIBITION_BRACKET_NOTE =
   'Exhibition is a themed build, not a power level. Decks aimed there estimate at Bracket 2 or higher.';
 
-/**
- * One sentence naming where the estimate comes from — the Bracket panel's
- * source line, next to {@link bracketSource} (`@spellcontrol/deck-metrics`).
- * Kept here rather than inlined so the wording can't drift between the panel
- * and any future surface that shows it.
- */
-export function bracketSourceSentence(source: 'contents' | 'power' | 'baseline'): string {
-  switch (source) {
-    case 'contents':
-      return '';
-    case 'power':
-      return 'The power signal raised the estimate.';
-    case 'baseline':
-      return 'Nothing in the list pushes the estimate past Bracket 2.';
-  }
-}
-
 // ── Stated bracket + Estimate, together (2026-09-24 ruling) ────────────────
 //
 // Wherever a STATED bracket is shown to someone other than the owner — a
@@ -41,7 +23,7 @@ export function bracketSourceSentence(source: 'contents' | 'power' | 'baseline')
 // the Estimate rides beside it whenever it differs, so a stated number can
 // never hide what the deck actually estimates at. Shown only when both a
 // stated bracket AND a differing estimate exist ("only when they differ" per
-// PowerHero's own rule). `bracketBadge` decides that itself; the text and aria
+// the Power heading's own rule). `bracketBadge` decides that itself; the text and aria
 // forms format the pair once the caller knows the two differ.
 
 /**

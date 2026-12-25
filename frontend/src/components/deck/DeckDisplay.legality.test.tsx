@@ -10,7 +10,7 @@ import { MemoryRouter } from 'react-router-dom';
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { BracketEstimation } from '@/deck-builder/services/deckBuilder/bracketEstimator';
 import { DeckDisplay, type DeckDisplayCard } from './DeckDisplay';
-import { BRACKET_UPDATE_SEEN_KEY } from './BracketBreakdown';
+import { BRACKET_UPDATE_SEEN_KEY } from './BracketUpdateNotice';
 
 let seq = 0;
 function mkCard(over: Partial<ScryfallCard> = {}): ScryfallCard {

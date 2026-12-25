@@ -4,7 +4,7 @@
  * complete combo and seven one card away used to open on "No complete combos
  * in this deck", the seven one tap further. The owner's pick still wins.
  */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ComboMatch, ComboMatchResponse } from '../../types/combos';
 
@@ -69,22 +69,16 @@ const selected = (name: RegExp) =>
   screen.getByRole('tab', { name }).getAttribute('aria-selected') === 'true';
 
 describe('DeckCombosPanel: default tab', () => {
-  it('opens on One card away when nothing in the deck is complete', () => {
-    renderWith([], [oneAway]);
-    expect(selected(/^One card away/)).toBe(true);
+  it('names the one list there is, with no tab that says none', () => {
+    const { container } = renderWith([], [oneAway]);
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getByText('One card away (1)')).toBeTruthy();
     expect(screen.getByText(/Kiki-Jiki/)).toBeTruthy();
+    expect(container.textContent).not.toMatch(/No complete combos/);
   });
 
   it('opens on In deck when a combo is complete', () => {
     renderWith([complete], [oneAway]);
     expect(selected(/^In deck/)).toBe(true);
-  });
-
-  it("keeps the owner's pick, and the empty In deck tab points at the next one", () => {
-    renderWith([], [oneAway]);
-    fireEvent.click(screen.getByRole('tab', { name: /^In deck/ }));
-    expect(selected(/^In deck/)).toBe(true);
-    expect(screen.getByText('No complete combos in this deck.')).toBeTruthy();
-    expect(screen.getByText('1 combo is one card away. Open the One card away tab.')).toBeTruthy();
   });
 });

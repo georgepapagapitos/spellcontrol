@@ -8,22 +8,12 @@ import type { ScryfallCard, Archetype } from '@/deck-builder/types';
 import type { ComboMatch } from '@/types/combos';
 import type { LaneId } from '@/lib/coach/deck-change';
 import { usePanelCascade, panelCascadeClass } from '@/lib/util/use-panel-cascade';
-import {
-  bracketSource,
-  type BracketEstimation,
-} from '@/deck-builder/services/deckBuilder/bracketEstimator';
-import { bracketSourceSentence } from '@/lib/deck-analysis/format-bracket-label';
-import { ROLE_BADGE_BY_TONE, ROLE_TITLES } from '@/lib/deck-analysis/role-badges';
-import { countedRoleOf } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
-import { formatChance, roleOdds, type OddsRole } from '@/lib/deck-analysis/role-odds';
+import type { BracketEstimation } from '@/deck-builder/services/deckBuilder/bracketEstimator';
 import { ARCHETYPE_LABEL } from '@/deck-builder/services/deckBuilder/strategyVocabulary';
-import { resolveAutoArchetype } from '@/deck-builder/services/deckBuilder/deckIdentity';
 import type { ValidationResult } from '@/deck-builder/services/deckBuilder/validationChecklist';
 import type { BuildReport } from '@/deck-builder/types';
 import { legalityCaveat, type IllegalPair } from '@/lib/deck/deck-validation';
-import { Button } from '@/components/shared/Button';
 import { BuildReportPanel } from './BuildReportPanel';
-import { BracketBreakdown } from './BracketBreakdown';
 import type { ClockCard } from '@/lib/mana-sim/opening-hand-sim';
 import type { SpeedPath } from '@/lib/mana-sim/speed-path';
 import { DeckAnalysisSkeleton } from './DeckAnalysisSkeleton';
@@ -35,12 +25,17 @@ import { DeckCurvePhases } from './DeckCurvePhases';
 import { DeckTypeBreakdown } from './DeckTypeBreakdown';
 import { SaltiestPanel } from './SaltiestPanel';
 import { DeckIdentityCard } from './DeckIdentityCard';
-import { SupportRoles } from './SupportRoles';
+import { PowerTab } from './PowerTab';
+import type { SynergyAxisView } from '@/deck-builder/services/synergy/analysis';
+import type { WinConditionAnalysis } from '@/deck-builder/services/winConditions/types';
 import { type DeckManaData } from '@/lib/deck-analysis/deck-mana-types';
 import type { AnalysisTabId } from '@/lib/deck-analysis/deck-view';
 
+const NO_CARDS: ReadonlyMap<string, ScryfallCard> = new Map();
+
 /** Renders a single analysis view's content full-width (no header / tabs /
  *  collapse — the hub tab bar in the page does the switching). */
+
 export function DeckAnalysisView({
   view,
   allCards,
@@ -58,15 +53,10 @@ export function DeckAnalysisView({
   onSetBracketOverride,
   clockLibrary,
   speedPath,
-  bracketTableSlot,
   archetypeOverride,
   onSetArchetypeOverride,
   roleCounts,
   buildReport,
-  rampSubtypeCounts,
-  removalSubtypeCounts,
-  boardwipeSubtypeCounts,
-  cardDrawSubtypeCounts,
   averageSalt,
   saltiestCards,
   edhrecNumDecks,
@@ -74,7 +64,15 @@ export function DeckAnalysisView({
   coachFeedSlot,
   engineSlot,
   winConditionSlot,
-  powerHeroSlot,
+  winConditions,
+  engineAxes,
+  statedBeforeUpdate,
+  combosError,
+  onRetryCombos,
+  bracketExtrasSlot,
+  tableReadSlot,
+  tableReadSummary,
+  onChooseCommander,
   tableRecordSlot,
   aiReviewSlot,
   analysisState = 'ready',
@@ -121,16 +119,15 @@ export function DeckAnalysisView({
   clockLibrary?: readonly ClockCard[];
   /** The win path the Bracket panel's Speed read times; null when there is none. */
   speedPath?: SpeedPath | null;
-  /** The Bracket panel's "At the table" read (owner only). */
-  bracketTableSlot?: React.ReactNode;
+  /** Owner extras under the estimate's working: Spellbook's read and the feedback form. */
+  bracketExtrasSlot?: React.ReactNode;
+  /** "Your games with this deck" (owner only), with its one-line summary. */
+  tableReadSlot?: React.ReactNode;
+  tableReadSummary?: React.ReactNode;
   archetypeOverride?: Archetype | null;
   onSetArchetypeOverride?: (archetype: Archetype | null) => void;
   roleCounts?: Record<string, number>;
   buildReport?: BuildReport;
-  rampSubtypeCounts?: Record<string, number>;
-  removalSubtypeCounts?: Record<string, number>;
-  boardwipeSubtypeCounts?: Record<string, number>;
-  cardDrawSubtypeCounts?: Record<string, number>;
   averageSalt?: number;
   saltiestCards?: Array<{ name: string; salt: number }>;
   /** EDHREC's own sample size for this commander (its `numDecks`); feeds
@@ -142,7 +139,13 @@ export function DeckAnalysisView({
   coachFeedSlot?: React.ReactNode;
   engineSlot?: React.ReactNode;
   winConditionSlot?: React.ReactNode;
-  powerHeroSlot?: React.ReactNode;
+  /** The detector's paths and the synergy axes, for the Power tab's own words. */
+  winConditions?: WinConditionAnalysis;
+  engineAxes?: readonly SynergyAxisView[];
+  statedBeforeUpdate?: boolean;
+  combosError?: string | null;
+  onRetryCombos?: () => void;
+  onChooseCommander?: () => void;
   tableRecordSlot?: React.ReactNode;
   /** Opt-in AI review (T96) — brings its own panel chrome + hidden states. */
   aiReviewSlot?: React.ReactNode;
@@ -189,8 +192,6 @@ export function DeckAnalysisView({
     [allCards]
   );
 
-  const showRoles = roleCounts !== undefined;
-
   // The commander (and partner): the Types panel files them as their own row,
   // the way the deck list does.
   const commandZone = useMemo(
@@ -204,18 +205,6 @@ export function DeckAnalysisView({
     const zone = new Set(commandZone.map((c) => c.name));
     return allCards.filter((c) => !zone.has(c.name));
   }, [allCards, commandZone]);
-  // The plan the archetype checks measure against: the same read the identity
-  // strip shows (owner's pick, chosen theme, what the cards support).
-  const planArchetype = useMemo(
-    () =>
-      resolveAutoArchetype({
-        override: archetypeOverride,
-        build: buildReport,
-        cards: supportCards,
-        commanders: commandZone,
-      }),
-    [archetypeOverride, buildReport, supportCards, commandZone]
-  );
   const supportIdentity = useMemo(
     () => [...new Set(commandZone.flatMap((c) => c.color_identity ?? []))],
     [commandZone]
@@ -227,7 +216,6 @@ export function DeckAnalysisView({
     return [manaCards.slice(0, n), manaCards.slice(n)];
   }, [manaCards, commandZone.length]);
 
-  const bracketOverridden = bracketOverride != null;
   // The parent `.deck-display` is the tabpanel for the active view; this just
   // renders the view's content. `current` aliases `view` so the per-view blocks
   // below stay untouched.
@@ -352,124 +340,40 @@ export function DeckAnalysisView({
       )}
 
       {current === 'power' && (
-        <div className="deck-bento deck-bento--power">
-          {/* UX-310/E162: shimmer or failure+retry while the async analysis
-              hasn't delivered anything yet. Only shown when analysis hasn't
-              delivered a hero or any panel yet — an incomplete result (e.g.
-              bracket landed but engine hasn't) still has real content to show. */}
-          {(analysisState === 'pending' || analysisState === 'error') &&
-            !powerHeroSlot &&
-            !bracketEstimation &&
-            !engineSlot && (
-              <DeckAnalysisSkeleton status={analysisState} onRetry={onRetryAnalysis} />
-            )}
-          {powerHeroSlot}
-          {/* Detailed breakdowns under the verdict hero. */}
-          {/* Bracket + Roles — a compact pair (lone survivor spans full width). */}
-          <div className="deck-stats-pair">
-            {(bracketEstimation || bracketOverride != null) && (
-              <Panel id="deck-power-bracket" title="Bracket">
-                {/* No repeated "Bracket N · Label" title here: the Power hero
-                    above already says it, and the verdict strip carries the
-                    bracket/estimate pair (including a stated bracket). */}
-                <div className="deck-stats-bracket">
-                  {legalityNote && (
-                    <p className="deck-stats-bracket-illegal" role="note">
-                      {legalityNote}
-                    </p>
-                  )}
-                  {/* No stated-vs-estimate strip here: the Power hero's headline is
-                      the one verdict sentence (2026-11 ruling, DK-03). */}
-                  {/* One sentence naming where the ESTIMATE comes from (a hard
-                      floor, the power signal, or neither), whether or not the
-                      owner has stated a bracket above it. */}
-                  {/* Held while combos aren't counted: "nothing pushes it past
-                      Core" is exactly what an uncounted combo can disprove, and
-                      the strip above already says the estimate may rise. */}
-                  {bracketEstimation &&
-                    !bracketMissesCombos &&
-                    bracketSourceSentence(bracketSource(bracketEstimation)) && (
-                      <p className="deck-stats-bracket-source">
-                        {bracketSourceSentence(bracketSource(bracketEstimation))}
-                      </p>
-                    )}
-                  {/* UX-313: the bracket control moved to the PowerHero above
-                      (the "Bracket: N ▾" SelectMenu). Keeping just a small note
-                      here when a stated bracket is active so the Bracket panel
-                      stays self-explaining without re-providing a redundant
-                      control. */}
-                  {bracketOverridden && (
-                    <p className="deck-stats-bracket-override-note">
-                      Bracket set in Power level.{' '}
-                      {onSetBracketOverride && (
-                        <Button variant="link" onClick={() => onSetBracketOverride(null)}>
-                          Use the estimate
-                        </Button>
-                      )}
-                    </p>
-                  )}
-                  {bracketEstimation && (
-                    <BracketBreakdown
-                      estimation={bracketEstimation}
-                      deckCardsByName={deckCardsByName}
-                      combosUncounted={bracketMissesCombos}
-                      podCombos={podCombos}
-                      bracketOverride={bracketOverride ?? null}
-                      onSetBracketOverride={onSetBracketOverride}
-                      clockLibrary={clockLibrary}
-                      speedPath={speedPath}
-                      tableSlot={bracketTableSlot}
-                    />
-                  )}
-                </div>
-              </Panel>
-            )}
-            {showRoles && (
-              <Panel title="Roles">
-                <RolesPanel
-                  roleCounts={roleCounts}
-                  rampSubtypeCounts={rampSubtypeCounts}
-                  removalSubtypeCounts={removalSubtypeCounts}
-                  boardwipeSubtypeCounts={boardwipeSubtypeCounts}
-                  cardDrawSubtypeCounts={cardDrawSubtypeCounts}
-                  librarySize={simLibrary?.length}
-                  cheapRamp={
-                    simLibrary?.filter((c) => countedRoleOf(c) === 'ramp' && (c.cmc ?? 0) <= 2)
-                      .length
-                  }
-                />
-                <SupportRoles
-                  cards={supportCards}
-                  colorIdentity={supportIdentity}
-                  commanders={commandZone}
-                  archetype={planArchetype}
-                />
-              </Panel>
-            )}
-          </div>
-          {/* Engine — the synergy engine (lone, spans full width). */}
-          {engineSlot && (
-            <div className="deck-stats-pair">
-              <Panel id="deck-power-engine" title="Engine">
-                {engineSlot}
-              </Panel>
-            </div>
-          )}
-          {/* Win conditions — how the deck wins (lone, spans full width). */}
-          {winConditionSlot && (
-            <div className="deck-stats-pair">
-              <Panel id="deck-power-wincon" title="Win conditions">
-                {winConditionSlot}
-              </Panel>
-            </div>
-          )}
-          {/* Combos — full width (its own multi-column grid inside). */}
-          {combosSlot && (
-            <Panel title="Combos" wide>
-              {combosSlot}
-            </Panel>
-          )}
-        </div>
+        <PowerTab
+          format={format}
+          readOnly={readOnly}
+          commandZone={commandZone}
+          cards={supportCards}
+          deckCardsByName={deckCardsByName ?? NO_CARDS}
+          colorIdentity={supportIdentity}
+          identity={identity}
+          analysisState={analysisState}
+          onRetryAnalysis={onRetryAnalysis}
+          onChooseCommander={onChooseCommander}
+          bracketEstimation={bracketEstimation}
+          bracketOverride={bracketOverride}
+          statedBeforeUpdate={statedBeforeUpdate}
+          onSetBracketOverride={onSetBracketOverride}
+          bracketMissesCombos={bracketMissesCombos}
+          combosError={combosError}
+          onRetryCombos={onRetryCombos}
+          podCombos={podCombos}
+          legalityNote={legalityNote}
+          clockLibrary={clockLibrary}
+          speedPath={speedPath}
+          bracketExtrasSlot={bracketExtrasSlot}
+          tableReadSlot={tableReadSlot}
+          tableReadSummary={tableReadSummary}
+          winConditions={winConditions}
+          winConditionSlot={winConditionSlot}
+          engineAxes={engineAxes}
+          engineSlot={engineSlot}
+          combosSlot={combosSlot}
+          roleCounts={roleCounts}
+          archetypeOverride={archetypeOverride}
+          buildReport={buildReport}
+        />
       )}
 
       {current === 'tune' && (
@@ -493,7 +397,6 @@ function Panel({
   title,
   children,
   wide,
-  id,
   className,
 }: {
   title: string;
@@ -501,8 +404,6 @@ function Panel({
   /** Span the full surface width (for list-heavy panels whose items lay out in
    *  their own multi-column grid, e.g. Cards to consider). */
   wide?: boolean;
-  /** Stable id so the Power hero's summary lines can scroll to this panel. */
-  id?: string;
   /** Additional CSS classes (e.g. cascade animation classes). */
   className?: string;
 }) {
@@ -510,117 +411,9 @@ function Panel({
     .filter(Boolean)
     .join(' ');
   return (
-    <div id={id} className={cls}>
+    <div className={cls}>
       <h4 className="deck-stats-panel-title">{title}</h4>
       {children}
     </div>
-  );
-}
-
-function RolesPanel({
-  roleCounts,
-  rampSubtypeCounts,
-  removalSubtypeCounts,
-  boardwipeSubtypeCounts,
-  cardDrawSubtypeCounts,
-  librarySize,
-  cheapRamp,
-}: {
-  roleCounts?: Record<string, number>;
-  rampSubtypeCounts?: Record<string, number>;
-  removalSubtypeCounts?: Record<string, number>;
-  boardwipeSubtypeCounts?: Record<string, number>;
-  cardDrawSubtypeCounts?: Record<string, number>;
-  /** Cards in the library (the deck less its command zone); odds wait for it. */
-  librarySize?: number;
-  /** Ramp at 2 mana or less: the only ramp that can be cast by turn 2. */
-  cheapRamp?: number;
-}) {
-  const ramp = roleCounts?.ramp ?? 0;
-  const removal = roleCounts?.singleRemoval ?? roleCounts?.removal ?? 0;
-  const wipes = roleCounts?.boardWipes ?? roleCounts?.boardwipe ?? 0;
-  const draw = roleCounts?.cardDraw ?? roleCounts?.cardAdvantage ?? 0;
-
-  const subSummary = (counts: Record<string, number> | undefined): string => {
-    if (!counts) return '';
-    const entries = Object.entries(counts).filter(([, v]) => v > 0);
-    return entries.map(([k, v]) => `${ROLE_BADGE_BY_TONE[k]?.title ?? k}: ${v}`).join(' · ');
-  };
-
-  const items: {
-    label: string;
-    role: OddsRole;
-    value: number;
-    sub: string;
-  }[] = [
-    {
-      label: ROLE_TITLES.ramp,
-      role: 'ramp',
-      value: ramp,
-      sub: subSummary(rampSubtypeCounts),
-    },
-    {
-      label: ROLE_TITLES.removal,
-      role: 'removal',
-      value: removal,
-      sub: subSummary(removalSubtypeCounts),
-    },
-    {
-      label: ROLE_TITLES.boardwipe,
-      role: 'boardwipe',
-      value: wipes,
-      sub: subSummary(boardwipeSubtypeCounts),
-    },
-    {
-      label: ROLE_TITLES.cardDraw,
-      role: 'cardDraw',
-      value: draw,
-      sub: subSummary(cardDrawSubtypeCounts),
-    },
-  ];
-
-  return (
-    <>
-      {/* These are the deck's one role count, the same numbers as the role
-          chips above the list and the deck checks: each mainboard card once,
-          under its main role. They used to sit under an overlapping tally
-          (every role a card fills) that disagreed with the chips and the
-          bars; one count replaced the note explaining three. */}
-      <p className="deck-roles-note">
-        Each card counts once, under its main role.
-        {librarySize ? (
-          <span className="deck-roles-note-line">
-            Odds are on the play, before a mulligan. Ramp counts 2 mana or less.
-          </span>
-        ) : null}
-      </p>
-      <ul className="list-stack deck-roles">
-        {items.map((it) => {
-          const odds = roleOdds(
-            it.role,
-            it.role === 'ramp' ? (cheapRamp ?? it.value) : it.value,
-            librarySize
-          );
-          return (
-            <li key={it.label}>
-              <div className="deck-roles-row">
-                <span className="deck-roles-name">{it.label}</span>
-                <span className="deck-roles-count">{it.value}</span>
-              </div>
-              {(it.sub || odds) && (
-                <div className="deck-roles-sub">
-                  <span>{it.sub}</span>
-                  {odds && (
-                    <span className="deck-roles-odds">
-                      By turn {odds.turn} · <b>{formatChance(odds.chance)}</b>
-                    </span>
-                  )}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </>
   );
 }

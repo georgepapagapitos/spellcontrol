@@ -20,30 +20,18 @@ const sameCards = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((n) => b.includes(n));
 
 /**
- * The one sentence an owner reads out (or pastes) before a game: the bracket
- * and the facts a pod asks about, built from the same estimate the Bracket
- * panel shows. Speaks in the owner's voice once they've stated a bracket the
- * estimate disagrees with.
+ * The facts a pod asks about, without the bracket: what the deck runs and does
+ * not run. `nameCards` also names the cards behind extra turns, stax and combos,
+ * for the Power tab, where those cards may be what raised the bracket.
  */
-export function bracketPodLine(
+export function bracketPodFacts(
   est: BracketEstimation,
-  stated: number | null,
-  borderline: number | null,
   /** The deck's complete combos; omitted while any of them is still unknown. */
-  deckCombos?: readonly PodCombo[]
+  deckCombos?: readonly PodCombo[],
+  nameCards = false
 ): string {
   const b = est.breakdown;
   const parts: string[] = [];
-
-  if (stated != null && stated !== est.bracket) {
-    parts.push(`I play this at Bracket ${stated}. Estimate: ${est.bracket}.`);
-  } else {
-    const at = stated ?? est.bracket;
-    parts.push(
-      `Bracket ${at} (${bracketLabel(at)})${borderline != null ? `, borderline ${borderline}` : ''}.`
-    );
-  }
-
   const absent: string[] = [];
 
   if (b.gameChangerCount > 0) {
@@ -71,7 +59,9 @@ export function bracketPodLine(
     );
   } else if (total > 0) {
     const mixed = infinite > 0 && !allInfinite ? `, ${infinite} infinite` : '';
-    parts.push(`${count(total, allInfinite ? 'infinite combo' : 'combo')}${mixed}.`);
+    const pieces = nameCards ? (b.comboPieceNames ?? []) : [];
+    const named = pieces.length > 0 ? ` with ${pieces.join(', ')}` : '';
+    parts.push(`${count(total, allInfinite ? 'infinite combo' : 'combo')}${mixed}${named}.`);
   }
   if (deckCombos && infinite === 0) absent.push('infinite combos');
 
@@ -79,13 +69,37 @@ export function bracketPodLine(
     parts.push(`Mass land denial: ${b.massLandDenialNames.join(', ')}.`);
   } else absent.push('mass land denial');
 
-  if (b.extraTurnCount > 0) parts.push(`${count(b.extraTurnCount, 'extra turn card')}.`);
-  else absent.push('extra turns');
+  const listed = (names: string[]) =>
+    nameCards && names.length > 0 ? `: ${names.join(', ')}` : '';
+  if (b.extraTurnCount > 0) {
+    parts.push(`${count(b.extraTurnCount, 'extra turn card')}${listed(b.extraTurnNames)}.`);
+  } else absent.push('extra turns');
 
   if (est.hardFloors.some((f) => /stax/i.test(f.reason))) {
-    parts.push(`${count(b.staxPieceCount, 'stax piece')}.`);
+    parts.push(`${count(b.staxPieceCount, 'stax piece')}${listed(b.staxPieceNames)}.`);
   }
 
   if (absent.length > 0) parts.push(`No ${absent.join(', no ')}.`);
   return parts.join(' ');
+}
+
+/**
+ * The one sentence an owner reads out (or pastes) before a game: the bracket
+ * and the facts above. Speaks in the owner's voice once they've stated a
+ * bracket the estimate disagrees with.
+ */
+export function bracketPodLine(
+  est: BracketEstimation,
+  stated: number | null,
+  borderline: number | null,
+  deckCombos?: readonly PodCombo[]
+): string {
+  let lead: string;
+  if (stated != null && stated !== est.bracket) {
+    lead = `I play this at Bracket ${stated}. Estimate: ${est.bracket}.`;
+  } else {
+    const at = stated ?? est.bracket;
+    lead = `Bracket ${at} (${bracketLabel(at)})${borderline != null ? `, borderline ${borderline}` : ''}.`;
+  }
+  return `${lead} ${bracketPodFacts(est, deckCombos)}`;
 }

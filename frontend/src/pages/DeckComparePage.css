@@ -363,8 +363,15 @@
 /* ── Bracket + price ──────────────────────────────────────────────────── */
 .deck-compare-bracket-num {
   font-size: var(--text-lg);
+  font-weight: 600;
   color: var(--text-primary);
   margin-bottom: var(--space-2);
+}
+
+.deck-compare-bracket-note {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
 }
 .deck-compare-price-panel {
   display: grid;

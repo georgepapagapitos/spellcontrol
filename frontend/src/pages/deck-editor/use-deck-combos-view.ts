@@ -118,20 +118,15 @@ export function useDeckCombosView({
     [mainboardComboData?.oneAway, ownedOracleIdSet]
   );
 
-  // The Power hero's summary lines deep-link to their detail panels below.
-  // Bracket and Engine are always-open panels, so a scroll suffices; Combos is
-  // collapsible, so reuse its reveal() handle (expand + scroll + focus), landing
-  // on the one-away tab when the user owns completable pieces or the deck has
-  // no complete combo to show.
+  // The build-time nudge and the hotkeys deep-link to Power tab sections.
+  // Bracket and How it wins are always on the page, so a scroll suffices; Combos
+  // has a reveal() handle (scroll + focus), landing on the one-away list when
+  // the user owns completable pieces or the deck has no complete combo.
   const scrollToPowerPanel = useCallback((id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, []);
   const handleViewBracket = useCallback(
     () => scrollToPowerPanel('deck-power-bracket'),
-    [scrollToPowerPanel]
-  );
-  const handleViewEngine = useCallback(
-    () => scrollToPowerPanel('deck-power-engine'),
     [scrollToPowerPanel]
   );
   const handleViewWinConditions = useCallback(
@@ -158,6 +153,5 @@ export function useDeckCombosView({
     handleViewBracket,
     combosByOracle,
     comboOwnedMissingCount,
-    handleViewEngine,
   };
 }

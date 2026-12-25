@@ -87,7 +87,6 @@ describe('shared keyframes are declared exactly once (UX-102)', () => {
     'deck-combos-spin',
     'commander-readiness-spin',
     'next-best-move-spin',
-    'power-hero-spin',
     'deck-card-row-spin',
     'deck-card-row-shimmer',
     'cmdr-readiness-shimmer',

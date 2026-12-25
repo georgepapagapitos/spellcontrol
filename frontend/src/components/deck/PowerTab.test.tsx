@@ -1,0 +1,297 @@
+// @vitest-environment happy-dom
+// The Power tab's rules (STYLE_GUIDE decks § Power tab): the bracket is said
+// once, no score reaches a person, a block with nothing to say is absent, and
+// no deck-building slang.
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import type { ScryfallCard } from '@/deck-builder/types';
+import type { BracketEstimation } from '@/deck-builder/services/deckBuilder/bracketEstimator';
+import type { WinConditionAnalysis } from '@/deck-builder/services/winConditions/types';
+import { PowerTab, type PowerTabProps } from './PowerTab';
+import { EnginePanel } from './EnginePanel';
+import { BracketBreakdown } from './BracketBreakdown';
+import { BRACKET_UPDATE_SEEN_KEY } from './BracketUpdateNotice';
+
+vi.mock('@/lib/cards/use-tagger-ready', () => ({ useTaggerReady: () => true }));
+vi.mock('@/lib/deck/use-card-facts-ready', () => ({
+  useCardFactsReady: () => ({ ready: true, failed: false, retry: () => undefined }),
+}));
+const ROLES: Record<string, string> = { Cultivate: 'ramp', 'Swords to Plowshares': 'removal' };
+vi.mock('@/deck-builder/services/tagger/client', () => ({
+  validateCardRole: (card: { name: string }) => ROLES[card.name] ?? null,
+  getCardRole: (name: string) => ROLES[name] ?? null,
+  stampedRole: () => null,
+  cardMatchesRole: (name: string, role: string) => ROLES[name] === role,
+  hasMultipleRoles: () => false,
+  getAllCardRoles: (name: string) => (ROLES[name] ? [ROLES[name]] : []),
+  getRampSubtype: () => null,
+  getRemovalSubtype: () => null,
+  getBoardwipeSubtype: () => null,
+  getCardDrawSubtype: () => null,
+  readsAsProtection: () => false,
+  hasTaggerData: () => true,
+}));
+vi.mock('@/lib/cards/card-tags', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/cards/card-tags')>()),
+  useCardTagsReady: () => false,
+}));
+
+function card(name: string, type_line: string, oracle_text = ''): ScryfallCard {
+  return {
+    id: `id-${name}`,
+    oracle_id: `o-${name}`,
+    name,
+    cmc: 2,
+    type_line,
+    oracle_text,
+    color_identity: ['G', 'W'],
+    keywords: [],
+    image_uris: { normal: `https://img.test/${encodeURIComponent(name)}.jpg` },
+    prices: {},
+  } as unknown as ScryfallCard;
+}
+
+const commander = card('Test Commander', 'Legendary Creature — Elf');
+const cards = [
+  card('Cultivate', 'Sorcery'),
+  card('Swords to Plowshares', 'Instant', 'Exile target creature.'),
+  card('Token Maker', 'Creature — Elf'),
+];
+
+function estimation(over: Partial<BracketEstimation> = {}): BracketEstimation {
+  return {
+    bracket: 2,
+    label: 'Battlecruiser',
+    softScore: 12,
+    hardFloors: [],
+    breakdown: {
+      gameChangerCount: 0,
+      gameChangerNames: [],
+      massLandDenialCount: 0,
+      massLandDenialNames: [],
+      extraTurnCount: 0,
+      extraTurnNames: [],
+      twoCardComboCount: 0,
+      multiCardComboCount: 0,
+      fastManaCount: 0,
+      fastManaNames: [],
+      tutorCount: 0,
+      tutorNames: [],
+      staxPieceCount: 0,
+      staxPieceNames: [],
+      averageCmc: 3,
+      interactionCount: 1,
+    },
+    ...over,
+  };
+}
+
+const win: WinConditionAnalysis = {
+  primary: {
+    category: 'go-wide',
+    label: 'Go-wide tokens',
+    summary: 'Test Commander makes tokens (rewards your Elves), 10 token makers, 4 anthems',
+    evidence: ['Token Maker'],
+    score: 1,
+  },
+  secondary: [],
+  noClearWinCondition: false,
+};
+
+const AXES = [
+  { axis: 'tribal' as const, label: 'Tribal / typal', producers: 31, payoffs: 30 },
+  { axis: 'tokens' as const, label: 'Tokens / go-wide', producers: 9, payoffs: 4 },
+];
+
+function props(over: Partial<PowerTabProps> = {}): PowerTabProps {
+  return {
+    format: 'commander',
+    readOnly: false,
+    commandZone: [commander],
+    cards,
+    deckCardsByName: new Map([commander, ...cards].map((c) => [c.name, c])),
+    colorIdentity: ['G', 'W'],
+    identity: null,
+    analysisState: 'ready',
+    bracketEstimation: estimation(),
+    onSetBracketOverride: vi.fn(),
+    podCombos: [],
+    roleCounts: { ramp: 1, removal: 1, cardDraw: 0, boardwipe: 0 },
+    winConditions: win,
+    engineAxes: AXES,
+    engineSlot: (
+      <EnginePanel analysis={{ axes: AXES, warnings: [], suggestions: [], headline: '' }} />
+    ),
+    ...over,
+  };
+}
+
+const tab = (over: Partial<PowerTabProps> = {}) =>
+  render(
+    <MemoryRouter>
+      <PowerTab {...props(over)} />
+    </MemoryRouter>
+  );
+
+function openAll(container: HTMLElement) {
+  for (const fold of container.querySelectorAll('details')) {
+    fold.open = true;
+    fireEvent(fold, new Event('toggle'));
+  }
+}
+
+const SCORE = /\/100\b|\bpts\b|\bpoints?\b|\bscore\b|power signal|would move/i;
+const SLANG = /\benablers?\b|\bpayoffs?\b|\bproducers?\b|\bsettled\b|hard floors?|tribal|typal/i;
+
+beforeEach(() => localStorage.setItem(BRACKET_UPDATE_SEEN_KEY, '1'));
+
+describe('Power tab', () => {
+  it('says the bracket once while the working is folded', () => {
+    const { container } = tab();
+    expect(screen.getByRole('heading', { name: 'Bracket 2 · Battlecruiser' })).toBeTruthy();
+    expect(container.textContent!.match(/Bracket 2/g)).toHaveLength(1);
+    expect(
+      screen.getByText(/No Game Changers, no infinite combos, no mass land denial, no extra turns/)
+    ).toBeTruthy();
+  });
+
+  it('shows no score and no slang, folds opened too', () => {
+    const { container } = tab();
+    openAll(container);
+    expect(container.textContent).not.toMatch(SCORE);
+    expect(container.textContent).not.toMatch(SLANG);
+  });
+
+  it('keeps the score out of the working for a borderline and a raised estimate', () => {
+    for (const est of [estimation({ softScore: 62 }), estimation({ bracket: 3, softScore: 70 })]) {
+      const { container, unmount } = tab({ bracketEstimation: est });
+      openAll(container);
+      expect(container.textContent).not.toMatch(SCORE);
+      unmount();
+    }
+    const breakdown = render(<BracketBreakdown estimation={estimation({ softScore: 62 })} />);
+    expect(breakdown.container.textContent).not.toMatch(SCORE);
+  });
+
+  it('says a borderline estimate in one line with both sides', () => {
+    tab({ bracketEstimation: estimation({ softScore: 62 }) });
+    expect(screen.getByText(/^Close call with Bracket 3: .*but no rule/)).toBeTruthy();
+  });
+
+  it('names the cards that raise the bracket, with the rule', () => {
+    const est = estimation({
+      bracket: 3,
+      hardFloors: [
+        { bracket: 3, reason: '1 Game Changer card', detail: 'Bracket 3 allows three.' },
+      ],
+      breakdown: {
+        ...estimation().breakdown,
+        gameChangerCount: 1,
+        gameChangerNames: ['Rhystic Study'],
+      },
+    });
+    tab({ bracketEstimation: est });
+    expect(screen.getByText(/1 Game Changer: Rhystic Study\./)).toBeTruthy();
+    expect(screen.getByText('Bracket 3 allows three.')).toBeTruthy();
+  });
+
+  it('says how it wins plainly, with the cards as buttons', () => {
+    tab();
+    expect(
+      screen.getByText(/Wins by going wide\. Test Commander keeps making them\./)
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Preview Token Maker' })).toBeTruthy();
+  });
+
+  it('leaves out every block that has nothing to say', () => {
+    const { container } = tab({
+      winConditions: { primary: null, secondary: [], noClearWinCondition: false },
+      engineAxes: [],
+      roleCounts: { ramp: 1 },
+    });
+    expect(container.querySelector('.power-plays')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Combos' })).toBeNull();
+    expect(container.textContent).not.toMatch(/no combos|no complete combos|other themes/i);
+    expect(screen.queryByRole('button', { name: /^Removal,/ })).toBeNull();
+    for (const s of container.querySelectorAll('.power-section, .power-counts')) {
+      expect(s.textContent?.trim()).not.toBe('');
+    }
+  });
+
+  it('names counts for a screen reader and opens their cards', () => {
+    tab();
+    fireEvent.click(screen.getByRole('button', { name: 'Removal, 1 card' }));
+    expect(screen.getByRole('dialog', { name: 'Removal' })).toBeTruthy();
+  });
+
+  it('states what nothing answers in one line', () => {
+    tab();
+    expect(screen.getByRole('button', { name: 'Creatures, 1 card' })).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Nothing here deals with artifacts, enchantments, planeswalkers or graveyards.'
+      )
+    ).toBeTruthy();
+  });
+
+  it('has the stated-bracket control for the owner, and none on a shared deck', () => {
+    const set = vi.fn();
+    const owner = tab({ onSetBracketOverride: set });
+    fireEvent.click(screen.getByRole('button', { name: 'Change bracket' }));
+    fireEvent.click(screen.getByRole('option', { name: /4 · High-Power/ }));
+    expect(set).toHaveBeenCalledWith(4);
+    expect(screen.getByRole('button', { name: 'Share with your pod' })).toBeTruthy();
+    owner.unmount();
+    tab({ readOnly: true, onSetBracketOverride: undefined });
+    expect(screen.queryByRole('button', { name: /Change bracket|Share with your pod/ })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'What the cards do' })).toBeTruthy();
+  });
+
+  it('shows the stated bracket in the heading and the estimate beside it', () => {
+    tab({ bracketOverride: 3 });
+    expect(screen.getByRole('heading', { name: 'Bracket 3 · Clash' })).toBeTruthy();
+    expect(screen.getByText(/You set this\. The list plays/)).toBeTruthy();
+  });
+
+  it('reads a floor while combos are uncounted and claims nothing is absent', () => {
+    const retry = vi.fn();
+    const { container } = tab({
+      bracketMissesCombos: true,
+      combosError: 'Too many requests.',
+      onRetryCombos: retry,
+    });
+    expect(
+      screen.getByRole('heading', { name: 'At least Bracket 2 · Battlecruiser' })
+    ).toBeTruthy();
+    expect(container.textContent).not.toContain('no extra turns');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(retry).toHaveBeenCalled();
+  });
+
+  it('holds its place while the estimate loads and offers Retry when it fails', () => {
+    const pending = tab({ bracketEstimation: undefined, analysisState: 'pending' });
+    expect(screen.getByRole('heading', { name: 'Estimating bracket…' })).toBeTruthy();
+    pending.unmount();
+    const retry = vi.fn();
+    tab({ bracketEstimation: undefined, analysisState: 'error', onRetryAnalysis: retry });
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(retry).toHaveBeenCalled();
+  });
+
+  it('asks for a commander or for cards when there are none', () => {
+    const choose = vi.fn();
+    const first = tab({ commandZone: [], bracketEstimation: undefined, onChooseCommander: choose });
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a commander' }));
+    expect(choose).toHaveBeenCalled();
+    first.unmount();
+    const { container } = tab({ cards: [] });
+    expect(container.textContent).toBe('Add cards to see the bracket and how the deck plays.');
+  });
+
+  it('says an unfinished list can still change', () => {
+    tab();
+    expect(screen.getByText('4 of 100 cards so far, so this can change.')).toBeTruthy();
+  });
+});
