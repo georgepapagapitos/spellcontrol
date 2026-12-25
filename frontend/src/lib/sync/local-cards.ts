@@ -19,6 +19,7 @@
 import * as estore from './entity-store';
 import { addHeld } from './held-rows';
 import * as sync from './';
+import { sessionGuard } from './wipe-epoch';
 import type { EnrichedCard, ListDef } from '@/types/index';
 
 export interface ImportHistoryEntry {
@@ -108,7 +109,10 @@ export async function saveCollection(
   data: StoredCollection,
   opts?: sync.PersistOptions
 ): Promise<void> {
+  const live = sessionGuard();
   await waitForCollectionHydration();
+  // The snapshot is of an account that left while this waited.
+  if (!live()) return;
   // One kind's failure must not mask that the others persisted — otherwise the
   // caller wrongly reports total loss.
   const failed = await sync.persistCollectionState(data, opts);
@@ -122,11 +126,13 @@ export async function saveCollection(
  * `{ cards, importHistory, lists }` keep working unchanged.
  */
 export async function loadCollection(): Promise<StoredCollection | null> {
+  const live = sessionGuard();
   const [cards, imports, lists] = await Promise.all([
     estore.getAllLive('card'),
     estore.getAllLive('import'),
     estore.getAllLive('list'),
   ]);
+  if (!live()) return null;
   // The store takes these rows, so a later save may delete from among them.
   for (const [kind, found] of [
     ['card', cards],

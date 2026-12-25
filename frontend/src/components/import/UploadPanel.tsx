@@ -1,4 +1,5 @@
 import { Camera, ChevronDown, ChevronRight, Cloud, Link2, Upload, X } from 'lucide-react';
+import { sessionGuard } from '@/lib/sync/wipe-epoch';
 import { Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { retryableLazy } from '@/lib/util/retryable-lazy';
 import { formatRelativeTime } from '@/lib/util/format-time';
@@ -39,6 +40,7 @@ const CardScanner = retryableLazy(() =>
   import('@/components/scanner/CardScanner').then((m) => ({ default: m.CardScanner }))
 );
 import { ProgressBar } from './ProgressBar';
+import { IMPORT_FORMAT_EXAMPLES } from './import-format-examples';
 import { StagedFileList } from './StagedFileList';
 import { ImportRoutingSummary } from './ImportRoutingSummary';
 import { InlineCardSearch } from '@/components/search/InlineCardSearch';
@@ -59,32 +61,6 @@ import { Button, IconButton } from '@/components/shared/Button';
 import { Surface } from '@/components/shared/Surface';
 import { PROXY_HINT } from '@/lib/util/shared-copy';
 import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
-
-// Per-format column/line examples for the import-source InfoTip (E130 —
-// discoverability for the 5 bare text links, which named the tools but
-// never showed what their export actually looks like).
-const IMPORT_FORMAT_EXAMPLES = (
-  <>
-    <p className="info-tip-lead">Paste or upload any of these:</p>
-    <ul className="info-tip-list">
-      <li>
-        <strong>ManaBox</strong> CSV: <code>Name, Set code, Quantity, Foil, Scryfall ID</code>
-      </li>
-      <li>
-        <strong>Archidekt / Deckbox</strong> CSV: <code>Quantity, Name, Edition, Condition</code>
-      </li>
-      <li>
-        <strong>Moxfield</strong> CSV: <code>Count, Tradelist Count, Name, Edition</code>
-      </li>
-      <li>
-        <strong>MTGA</strong>: one card per line, <code>4 Arcane Signet (KHM) 331</code>
-      </li>
-      <li>
-        <strong>Plain text</strong>: one card per line, <code>4 Arcane Signet</code>
-      </li>
-    </ul>
-  </>
-);
 
 interface PendingImport {
   /** Runs the actual import call. Omitted for staged-file batches. */
@@ -397,7 +373,9 @@ export function UploadPanel({ hideScanButton = false, onSeeFindings }: UploadPan
     setImportProgress(null);
     setSavingLocally(true);
     const newImportIds = new Set<string>();
+    const live = sessionGuard();
     for (let i = 0; i < parsedFiles.length; i++) {
+      if (!live()) return;
       const { file, result } = parsedFiles[i];
       const fileMode: ImportMode = mode === 'replace' && i > 0 ? 'merge' : mode;
       const id = await importCards(result, file.name, fileMode, {
@@ -539,6 +517,8 @@ export function UploadPanel({ hideScanButton = false, onSeeFindings }: UploadPan
     setMalformedRows([]);
     setShowMalformed(false);
     setImportProgress(null);
+    // The file is read by a slow request: not imported for whoever is here after it.
+    const live = sessionGuard();
     try {
       if (p.files) {
         const totalFiles = p.files.length;
@@ -559,6 +539,7 @@ export function UploadPanel({ hideScanButton = false, onSeeFindings }: UploadPan
           );
           parsedFiles.push({ file, result });
         }
+        if (!live()) return;
         if (mode === 'merge' && !skipReimportGate) {
           const match = findContentReimportMatch(
             parsedFiles.flatMap((f) => f.result.cards),
@@ -577,6 +558,7 @@ export function UploadPanel({ hideScanButton = false, onSeeFindings }: UploadPan
       const result = await p.fn!((prog) =>
         setImportProgress({ chunkIndex: prog.chunkIndex, totalChunks: prog.totalChunks })
       );
+      if (!live()) return;
       if (mode === 'merge' && !skipReimportGate) {
         const match = findContentReimportMatch(result.cards, importHistory, rawCards);
         if (match) {

@@ -15,6 +15,7 @@ import { openDB, type IDBPDatabase } from 'idb';
 import { openWithoutBfcache } from '@/lib/util/idb-open';
 import type { EntityKind } from './entity-store';
 import { isForeignSession } from './device-session';
+import { writeFence } from './wipe-epoch';
 
 export type { EntityKind };
 
@@ -94,6 +95,16 @@ export function _resetDbPromiseForTests(): void {
 }
 
 /**
+ * A readwrite transaction on the queue, or null when a wipe began after the
+ * write was asked for, or is running: what it holds is the last account's, and
+ * would be sent as the next one's. `fence` is taken before any await.
+ */
+async function writeTx(fence: () => boolean) {
+  const db = await getDB();
+  return fence() ? db.transaction(STORE_NAME, 'readwrite') : null;
+}
+
+/**
  * Coalesce: if the latest queued entry targets the same (kind, id) as `m`,
  * replace it instead of appending. Cheap to do, dramatically shrinks the
  * queue when a user is rapidly editing the same row (e.g. adjusting a
@@ -108,8 +119,8 @@ export async function enqueue(m: Mutation): Promise<void> {
   // A tab another tab has taken the device from queues nothing (E1127): its
   // queued work would drain into whoever holds the device now.
   if (isForeignSession()) return;
-  const db = await getDB();
-  const tx = db.transaction(STORE_NAME, 'readwrite');
+  const tx = await writeTx(writeFence());
+  if (!tx) return;
   // Peek the last entry by walking the cursor in reverse.
   const cursor = await tx.store.openCursor(null, 'prev');
   if (cursor && cursor.value) {
@@ -136,8 +147,8 @@ export async function enqueue(m: Mutation): Promise<void> {
 /** Enqueue many ops atomically. Used for bulk mutations (clear / import). */
 export async function enqueueBatch(ms: Mutation[]): Promise<void> {
   if (ms.length === 0 || isForeignSession()) return;
-  const db = await getDB();
-  const tx = db.transaction(STORE_NAME, 'readwrite');
+  const tx = await writeTx(writeFence());
+  if (!tx) return;
   for (const m of ms) await tx.store.add({ m });
   await tx.done;
 }
@@ -179,8 +190,8 @@ export async function dropRows(
   removals: ReadonlySet<string> = new Set()
 ): Promise<void> {
   if (keys.size === 0 && removals.size === 0) return;
-  const db = await getDB();
-  const tx = db.transaction(STORE_NAME, 'readwrite');
+  const tx = await writeTx(writeFence());
+  if (!tx) return;
   let cursor = await tx.store.openCursor();
   while (cursor) {
     const { m } = cursor.value as QueuedMutation;
@@ -214,8 +225,8 @@ export async function size(): Promise<number> {
 export async function dropKinds(kinds: EntityKind[]): Promise<void> {
   if (kinds.length === 0) return;
   const set = new Set<EntityKind>(kinds);
-  const db = await getDB();
-  const tx = db.transaction(STORE_NAME, 'readwrite');
+  const tx = await writeTx(writeFence());
+  if (!tx) return;
   let cursor = await tx.store.openCursor();
   while (cursor) {
     if (set.has((cursor.value as QueuedMutation).m.kind)) await cursor.delete();

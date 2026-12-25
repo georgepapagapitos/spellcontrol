@@ -1,4 +1,5 @@
 import { logger } from '@/lib/util/logger';
+import { persistLater } from '@/lib/sync/persist-later';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { safeLocalStorage } from '@/lib/util/safe-local-storage';
@@ -519,8 +520,7 @@ export const useCubeStore = create<CubeState>()(
 useCubeStore.subscribe((state, prev) => {
   if (state.saved === prev.saved) return;
   if (isApplyingServer()) return;
-  void import('@/lib/sync')
-    .then((s) => s.persistCubesState(state.saved))
+  void persistLater((s) => s.persistCubesState(state.saved))
     // Best-effort, but a swallowed rejection means an IDB write silently
     // stopped happening and the change never reached the sync queue —
     // invisible data loss. Log it, as collection.ts's persist helpers do.
