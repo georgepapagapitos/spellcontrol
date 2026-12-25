@@ -16,6 +16,8 @@
 import { freshenCollectionImages, freshenDeckImages } from '@/lib/cards/card-image-versions';
 import { applyPrices } from '@/lib/collection/card-prices';
 import { remapAllAllocations } from '@/lib/cube/remap-cube-allocations';
+import { useCubeStore } from '@/store/cube';
+import { useDecksStore } from '@/store/decks';
 import type { EnrichedCard } from '@/types/index';
 import { setApplyingServer } from './applying-server';
 import { baseRevFor } from './card-rows';
@@ -72,8 +74,6 @@ function inKeyOrder<T extends object>(kind: estore.SyncedKind, rows: T[]): T[] {
 /** Give the stores what a rebuild would, replacing only a list that differs. */
 async function settleStores(): Promise<void> {
   const { useCollectionStore } = await import('@/store/collection');
-  const { useDecksStore } = await import('@/store/decks');
-  const { useCubeStore } = await import('@/store/cube');
   const held = useCollectionStore.getState();
   const lists = {
     cards: inKeyOrder('card', freshenCollectionImages(applyPrices(held.cards))),
