@@ -26,7 +26,8 @@ import {
 } from '@/lib/trade/trades-client';
 import { useCollectionStore } from '../../store/collection';
 import { groupOwnedForTrade, type OwnedTradeLine } from '@/lib/trade/trade-picker';
-import { settleTrade } from '@/lib/trade/use-trade-settlement';
+import { settleTrade, settlementRefusal } from '@/lib/trade/use-trade-settlement';
+import { currentWipeEpoch } from '@/lib/sync/wipe-epoch';
 import { resolveTradePreview } from '@/lib/trade/trade-preview';
 import { TradeOfferCardTile } from './TradeOfferCardTile';
 import { TradePreviewCarousel, type TradePreviewState } from './TradePreviewCarousel';
@@ -192,6 +193,7 @@ function TradeOfferCard({
   // A settled accepted trade is done; an unsettled one is mid-flight and the
   // app-level runner is about to apply it, so no manual affordance is offered.
   const showSettling = offer.status === 'accepted' && !offer.settled;
+  const refusal = showSettling ? settlementRefusal(offer) : undefined;
   // A finished trade is a ledger line, not a decision: it drops the note and
   // the net, tightens up, and gains Remove. Anything still in motion keeps
   // the full card.
@@ -263,11 +265,12 @@ function TradeOfferCard({
 
   async function commit(resolved: TradeCard[]) {
     await run(async () => {
+      const session = currentWipeEpoch();
       const updated = await acceptTrade(offer.id, resolved);
       // Settle straight away: they just clicked accept, so the intent is
       // unambiguous and waiting for the background runner would leave their
       // collection visibly stale.
-      await settleTrade(updated);
+      await settleTrade(updated, session);
     }, "Couldn't accept the trade. Try again.");
     setReviewing(null);
   }
@@ -351,7 +354,7 @@ function TradeOfferCard({
 
       {showSettling && (
         <p className="trade-offer-settling" role="status">
-          Adding to your collection…
+          {refusal ? `Not in your collection yet. ${refusal}` : 'Adding to your collection…'}
         </p>
       )}
       {offer.status === 'accepted' && offer.settled && (

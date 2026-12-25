@@ -60,6 +60,8 @@ export interface SyncCardGroupCheck {
 }
 
 export interface SyncPushResult {
+  /** Answer to `settleTrade`. Absent from a server that predates it. */
+  settle?: 'done' | 'already' | 'stale';
   applied: Array<{
     kind: SyncKind;
     id: string;
@@ -606,6 +608,8 @@ export async function pushSync(input: {
   upserts: SyncUpsert[];
   deletions: SyncDeletion[];
   cardGroupChecks?: SyncCardGroupCheck[];
+  /** This batch is the caller's side of that trade (lib/sync/trade-commit.ts). */
+  settleTrade?: { offerId: string; counterpartyId: string };
 }): Promise<SyncPushResult> {
   const res = await authedFetch('/api/sync', {
     method: 'POST',
