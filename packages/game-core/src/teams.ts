@@ -37,7 +37,9 @@ export function isWinningSeat(
   state: { format: string; winnerSeat: number | null },
   seat: number
 ): boolean {
-  if (state.winnerSeat === null) return false;
+  // Co-op Horde has no winning seat. A table ended by hand before E1204 could
+  // store one survivor's, which must not read (or count) as their win.
+  if (state.format === 'horde' || state.winnerSeat === null) return false;
   if (state.winnerSeat === seat) return true;
   return state.format === '2hg' && teamOf(state.winnerSeat) === teamOf(seat);
 }

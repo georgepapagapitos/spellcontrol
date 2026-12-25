@@ -268,6 +268,9 @@ export interface PublicGameResultShare {
   format: string;
   startingLife: number;
   winnerSeat: number | null;
+  /** Co-op Horde only. Absent from a server older than E1204. */
+  coopOutcome?: 'won' | 'lost' | null;
+  hordeId?: string | null;
   participants: PublicGameResultParticipant[];
   notableEvents: GameEvent[] | null;
   endedAt: number;

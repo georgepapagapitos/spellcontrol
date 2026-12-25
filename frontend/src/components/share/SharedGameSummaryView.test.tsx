@@ -110,3 +110,20 @@ describe('SharedGameSummaryView', () => {
     });
   });
 });
+
+describe('SharedGameSummaryView on a co-op horde game (E1204)', () => {
+  it('names the winning side, never the player an older row stored', () => {
+    render(
+      <SharedGameSummaryView
+        data={sample({ format: 'horde', coopOutcome: 'won', hordeId: 'zombies' })}
+        token="tok123"
+      />
+    );
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Survivors beat the Zombies horde' })
+    ).toBeTruthy();
+    expect(screen.queryByText('Winner')).toBeNull();
+    expect(screen.queryByText(/wins the game/)).toBeNull();
+    expect(screen.getByText('Game ended')).toBeTruthy();
+  });
+});

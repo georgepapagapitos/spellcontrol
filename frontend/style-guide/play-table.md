@@ -236,6 +236,13 @@ The horde plays itself. There is no opposing player's board on screen — only
 the horde's own `Battlefield`/`ZonePile`/`LifeStrip`, built from the real
 playtest components, never a bespoke card grid.
 
+- **A Horde game names a side, never a player (E1204).** Ending one by hand
+  asks "Who won?": "Survivors won" or "Horde won", nothing picked, Save off
+  until one is. An online table also offers "No result"; the paper table has
+  Discard for that. Result lines read "Survivors beat the Zombies horde" /
+  "Overrun by the Zombies horde", short ones "Survivors won" / "Horde won" /
+  "No result". A survivor's seat stored as the winner by an older build is
+  never read, and Horde stays out of every win rate.
 - **The attack ring is a third fixed color, not a tap.** A creature the horde
   declares as attacking wears a fixed red ring (`--pt-ring-attack`,
   `.playtest-card--attacking`), alongside the existing cyan-hover /

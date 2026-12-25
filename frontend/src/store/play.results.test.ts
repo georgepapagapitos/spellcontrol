@@ -361,6 +361,37 @@ describe('loadHistory', () => {
   });
 });
 
+describe('loadHistory with a finish still waiting to post', () => {
+  const finish = (winnerSeat: number | null, endedAt: number) =>
+    ({
+      id: 'horde_1',
+      format: 'commander',
+      startingLife: 40,
+      players: [],
+      winnerSeat,
+      startedAt: 1,
+      endedAt,
+    }) as unknown as GameState;
+
+  it.each([
+    ['a newer finish on this device over the server copy', 200, 100, 200],
+    ['the server copy over an older one still queued', 100, 200, 200],
+  ])('keeps %s (E1236)', async (_name, local, server, kept) => {
+    await signIn();
+    usePlayStore.setState({
+      history: [{ ...record('horde_1', 'local'), endedAt: local }],
+      pendingResults: [finish(null, local)],
+    });
+    mockFetchMine.mockResolvedValue({
+      results: [serverCopy(finish(null, server))],
+      nextCursor: null,
+      hiddenCount: 0,
+    });
+    await usePlayStore.getState().loadHistory();
+    expect(usePlayStore.getState().history.map((r) => r.endedAt)).toEqual([kept]);
+  });
+});
+
 describe('removeHistory', () => {
   it('removes a local game this account recorded from the server too', async () => {
     await signIn();

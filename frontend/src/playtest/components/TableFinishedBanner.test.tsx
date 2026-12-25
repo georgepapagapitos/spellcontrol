@@ -105,14 +105,32 @@ describe('TableFinishedBanner', () => {
     expect(screen.getByRole('button', { name: 'Leave table' })).not.toBeNull();
   });
 
-  it('leaves a horde game won or lost to its end sheet', () => {
+  it.each([
+    ['won', 'Survivors beat the horde'],
+    ['lost', 'Overrun by the horde'],
+  ] as const)('says which side the host gave a horde table ended by hand: %s', (outcome, line) => {
+    const finished = applyAction(onlineGame({ format: 'horde' }), {
+      type: 'end',
+      winnerSeat: null,
+      coopOutcome: outcome,
+    });
+    usePlayStore.setState({ online: finished });
+    renderBanner();
+    expect(document.body.querySelector('.playtest-finished-banner')!.textContent).toContain(line);
+  });
+
+  it('stays out of the way while the Horde end sheet announces the result', () => {
     const finished = applyAction(onlineGame({ format: 'horde' }), {
       type: 'end',
       winnerSeat: null,
       coopOutcome: 'won',
     });
     usePlayStore.setState({ online: finished });
-    renderBanner();
+    render(
+      <MemoryRouter>
+        <TableFinishedBanner hordeSheet />
+      </MemoryRouter>
+    );
     expect(document.body.querySelector('.playtest-finished-banner')).toBeNull();
   });
 

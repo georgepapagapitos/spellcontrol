@@ -25,6 +25,8 @@ interface BoardTableOverlaysProps
     > {
   state: PlaytestState;
   onlineTable: OnlineTable | null;
+  /** The Horde end sheet is announcing the result (or still loading to). */
+  hordeSheet: boolean;
   myTurn: boolean;
   keyFor: (id: ShortcutId) => string | undefined;
   viewingBoardSeat: number | null;
@@ -37,6 +39,7 @@ interface BoardTableOverlaysProps
 export function BoardTableOverlays({
   state,
   onlineTable,
+  hordeSheet,
   myTurn,
   keyFor,
   viewingBoardSeat,
@@ -58,7 +61,7 @@ export function BoardTableOverlays({
           here only decides conditional gating, not layout. */}
       {onlineTable && <TakebackConsentPrompt onlineTable={onlineTable} />}
       {onlineTable && <TableMoments onlineTable={onlineTable} />}
-      {onlineTable && <TableFinishedBanner />}
+      {onlineTable && <TableFinishedBanner hordeSheet={hordeSheet} />}
       <TriggerReminder
         cards={triggerCards}
         beat={onlineTable?.phase ?? null}
