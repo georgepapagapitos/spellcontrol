@@ -1440,8 +1440,12 @@ certain to say: never a filler heading, never "No combos".
    wins is named ("Thassa's Oracle says you win the game."). Absent when the
    detector states no path, and for plain combat: a creature count is not a way
    the deck wins.
-3. **Combos**, only when one is in the deck or a card away. Three rows, then
-   "Show all N combos".
+3. **Combos**, only when one is in the deck or a card away. One row each
+   (`ComboRow compact`): the card names, and its odds in words ("61% by turn
+   6, 77% by turn 8, 85% by turn 10."). The result, pictures, steps and what the
+   odds are read from are behind a tap; a near miss keeps "Missing:" and Add on
+   the row. Two or more get "At least one of them: …" above. A lone in-deck list
+   has no sub-heading. Three rows, then "Show all N combos".
 4. **What your cards do**: Ramp, Card draw, Removal, Board wipes, Protection,
    Gets cards back, Tutors, Mana sinks. Two across on a phone, four on a
    computer; a tap opens the cards (`CardGroupSheet`). No targets, no warning
@@ -1453,6 +1457,14 @@ certain to say: never a filler heading, never "No combos".
 6. **Folded, closed** (`PowerFold`, body mounted on first open): How the
    bracket is estimated, Odds by turn, Ways to win, Other themes in the deck,
    the archetype checks, Your games with this deck.
+
+**Combos unchecked.** The head keeps what the cards alone prove (Game
+Changers, mass land denial, extra turns, the rule that decides) and Share with
+your pod, whose text then says nothing about combos; "Couldn't check combos."
+with Retry stands for the rest. The estimate reads "At least" or "4+" only below
+5: nothing is higher (`readsAsFloor`). A saved analysis read from other combos
+than the match now answers is not shown as current: the bracket is estimated
+again and its combo path waits.
 
 **Absence is claimed only from a whole answer.** "No infinite combos" needs a
 combo match that finished, about the whole dataset: nothing is said while it

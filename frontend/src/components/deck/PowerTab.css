@@ -76,19 +76,9 @@
 }
 
 .power-tab .empty-state-tagline {
+  /* Over `.power-tab p`, which zeroed it onto the button below. */
+  margin: 0 0 var(--space-3);
   font-size: min(var(--text-xl), 11vw);
-  overflow-wrap: break-word;
-}
-
-/* A combo's two names wrap, under the color pips when large text leaves them
-   no room beside: cut to "Thas…" they name nothing. */
-.power-tab .deck-combos-row-header {
-  flex-wrap: wrap;
-}
-
-.power-tab .deck-combos-row-title {
-  flex-basis: 9rem;
-  white-space: normal;
   overflow-wrap: break-word;
 }
 

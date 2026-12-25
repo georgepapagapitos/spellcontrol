@@ -255,7 +255,7 @@ describe('Power tab', () => {
     expect(screen.getByText(/You set this\. The list plays/)).toBeTruthy();
   });
 
-  it('reads a floor while combos are uncounted and claims nothing is absent', () => {
+  it('reads a floor while combos are uncounted and claims nothing about them', () => {
     const retry = vi.fn();
     const { container } = tab({
       bracketMissesCombos: true,
@@ -265,7 +265,7 @@ describe('Power tab', () => {
     expect(
       screen.getByRole('heading', { name: /^At least Bracket 2\s·\sBattlecruiser$/ })
     ).toBeTruthy();
-    expect(container.textContent).not.toContain('no extra turns');
+    expect(container.textContent).not.toMatch(/infinite combos/);
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(retry).toHaveBeenCalled();
   });
@@ -392,5 +392,38 @@ describe('Power tab, names with commas', () => {
       }),
     });
     expect(container.querySelector('.power-head-facts')!.textContent).toContain(names.join('; '));
+  });
+});
+
+describe('Power tab, combos unchecked', () => {
+  const moon = (bracket: 3 | 5) =>
+    estimation({
+      bracket,
+      hardFloors: [{ bracket, reason: 'Mass land denial (Blood Moon)' }],
+      breakdown: {
+        ...estimation().breakdown,
+        massLandDenialCount: 1,
+        massLandDenialNames: ['Blood Moon'],
+      },
+    });
+
+  it('keeps what the cards prove, and Share, and says only that combos are unchecked', () => {
+    const { container } = tab({
+      bracketEstimation: moon(5),
+      bracketMissesCombos: true,
+      combosError: 'Down',
+      onRetryCombos: vi.fn(),
+    });
+    expect(screen.getByRole('heading', { name: /^Bracket 5\s·\sUnlimited$/ })).toBeTruthy();
+    const head = container.querySelector('.power-head')!;
+    expect(head.textContent).toContain('Mass land denial: Blood Moon.');
+    expect(head.textContent).toContain("Couldn't check combos.");
+    expect(head.textContent).not.toMatch(/at least|may be higher|infinite combos/i);
+    expect(screen.getByRole('button', { name: 'Share with your pod' })).toBeTruthy();
+  });
+
+  it('says a floor below 5', () => {
+    tab({ bracketEstimation: moon(3), bracketMissesCombos: true, combosError: 'Down' });
+    expect(screen.getByRole('heading', { name: /^At least Bracket 3\s·/ })).toBeTruthy();
   });
 });

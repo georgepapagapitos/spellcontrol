@@ -157,3 +157,19 @@ describe('bracketPodParts', () => {
     expect(absent).not.toMatch(/combo/);
   });
 });
+
+describe('a pod line made without the combo check', () => {
+  const clean = est({}, [], 2);
+
+  it('says a floor, and nothing about combos', () => {
+    const line = bracketPodLine(clean, null, null, undefined, true);
+    expect(line).toMatch(/^At least Bracket 2 \(Battlecruiser\)\. /);
+    expect(line).not.toMatch(/combo/i);
+  });
+
+  it('never says "at least" of Bracket 5', () => {
+    const line = bracketPodLine(est({ twoCardComboCount: 1 }, [], 5), null, null, undefined, true);
+    expect(line).toMatch(/^Bracket 5 /);
+    expect(line).not.toMatch(/at least|combo/i);
+  });
+});

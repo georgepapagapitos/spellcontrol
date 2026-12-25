@@ -1,4 +1,5 @@
 import type { BracketEstimation } from '@/deck-builder/services/deckBuilder/bracketEstimator';
+import { readsAsFloor } from './format-bracket-label';
 import {
   bracketLabel,
   ratingOnlyComboFloor,
@@ -57,7 +58,9 @@ export function bracketPodParts(
   est: BracketEstimation,
   /** The deck's complete combos; omitted while any of them is still unknown. */
   deckCombos?: readonly PodCombo[],
-  nameCards = false
+  nameCards = false,
+  /** Combos couldn't be checked: say only what the cards themselves prove. */
+  unchecked = false
 ): { facts: PodFact[]; absent: string | null } {
   const b = est.breakdown;
   const facts: PodFact[] = [];
@@ -82,11 +85,13 @@ export function bracketPodParts(
 
   // "Infinite" is what a combo's own results say: a lock or a library draw is a
   // combo and no more, and without the list nothing is claimed either way.
-  const ruthless = ratingOnlyComboFloor(est)?.ruthlessCombos;
+  const ruthless = unchecked ? undefined : ratingOnlyComboFloor(est)?.ruthlessCombos;
   // Loops Spellbook rates low set no floor, but the deck still runs them.
-  const total = deckCombos
-    ? deckCombos.length
-    : b.twoCardComboCount + b.multiCardComboCount + (b.lowPowerComboCount ?? 0);
+  const total = unchecked
+    ? 0
+    : deckCombos
+      ? deckCombos.length
+      : b.twoCardComboCount + b.multiCardComboCount + (b.lowPowerComboCount ?? 0);
   const infinite = deckCombos?.filter(isInfinite).length ?? 0;
   const allInfinite = total > 0 && infinite === total;
   if (ruthless) {
@@ -118,7 +123,7 @@ export function bracketPodParts(
   }
   // Only a deck with no combo at all is told apart: beside a combo that wins
   // without looping, "no infinite combos" reads as "no combo to fear".
-  if (deckCombos && total === 0) absent.push('infinite combos');
+  if (!unchecked && deckCombos && total === 0) absent.push('infinite combos');
 
   if (b.massLandDenialCount > 0) {
     fact('landDenial', 'Mass land denial: ', b.massLandDenialNames, 'Mass land denial');
@@ -155,8 +160,12 @@ export function bracketPodParts(
 }
 
 /** `bracketPodParts` as one string, every name in it. */
-export function bracketPodFacts(est: BracketEstimation, deckCombos?: readonly PodCombo[]): string {
-  const { facts, absent } = bracketPodParts(est, deckCombos);
+export function bracketPodFacts(
+  est: BracketEstimation,
+  deckCombos?: readonly PodCombo[],
+  unchecked = false
+): string {
+  const { facts, absent } = bracketPodParts(est, deckCombos, false, unchecked);
   const said = facts.map((f) => `${f.lead}${f.names.join(f.joiner)}.`);
   return [...said, ...(absent ? [absent] : [])].join(' ');
 }
@@ -170,14 +179,17 @@ export function bracketPodLine(
   est: BracketEstimation,
   stated: number | null,
   borderline: number | null,
-  deckCombos?: readonly PodCombo[]
+  deckCombos?: readonly PodCombo[],
+  unchecked = false
 ): string {
   let lead: string;
+  const floor = readsAsFloor(est.bracket, unchecked);
   if (stated != null && stated !== est.bracket) {
-    lead = `I play this at Bracket ${stated}. Estimate: ${est.bracket}.`;
+    lead = `I play this at Bracket ${stated}. Estimate: ${floor ? 'at least ' : ''}${est.bracket}.`;
   } else {
     const at = stated ?? est.bracket;
-    lead = `Bracket ${at} (${bracketLabel(at)})${borderline != null ? `, borderline ${borderline}` : ''}.`;
+    const least = floor && stated == null ? 'At least ' : '';
+    lead = `${least}Bracket ${at} (${bracketLabel(at)})${borderline != null ? `, borderline ${borderline}` : ''}.`;
   }
-  return `${lead} ${bracketPodFacts(est, deckCombos)}`;
+  return `${lead} ${bracketPodFacts(est, deckCombos, unchecked)}`.trim();
 }

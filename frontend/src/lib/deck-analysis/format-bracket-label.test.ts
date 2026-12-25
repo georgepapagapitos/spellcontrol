@@ -83,3 +83,17 @@ describe('heroBracketReadout', () => {
     });
   });
 });
+
+describe('nothing is above Bracket 5', () => {
+  it('never reads a 5 as a floor', () => {
+    expect(heroBracketReadout({ bracket: 5, estimate: 5, missesCombos: true }).text).toBe(
+      'Bracket 5'
+    );
+    expect(bracketTextWithEstimate(3, 5, true)).toBe('Bracket 3 · est. 5');
+    expect(bracketBadge(3, 5, true)).toBe('B3 · est. B5');
+    expect(bracketAriaWithEstimate(3, 5, true)).toBe('Bracket 3 stated, estimate 5');
+    expect(heroBracketReadout({ bracket: 4, estimate: 4, missesCombos: true }).text).toBe(
+      'Bracket 4+'
+    );
+  });
+});

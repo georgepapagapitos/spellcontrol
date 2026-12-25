@@ -14,6 +14,7 @@ import { setApplyingAnalysis } from '@/lib/sync/applying-analysis';
 import {
   ADDS_UNCHECKED_SUFFIX,
   COMBOS_UNCHECKED,
+  signatureCombosStale,
   signatureMissesCombos,
   TAGS_UNCHECKED_SUFFIX,
 } from './bracket-signature';
@@ -377,6 +378,11 @@ export function useCommanderBracketAnalysis(args: Args): {
    */
   missesCombos: boolean;
   /**
+   * The persisted analysis was read from other combos than the match answers
+   * with now: its bracket and win paths are out of date.
+   */
+  combosStale: boolean;
+  /**
    * Why the persisted estimate was computed without EDHREC (no page,
    * unreachable, offline) — the bracket and win conditions are real, but
    * grade/gaps/hidden gems/plan score/cost & optimize lanes are absent. Reads
@@ -552,7 +558,9 @@ export function useCommanderBracketAnalysis(args: Args): {
     if (combosLoading && (persistedSignature || comboWaitOver !== signature)) return;
     if (signature === persistedSignature) return;
     if (signature === failedSignature) return;
-    if (signature === heldSignature) return;
+    // Held only while what is saved is this run's own answer: combos that left
+    // and came back would otherwise keep another list's result.
+    if (signature === heldSignature && persistedSignature?.startsWith(signature)) return;
     // A partial result that keeps coming back waits longer each visit.
     if (
       persistedSignature === `${signature}${PARTIAL_SUFFIX}` &&
@@ -753,8 +761,11 @@ export function useCommanderBracketAnalysis(args: Args): {
     comboWaitOver,
   ]);
 
+  // A saved result read from other combos than these is not shown as this
+  // deck's: it is pending until the re-run lands (or an error if it can't).
+  const combosStale = enabled && signatureCombosStale(persistedSignature, signature, combosLoading);
   const status: 'pending' | 'ready' | 'error' =
-    !enabled || !signature || !!persistedSignature
+    !enabled || !signature || (!!persistedSignature && !combosStale)
       ? 'ready'
       : failedSignature === signature
         ? 'error'
@@ -795,6 +806,7 @@ export function useCommanderBracketAnalysis(args: Args): {
     retry,
     retrying,
     missesCombos,
+    combosStale,
     edhrecMissing: refetching ? 'loading' : missingReason,
   };
 }

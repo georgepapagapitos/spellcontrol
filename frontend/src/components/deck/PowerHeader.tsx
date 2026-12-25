@@ -3,6 +3,7 @@ import { Share2 } from 'lucide-react';
 import {
   bracketBorderline,
   bracketLabel,
+  floorOf,
   type BracketEstimation,
 } from '@/deck-builder/services/deckBuilder/bracketEstimator';
 import {
@@ -11,7 +12,7 @@ import {
   type PodCombo,
   type PodFact,
 } from '@/lib/deck-analysis/bracket-pod-line';
-import { formatBracketLabel } from '@/lib/deck-analysis/format-bracket-label';
+import { formatBracketLabel, readsAsFloor } from '@/lib/deck-analysis/format-bracket-label';
 import { borderlineSentence, raisedBecause, type Voice } from '@/lib/deck-analysis/power-words';
 import { type SelectOption } from '@/lib/util/select-option';
 import { canShare, openShareSheet } from '@/lib/util/web-share';
@@ -74,13 +75,16 @@ export interface PowerHeaderProps {
 function PodFacts({
   estimation,
   combos,
+  unchecked,
   cardsByName,
 }: {
   estimation: BracketEstimation;
   combos?: readonly PodCombo[];
+  /** Combos couldn't be checked: say only what the cards prove. */
+  unchecked: boolean;
   cardsByName: ReadonlyMap<string, ScryfallCard>;
 }): JSX.Element {
-  const { facts, absent } = bracketPodParts(estimation, combos, true);
+  const { facts, absent } = bracketPodParts(estimation, combos, true, unchecked);
   const [open, setOpen] = useState<PodFact | null>(null);
   const carousel = useCardCarousel('Deck cards');
   const tally = (open?.names ?? []).map((name) => ({
@@ -134,6 +138,17 @@ function PodFacts({
   );
 }
 
+/** The one sentence why, or null where the combos can't back it. */
+function saysWhy(
+  estimation: BracketEstimation,
+  combos: readonly PodCombo[] | undefined,
+  couldBeHigher: boolean
+): string | null {
+  if (couldBeHigher && estimation.bracket > floorOf(estimation.hardFloors)) return null;
+  const why = raisedBecause(estimation);
+  return why && /combo/i.test(why) && combos?.length === 0 ? null : why;
+}
+
 /**
  * The head of the Power tab: the bracket once, what the list does and does not
  * run, and the two things an owner does with it. No score.
@@ -159,10 +174,13 @@ export function PowerHeader({
   const estimate = estimation?.bracket ?? null;
   const floorOnly = !!missesCombos && estimate != null;
   const label = shown == null ? '' : formatBracketLabel(shown).replace(' · ', '\u00a0·\u00a0');
-  // While combos are uncounted nothing is claimed about what the list lacks.
-  const settled = estimation && !floorOnly ? estimation : null;
-  const borderline = settled ? borderlineSentence(settled) : null;
-  const because = settled ? raisedBecause(settled) : null;
+  // Combos only raise a bracket, and there is nothing above 5.
+  const couldBeHigher = estimate != null && readsAsFloor(estimate, floorOnly);
+  // A close call turns on the whole list, so it waits for the combos.
+  const borderline = estimation && !floorOnly ? borderlineSentence(estimation) : null;
+  // No rule is quoted that the combos beside it would deny, and "strength
+  // alone did this" isn't known while a combo could be the reason.
+  const because = estimation && saysWhy(estimation, podCombos, couldBeHigher);
 
   return (
     <section id="deck-power-bracket" className="power-head" aria-labelledby="power-head-title">
@@ -181,7 +199,7 @@ export function PowerHeader({
         </div>
       ) : (
         <h3 id="power-head-title" className="power-head-title">
-          {floorOnly && stated == null ? 'At least ' : ''}
+          {couldBeHigher && stated == null ? 'At least ' : ''}
           {/* The dot is glued on both sides: too long for one line, the label
               breaks between words. */}
           <KeepTogether>{label}</KeepTogether>
@@ -194,7 +212,7 @@ export function PowerHeader({
           ) : (
             <>
               {voice === 'owner' ? 'You set this.' : 'Its owner set this.'} The list plays{' '}
-              {floorOnly ? 'at least ' : ''}
+              {couldBeHigher ? 'at least ' : ''}
               <KeepTogether>{formatBracketLabel(estimate)}.</KeepTogether>
             </>
           )}
@@ -205,24 +223,24 @@ export function PowerHeader({
           Set before the December 2026 update. Bracket{'\u00A0'}4 then is Bracket{'\u00A0'}5 now.
         </p>
       )}
-      {floorOnly &&
-        (combosError ? (
-          <LoadError
-            tone="partial"
-            message="Couldn't check combos, so it may be higher."
-            onRetry={onRetryCombos}
-          />
-        ) : (
-          <p className="power-head-line" role="status">
-            {voice === 'owner'
-              ? 'Still checking combos, so it may be higher.'
-              : "The estimate didn't include combos, so it may be higher."}
-          </p>
-        ))}
-      {settled && (
-        <PodFacts estimation={settled} combos={podCombos} cardsByName={deckCardsByName} />
+      {estimation && (
+        <PodFacts
+          estimation={estimation}
+          combos={floorOnly ? undefined : podCombos}
+          unchecked={floorOnly}
+          cardsByName={deckCardsByName}
+        />
       )}
       {because && <p className="power-head-because">{because}</p>}
+      {floorOnly &&
+        (combosError ? (
+          <LoadError tone="partial" message="Couldn't check combos." onRetry={onRetryCombos} />
+        ) : (
+          <p className="power-head-line" role="status">
+            {(voice === 'owner' ? 'Still checking combos' : "The estimate didn't include combos") +
+              (couldBeHigher ? ', so it may be higher.' : '.')}
+          </p>
+        ))}
       {borderline && <p className="power-head-line">{borderline}</p>}
       {unfinished && (
         <p className="power-head-line">
@@ -231,16 +249,17 @@ export function PowerHeader({
       )}
       {onSetBracket && (
         <div className="power-head-actions">
-          {settled && (
+          {estimation && (
             <Button
               icon={<Share2 width={16} height={16} aria-hidden />}
               onClick={() =>
                 void share(
                   bracketPodLine(
-                    settled,
+                    estimation,
                     stated,
-                    borderline ? bracketBorderline(settled) : null,
-                    podCombos
+                    borderline ? bracketBorderline(estimation) : null,
+                    floorOnly ? undefined : podCombos,
+                    floorOnly
                   )
                 )
               }

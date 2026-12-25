@@ -907,3 +907,28 @@ describe('useCommanderBracketAnalysis — money settings', () => {
     expect(analyzeCommanderDeck).not.toHaveBeenCalled();
   });
 });
+
+describe('a saved result and newer combo data', () => {
+  const answer = (...ids: string[]) =>
+    ({
+      inDeck: ids.map((id) => ({ combo: { id, cards: [] } })),
+      oneAway: [],
+      almostInCollection: [],
+    }) as unknown as ComboMatchResponse;
+
+  it('is not passed off as current while the re-run is out, or after it fails', async () => {
+    vi.mocked(analyzeCommanderDeck).mockResolvedValue(null as never);
+    const saved = makeDeck({
+      gradeBracketSignature: sig(makeDeck(), answer('removed-since')),
+    });
+    const a = args({ deck: saved, comboData: answer() });
+    const { result } = renderHook(() => useCommanderBracketAnalysis(a));
+    expect(result.current.combosStale).toBe(true);
+    expect(result.current.status).toBe('pending');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(result.current.combosStale).toBe(true);
+    expect(result.current.status).toBe('error');
+  });
+});

@@ -23,7 +23,7 @@ import type { ComboMatch } from '../../types/combos';
 import { CardPreview } from '@/components/card/CardPreview';
 import { Tabs } from '@/components/overlays/Tabs';
 import { ComboRow } from './ComboRow';
-import { ComboReach, ComboReachAny } from './ComboReach';
+import { ComboReach, ComboReachAny, reachScope } from './ComboReach';
 import { planComboReach, type ReachPlan } from '@/lib/mana-sim/combo-reach';
 import { toClockLibrary } from '@/lib/mana-sim/hand-classify';
 import { Chip } from '@/components/shared/Chip';
@@ -354,7 +354,8 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
       <div id="deck-combos-body" className="deck-combos-body">
         {/* A tab for an empty list says only "none": with one list, name it. */}
         {onlyList ? (
-          <p className="deck-combos-onlylist">{onlyList}</p>
+          // The section says "Combos": only the one-card-away list needs a name.
+          tab === 'oneAway' && <p className="deck-combos-onlylist">{onlyList}</p>
         ) : (
           <Tabs
             ariaLabel="Combo bucket"
@@ -470,12 +471,14 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
         )}
 
         {!error && matches.length > 0 && (
-          <ul className="deck-combos-list" role="list">
+          <ul className="deck-combos-lines" role="list">
             {(unfolded === tab ? matches : matches.slice(0, FOLDED_ROWS)).map((match) => (
               <ComboRow
                 key={match.combo.id}
                 match={match}
                 isOneAway={tab === 'oneAway'}
+                compact
+                detailNote={tab === 'inDeck' && deck ? reachScope(reachTutors) : undefined}
                 edhrec={statFor(match)}
                 cardImageIndex={cardImageIndex}
                 ownedOracleIds={ownedOracleIdSet}

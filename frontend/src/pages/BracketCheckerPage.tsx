@@ -18,7 +18,7 @@ import {
   mainboardOf,
   type CheckedDeck,
 } from '@/lib/deck-analysis/bracket-check';
-import { formatBracketLabel } from '@/lib/deck-analysis/format-bracket-label';
+import { formatBracketLabel, readsAsFloor } from '@/lib/deck-analysis/format-bracket-label';
 import { KeepTogether } from '@/components/shared/SeparatedList';
 import { useDeckCombos } from '@/lib/deck-analysis/use-deck-combos';
 import { partnerCandidatesFor } from '@/lib/import-export/deck-import-format';
@@ -322,7 +322,7 @@ export function BracketCheckerPage() {
             <>
               <div className="bracket-check-hero">
                 <p className="bracket-check-hero-label">
-                  {combos.error ? 'At least' : 'Estimated'}
+                  {readsAsFloor(estimation.bracket, !!combos.error) ? 'At least' : 'Estimated'}
                 </p>
                 <p className="bracket-check-hero-bracket">
                   <KeepTogether>{formatBracketLabel(estimation.bracket)}</KeepTogether>

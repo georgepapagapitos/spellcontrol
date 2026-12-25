@@ -11,6 +11,15 @@ export function formatBracketLabel(bracket: number): string {
   return `Bracket ${bracket} · ${bracketLabel(bracket)}`;
 }
 
+/**
+ * Whether an estimate made without the combo match is still a floor to say:
+ * combos only raise a bracket, and nothing is above 5, so a 5 is never "at
+ * least" or "5+".
+ */
+export function readsAsFloor(estimate: number, combosUnchecked: boolean | undefined): boolean {
+  return !!combosUnchecked && estimate < 5;
+}
+
 /** The one wording of the Bracket 1 caveat, shared by the customizer's hint
  *  and the build report's aimed-vs-estimated line. */
 export const EXHIBITION_BRACKET_NOTE =
@@ -39,7 +48,7 @@ export function bracketBadge(
   floor = false
 ): string {
   if (estimatedBracket != null && estimatedBracket !== bracket) {
-    return `B${bracket} · est. B${estimatedBracket}${floor ? '+' : ''}`;
+    return `B${bracket} · est. B${estimatedBracket}${readsAsFloor(estimatedBracket, floor) ? '+' : ''}`;
   }
   return `B${bracket} · ${bracketLabel(bracket)}`;
 }
@@ -53,7 +62,7 @@ export function bracketTextWithEstimate(
   estimatedBracket: number,
   floor = false
 ): string {
-  return `Bracket ${bracket} · est. ${estimatedBracket}${floor ? '+' : ''}`;
+  return `Bracket ${bracket} · est. ${estimatedBracket}${readsAsFloor(estimatedBracket, floor) ? '+' : ''}`;
 }
 
 /**
@@ -70,7 +79,7 @@ export function bracketAriaWithEstimate(
   estimatedBracket: number,
   floor = false
 ): string {
-  return `Bracket ${bracket} stated, estimate ${floor ? 'at least ' : ''}${estimatedBracket}`;
+  return `Bracket ${bracket} stated, estimate ${readsAsFloor(estimatedBracket, floor) ? 'at least ' : ''}${estimatedBracket}`;
 }
 
 /**
@@ -97,5 +106,7 @@ export function heroBracketReadout(input: {
       aria: bracketAriaWithEstimate(stated, estimate, missesCombos),
     };
   }
-  return { text: `Bracket ${bracket}${missesCombos && stated == null ? '+' : ''}` };
+  return {
+    text: `Bracket ${bracket}${stated == null && readsAsFloor(bracket, missesCombos) ? '+' : ''}`,
+  };
 }
