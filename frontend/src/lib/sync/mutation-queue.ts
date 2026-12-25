@@ -181,6 +181,12 @@ export async function queuedRows(): Promise<Set<string>> {
   return new Set((await db.getAll(STORE_NAME)).map(({ m }) => `${m.kind}:${m.id}`));
 }
 
+/** The removals still queued. The server may or may not have taken them. */
+export async function queuedDeletes(): Promise<Mutation[]> {
+  const db = await getDB();
+  return (await db.getAll(STORE_NAME)).map(({ m }) => m).filter((m) => m.op === 'delete');
+}
+
 /**
  * Drop what is queued for these `kind:id` rows: something newer has taken over.
  * Of the rows in `removals`, only a queued removal.

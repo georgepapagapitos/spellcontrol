@@ -54,6 +54,8 @@ import {
   replaceHeld,
 } from './held-rows';
 import { inDrainTurn, inWriteChain, inWriteTurn, writeThroughSettled } from './write-chain';
+import { isDrainSending } from './write-chain';
+import { askAgain, isRefusal } from './lost-answer';
 
 export { inWriteChain, writeThroughSettled };
 import { applyPushResult, applyServerRows, type Driver } from './server-answers';
@@ -719,9 +721,11 @@ function resetDriverState(): void {
  * a delta pull, so they are invisible here and survive every attempt. One
  * account held 36,883 live cards while the app could see 500.
  *
- * Returns false for a guest (no account to clear) so the caller falls back to
- * the local-only path. Throws if the request fails, so the caller can report it
- * rather than claiming a wipe that never happened.
+ * The rows this device holds are queued as removals first, and leave it at
+ * once: a tab closed before the server answers still removes them, as for any
+ * removal. Returns false for a guest (no account to clear) so the caller falls
+ * back to the local-only path. Throws if the server refuses, after putting the
+ * collection back.
  */
 export async function clearCollectionRemote(): Promise<boolean> {
   if (!currentOwnerId) return false;
@@ -729,31 +733,84 @@ export async function clearCollectionRemote(): Promise<boolean> {
   // next person's device.
   const live = sessionGuard();
   if (!(await estore.confirmDeviceSession())) return false;
-  // In the chain: an import still being sent would land after and bring cards back.
-  await inWriteChain(async () => {
-    // Waited behind a push: signed in as someone else, this would clear theirs.
-    if (!live()) return;
-    await clearCollectionSync();
-    if (!live()) return;
-    // Queued card/import/list ops are now obsolete and would resurrect rows on
-    // the next drain.
-    await queue.dropKinds(['card', 'import', 'list']);
-  });
   if (!live()) return true;
+  const removals = await removalsOf(CLEARED_KINDS);
+  if (!live()) return true;
+  // Queued card/import/list ops are obsolete and would resurrect rows.
+  await queue.dropKinds(CLEARED_KINDS);
+  if (!live()) return true;
+  await queue.enqueueBatch(removals);
   forgetAcked();
   // Nothing of these is held any more: an Undo's rows are new ones.
-  for (const kind of ['card', 'import', 'list'] as const) replaceHeld(kind, []);
-  // The local rows are gone server-side too.
-  await estore.wipeKinds(['card', 'import', 'list']);
+  for (const kind of CLEARED_KINDS) replaceHeld(kind, []);
   if (!live()) return true;
+  await estore.wipeKinds(CLEARED_KINDS);
   // The clear is the person's own write too: its Undo restores these rows.
   for (const key of unhydratedIds.keys()) {
     if (/^(card|import|list):/.test(key)) unhydratedIds.delete(key);
   }
+  tellRowsSaved();
   await refreshPending();
-  // Pull the tombstones so the cursor advances past them — otherwise the next
-  // pull replays the whole clear as a delta.
-  await pull();
+  // In the chain: an import still being sent would land after and bring cards
+  // back. Behind a batch that gets no answer, the caller doesn't wait.
+  const behind = isDrainSending();
+  const sent = inWriteChain(() => sendClear(removals, live));
+  // Pull the tombstones so the cursor advances past them, after an Undo made
+  // meanwhile has gone out: its rows are not to be overwritten by them.
+  const settled = sent.then(async (cleared) => {
+    if (!cleared) return;
+    await writeThroughSettled();
+    await pull();
+  });
+  if (behind) void settled.catch((err: unknown) => logger.warn('[sync] clear failed:', err));
+  else await settled;
+  return true;
+}
+
+const CLEARED_KINDS: EntityKind[] = ['card', 'import', 'list'];
+
+/** A removal of every live row of `kinds` on this device. */
+async function removalsOf(kinds: EntityKind[]): Promise<queue.Mutation[]> {
+  const out: queue.Mutation[] = [];
+  for (const kind of kinds) {
+    for (const row of await estore.getAllLive(kind)) out.push({ op: 'delete', kind, id: row.id });
+  }
+  return out;
+}
+
+/** The server's clear, in its turn. True once the server has done it. */
+async function sendClear(removals: queue.Mutation[], live: () => boolean): Promise<boolean> {
+  // Waited behind a push: signed in as someone else, this would clear theirs.
+  if (!live()) return false;
+  const mine = new Set(removals.map((m) => `${m.kind}:${m.id}`));
+  try {
+    await askAgain(clearCollectionSync);
+  } catch (err) {
+    if (!live()) return false;
+    noteSessionRejected(err);
+    logger.warn('[sync] clearing the collection failed:', err);
+    pushError = true;
+    recomputeError();
+    if (!isRefusal(err)) {
+      // The queued removals are sent when the server answers again.
+      const n = removals.length;
+      toast.show(
+        n > 0
+          ? keptToast(n === 1 ? '1 change' : `${n.toLocaleString()} changes`)
+          : { message: "Couldn't clear your collection. Try again.", tone: 'error' }
+      );
+      return false;
+    }
+    await queue.dropRows(new Set(), mine);
+    await refreshPending();
+    // Refused: the server still has it all, so read it back.
+    clearCursor();
+    await pull();
+    throw err;
+  }
+  if (!live()) return false;
+  await queue.dropRows(new Set(), mine);
+  await refreshPending();
   return true;
 }
 
@@ -1328,7 +1385,7 @@ function webPush(
   priors: Map<string, estore.StoredRow | undefined>,
   epoch: number
 ): Promise<void> {
-  return inWriteTurn(muts, () => webPushInner(muts, priors, epoch));
+  return inWriteTurn(muts, (stored) => webPushInner(muts, priors, epoch, stored));
 }
 
 /**
@@ -1363,7 +1420,9 @@ async function webPushInner(
   priors: Map<string, estore.StoredRow | undefined>,
   // Captured when the write was made, not when it reaches the chain: a write
   // queued behind a push that a wipe overtook must not go out at all.
-  epoch: number
+  epoch: number,
+  /** Its removals waited in the queue, where a drain may have sent them. */
+  stored: boolean
 ): Promise<void> {
   // The stored stamp too: a message from another tab can be missed.
   if (isStale(epoch) || !(await estore.confirmDeviceSession())) return;
@@ -1373,9 +1432,26 @@ async function webPushInner(
   // removal only once the server has it, as a failed one is put back.
   const queued = (await queue.size()) > 0;
   const keys = (list: queue.Mutation[]) => new Set(list.map((m) => `${m.kind}:${m.id}`));
+  const removals = muts.filter((m) => m.op === 'delete');
+  const removing = keys(removals);
+  // Removals that got no answer, or are not sent yet: the server may hold them.
+  const waiting = queued ? await queue.queuedDeletes() : [];
+  const owed = waiting.filter((m) => !removing.has(`${m.kind}:${m.id}`));
+  const unsure = keys(owed);
+  if (stored) {
+    const still = keys(waiting);
+    for (const key of removing) if (!still.has(key)) unsure.add(key);
+  }
   if (queued) {
     const upserts = muts.filter((m) => m.op === 'upsert');
     await queue.dropRows(keys(upserts), await undoneImportRemovals(upserts));
+  }
+  // Every removal is stored before it is sent, and dropped once the server has
+  // it: a lost answer or a closed tab leaves it to be sent again.
+  if (isStale(epoch)) return;
+  if (removals.length > 0) {
+    await queue.dropRows(new Set(), removing);
+    await queue.enqueueBatch(removals);
   }
   // muts the SERVER has committed — advanced right after pushSync resolves, so a
   // throw in the local rev-stamp (applyPushResult) below never reverts a chunk
@@ -1398,20 +1474,31 @@ async function webPushInner(
       // remainder — not the slice — is the printing-group baseline. Before the
       // account has been read there is no baseline to state.
       const read = !isPullPartial() && (cursor > 0 || pulledOnce);
-      const { upserts, deletions, cardGroupChecks } = await buildOutbound(
-        slice,
-        read ? muts.slice(start) : null,
-        webUnsyncedIds
-      );
+      const doubt = new Set([...webUnsyncedIds, ...unsure]);
+      let body = await buildOutbound(slice, read ? [...owed, ...muts.slice(start)] : null, doubt);
       if (isStale(epoch)) return;
-      // Nothing left to send: every deck in it has been answered since.
+      const none = { applied: [], conflicts: [], cursor: 0 };
+      // Nothing left to send: every deck in it has been answered since. A
+      // removal with no answer is asked about before anyone is told.
+      const ask =
+        body.deletions.length > 0 ? askAgain : (send: () => ReturnType<typeof pushSync>) => send();
       const result =
-        upserts.length + deletions.length > 0
-          ? await pushSync({ upserts, deletions, cardGroupChecks })
-          : { applied: [], conflicts: [], cursor: 0 };
+        body.upserts.length + body.deletions.length > 0
+          ? await ask(
+              () => pushSync(body),
+              // Some of it may be in: a printing check could now refuse the rest.
+              async () => {
+                if (isStale(epoch)) return none;
+                body = await buildOutbound(slice, null, doubt);
+                return isStale(epoch) ? none : pushSync(body);
+              }
+            )
+          : none;
       if (isStale(epoch)) return;
       committed = end;
-      if (queued) await queue.dropRows(keys(slice));
+      const gone = slice.filter((m) => m.op === 'delete');
+      // With any older copy of the row still queued from before.
+      if (gone.length > 0) await queue.dropRows(keys(gone));
       if (reportProgress) {
         setPushProgress({
           done: i + 1,
@@ -1419,7 +1506,7 @@ async function webPushInner(
           ops: muts.length,
         });
       }
-      const hint = await applyPushResult(result, upserts, epoch, answers);
+      const hint = await applyPushResult(result, body.upserts, epoch, answers);
       if (isStale(epoch)) return;
       broadcastCursor(hint);
     }
@@ -1435,16 +1522,17 @@ async function webPushInner(
     logger.warn('[sync] web write failed; keeping unsent rows on this device:', err);
     // Committed chunks keep their optimistic value (the server has them;
     // pull() reconciles the rev). Of the rest, upserts are kept locally and
-    // marked unsynced; deletes are reverted.
-    // Put back below, so a queued copy of the removal must not go out later.
-    const failed = muts.slice(committed).filter((m) => m.op === 'delete');
-    await queue.dropRows(new Set(), new Set(failed.map((m) => `${m.kind}:${m.id}`)));
+    // marked unsynced. Removals the server refused are put back; ones that got
+    // no answer stay removed here and stay queued (lost-answer.ts).
+    const refused = isRefusal(err);
+    const rest = muts.slice(committed);
+    if (refused) await queue.dropRows(new Set(), keys(rest.filter((m) => m.op === 'delete')));
     const restoreByKind = new Map<EntityKind, estore.StoredRow[]>();
     let kept = 0;
     let reverted = 0;
-    for (const m of muts.slice(committed)) {
-      if (m.op === 'upsert') {
-        webUnsyncedIds.add(`${m.kind}:${m.id}`);
+    for (const m of rest) {
+      if (m.op === 'upsert') webUnsyncedIds.add(`${m.kind}:${m.id}`);
+      if (m.op === 'upsert' || !refused) {
         kept++;
         continue;
       }
@@ -1478,19 +1566,15 @@ async function webPushInner(
             }
           : overCap
             ? { message: `${(err as Error).message} ${what} kept on this device.`, tone: 'error' }
-            : {
-                message: `Couldn't save ${what}. Kept on this device.`,
-                tone: 'error',
-                actionLabel: 'Retry',
-                onAction: () => void retryUnsent(),
-              }
+            : keptToast(what)
       );
     } else {
       toast.show({
-        message: offline
-          ? "You're offline. Changes can't be saved."
-          : overCap
-            ? (err as Error).message
+        message: overCap
+          ? (err as Error).message
+          : committed > 0
+            ? // The server has the rest: say which part was put back.
+              `Couldn't save ${reverted.toLocaleString()} of ${muts.length.toLocaleString()} changes. Try again.`
             : "Couldn't save that change. Try again.",
         tone: 'error',
       });
@@ -1721,6 +1805,13 @@ function detachLifecycleListeners(): void {
   }
   stopListeningToTabs();
 }
+
+const keptToast = (what: string) => ({
+  message: `Couldn't save ${what}. Kept on this device.`,
+  tone: 'error' as const,
+  actionLabel: 'Retry',
+  onAction: () => void retryUnsent(),
+});
 
 /**
  * Send what the device still holds: a queue whose drain was cut off, in its

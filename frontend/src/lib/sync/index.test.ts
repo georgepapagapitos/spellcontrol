@@ -1616,16 +1616,35 @@ describe('server-side collection clear', () => {
     expect(mockClear).not.toHaveBeenCalled();
   });
 
-  it('propagates a failure instead of reporting a wipe that never happened', async () => {
+  it('propagates a refusal, and reads the collection back', async () => {
     mockPush.mockResolvedValue({ applied: [], cursor: 1 });
     await startSync('user-1');
     await estore.putMany('card', [
       { id: 'c-1', data: { copyId: 'c-1' }, rev: 5, syncedRev: 5, deletedAt: null },
     ]);
-    mockClear.mockRejectedValueOnce(new Error('offline'));
-    await expect(clearCollectionRemote()).rejects.toThrow('offline');
-    // Local rows survive — the collection is still there, and the UI says so.
+    mockClear.mockRejectedValueOnce(Object.assign(new Error('Bad request'), { status: 400 }));
+    mockPull.mockResolvedValueOnce({
+      rows: [{ kind: 'card', id: 'c-1', data: { copyId: 'c-1' }, rev: 5, deletedAt: null }],
+      cursor: 5,
+      hasMore: false,
+    });
+    await expect(clearCollectionRemote()).rejects.toThrow('Bad request');
+    // Read back from the server, and nothing left to delete it again.
     expect(await estore.getAllLive('card')).toHaveLength(1);
+    expect(await queue.size()).toBe(0);
+  });
+
+  it('keeps the removals queued when no answer comes', async () => {
+    mockPush.mockResolvedValue({ applied: [], cursor: 1 });
+    await startSync('user-1');
+    await estore.putMany('card', [
+      { id: 'c-1', data: { copyId: 'c-1' }, rev: 5, syncedRev: 5, deletedAt: null },
+    ]);
+    mockClear.mockRejectedValue(new Error('network'));
+    await clearCollectionRemote();
+    expect(await estore.getAllLive('card')).toEqual([]);
+    expect((await queue.peekBatch(10)).map((q) => `${q.m.op}:${q.m.id}`)).toEqual(['delete:c-1']);
+    mockClear.mockReset();
   });
 });
 
@@ -1838,11 +1857,11 @@ describe('web write-through (no durable outbox)', () => {
     expect(mockPush).toHaveBeenCalledTimes(2);
   });
 
-  it('a failed delete is still reverted (a hard-deleted row has nothing to re-send)', async () => {
+  it('a refused delete is put back', async () => {
     await putHeld('binder', [
       { id: 'b-2', data: { id: 'b-2', name: 'keep me' }, rev: 2, deletedAt: null },
     ]);
-    mockPush.mockRejectedValueOnce(new Error('offline'));
+    mockPush.mockRejectedValueOnce(Object.assign(new Error('Bad request'), { status: 400 }));
     await persistBindersState([]);
     const row = await estore.getById('binder', 'b-2');
     expect(row?.data).toEqual({ id: 'b-2', name: 'keep me' });

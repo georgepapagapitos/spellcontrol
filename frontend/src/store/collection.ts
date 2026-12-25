@@ -10,6 +10,7 @@ import { carryDerived } from '@/lib/sync/held-rows';
 import { isApplyingServer } from '@/lib/sync/applying-server';
 import { isPullPartial, oweBinderRemap } from '@/lib/sync/partial-pull';
 import { sessionGuard } from '@/lib/sync/wipe-epoch';
+import { isRefusal } from '@/lib/sync/lost-answer';
 import { isForeignSession } from '@/lib/sync/device-session';
 import { track } from '@/lib/util/analytics';
 import { create } from 'zustand';
@@ -543,6 +544,8 @@ function notifyBinderMoves(moves: BinderMove[]): void {
   }
 }
 
+const CLEAR_REFUSED = "Couldn't clear your collection. Try again.";
+
 /**
  * Persists only the lists kind. Used by list-only mutators so they don't
  * fan out to cards + importHistory unnecessarily (those are unchanged and
@@ -859,6 +862,11 @@ export const useCollectionStore = create<CollectionState>()(
           }
         } catch (err) {
           logger.warn('[store] Failed to persist after deleteImports:', err);
+          // The server said no and the collection is back: nothing to undo.
+          if (isRefusal(err)) {
+            set({ error: CLEAR_REFUSED });
+            return;
+          }
           // A foreign tab (another tab took the device) writes nothing and reloads.
           if (!isForeignSession())
             set({
@@ -1272,6 +1280,10 @@ export const useCollectionStore = create<CollectionState>()(
           await clearCollection();
         } catch (err) {
           logger.warn('[store] Failed to clear cache:', err);
+          if (isRefusal(err)) {
+            set({ error: CLEAR_REFUSED });
+            return;
+          }
           set({
             error:
               "Collection cleared in memory but couldn't be cleared locally. It may reappear if you refresh the page.",

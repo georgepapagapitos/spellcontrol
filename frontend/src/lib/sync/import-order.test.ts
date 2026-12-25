@@ -224,7 +224,7 @@ describe.each([
     expect(liveIds('import')).toEqual([]);
   });
 
-  it('loses nothing when the request fails, and sends the new cards again', async () => {
+  it('finishes the Replace when the server answers again (E1245)', async () => {
     server.pushFails = true;
     await importFile('b', 21);
     // Nothing went out, so the server still has the old file.
@@ -232,8 +232,8 @@ describe.each([
     server.pushFails = false;
     await tab.sync.refreshNow();
     await tab.settle();
-    // The refused removals were put back: both files, nothing missing.
-    await expectCopies([...copies('a', 20), ...copies('b', 21)]);
+    // The removals stayed queued, so the old file doesn't come back beside it.
+    await expectCopies(copies('b', 21));
   });
 
   it('keeps the old import when the new cards can’t be written to the device', async () => {
