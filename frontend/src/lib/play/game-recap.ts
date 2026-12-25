@@ -203,7 +203,7 @@ export function buildGameRecap(game: GameState): RecapStat[] {
     });
   }
 
-  if (!truncated && game.winnerSeat != null) {
+  if (!truncated && game.format !== 'horde' && game.winnerSeat != null) {
     const winnerSummary = summary.seats.find((s) => s.seat === game.winnerSeat);
     const threshold = Math.max(5, game.startingLife * 0.25);
     if (winnerSummary && winnerSummary.lowestLife <= threshold) {

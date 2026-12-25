@@ -303,3 +303,22 @@ describe('HordeTable', () => {
     expect(screen.getByRole('dialog', { name: 'Zombie' })).toBeTruthy();
   });
 });
+
+describe('ending a paper Horde game by hand', () => {
+  it.each([
+    ['Survivors won', 'won', 'Survivors won'],
+    ['Horde won', 'lost', 'Overrun on turn 1'],
+  ])('asks who won and records it: %s', (choice, outcome, headline) => {
+    seed();
+    render(<HordeTable />);
+    fireEvent.click(screen.getByRole('button', { name: 'Horde game menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'End game' }));
+    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect(screen.queryByRole('radio', { name: 'No result' })).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: choice }));
+    fireEvent.click(save);
+    expect(useHordeGameStore.getState().finished[0]?.outcome).toBe(outcome);
+    expect(screen.getByRole('heading', { name: headline })).toBeTruthy();
+  });
+});

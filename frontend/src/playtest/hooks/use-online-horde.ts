@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePlayStore } from '@/store/play';
 import { toast } from '@/store/toasts';
 import { genId } from '@/lib/util/id';
+import { coopShortLabel } from '@/lib/horde/horde-records';
 import {
   bossTickPhrase,
   damageSheetState,
@@ -65,6 +66,8 @@ export interface OnlineHordeResult {
   damageWaiting: boolean;
   /** The game has ended or gone back to the lobby. */
   over: boolean;
+  /** `coopShortLabel` of the table: the result a finished one recorded. */
+  result?: string | null;
   /** "30 damage waits for this reveal (Ana 20, you 10)", or null. */
   waitingLine: string | null;
 }
@@ -397,6 +400,7 @@ export function useOnlineHorde(
     dismissDamageSheet,
     damageWaiting: sheet.waiting,
     over: online.status !== 'active',
+    result: coopShortLabel(online),
     waitingLine: over ? null : heldDamageLine(table.held, online.players, mySeat),
   };
 }

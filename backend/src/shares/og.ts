@@ -302,8 +302,11 @@ export async function lookupShareLandingMeta(token: string): Promise<ShareLandin
     const gr = asRecord(data.gameResult);
     if (!gr) return null;
     const format = asString(gr.format) ?? 'Magic';
+    const coop = format === 'horde';
     const winnerSeat =
-      typeof gr.winnerSeat === 'number' && Number.isFinite(gr.winnerSeat) ? gr.winnerSeat : null;
+      !coop && typeof gr.winnerSeat === 'number' && Number.isFinite(gr.winnerSeat)
+        ? gr.winnerSeat
+        : null;
     const participants = Array.isArray(gr.participants) ? gr.participants : [];
     const winner =
       winnerSeat !== null
@@ -311,7 +314,12 @@ export async function lookupShareLandingMeta(token: string): Promise<ShareLandin
         : null;
     const winnerName = winner ? asString(winner.name) : undefined;
     const notableEvents = Array.isArray(gr.notableEvents) ? gr.notableEvents : [];
-    const title = winnerName ? `${winnerName} wins — ${format} recap` : `${format} game recap`;
+    const side = coop && (gr.coopOutcome === 'won' || gr.coopOutcome === 'lost');
+    const title = side
+      ? `${gr.coopOutcome === 'won' ? 'Survivors win' : 'The horde wins'} — horde recap`
+      : winnerName
+        ? `${winnerName} wins — ${format} recap`
+        : `${format} game recap`;
     const description = `A ${format} game with ${plural(participants.length, 'player', 'players')}${
       notableEvents.length > 0
         ? `, ${plural(notableEvents.length, 'notable moment', 'notable moments')}`

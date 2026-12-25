@@ -83,24 +83,24 @@ describe('the paper Horde save', () => {
   it('records a game once, even when it is finished again after a rewind', async () => {
     await playAFewTurns();
     const before = useHordeGameStore.getState();
-    useHordeGameStore.getState().concede();
+    useHordeGameStore.getState().endGame('lost');
     // The reload that goes back to before the end.
     useHordeGameStore.setState({ ...before, finished: useHordeGameStore.getState().finished });
-    useHordeGameStore.getState().concede();
+    useHordeGameStore.getState().endGame('lost');
     expect(useHordeGameStore.getState().finished).toHaveLength(1);
     expect(usePlayStore.getState().history).toHaveLength(1);
   });
 
   it('gives the latest result, replacing one recorded under an older random id', async () => {
     await playAFewTurns();
-    useHordeGameStore.getState().concede();
+    useHordeGameStore.getState().endGame('lost');
     // As the code before ids came from the game recorded it.
     const rename = <T extends { id: string }>(list: T[]) =>
       list.map((r) => ({ ...r, id: 'horde_random' }));
     usePlayStore.setState((p) => ({ history: rename(p.history), pendingResults: [] }));
     useHordeGameStore.setState((s) => ({ finished: rename(s.finished), phase: 'live' }));
     useHordeGameStore.setState({ outcome: null, survivorTurn: 99 });
-    useHordeGameStore.getState().concede();
+    useHordeGameStore.getState().endGame('lost');
     const { finished } = useHordeGameStore.getState();
     expect(finished.map((f) => [f.id, f.survivorTurns])).toEqual([['horde_random', 99]]);
     expect(usePlayStore.getState().history.map((r) => r.id)).toEqual(['horde_random']);
