@@ -33,6 +33,7 @@ function fullSnapshot(over: Partial<CollectionSnapshot> = {}): CollectionSnapsho
     uploadedAt: 123,
     unresolvedNames: ['Mystery Card'],
     detectedFormat: 'manabox',
+    fetchErrors: [],
     importHistory: [{ id: 'i1', name: 'box.csv', count: 1, format: 'manabox', addedAt: 123 }],
     lists: [],
     ...over,

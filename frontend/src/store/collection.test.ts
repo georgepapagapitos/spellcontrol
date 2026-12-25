@@ -35,6 +35,7 @@ import {
 } from '@/lib/collection/owned-price-alerts';
 import { useCurrencyStore } from '@/lib/collection/currency';
 import { captureCollectionSnapshot } from '@/lib/collection/collection-snapshot';
+import { holdRemoval } from '@/lib/collection/removal-undo';
 import { materializeBinders } from '@/lib/binder/materialize';
 import {
   clearValueHistory,
@@ -2172,7 +2173,7 @@ describe('destructive-op undo', () => {
       ]);
     });
 
-    it('restoreCollectionSnapshot (the Undo path itself) sets an honest error when the save fails', async () => {
+    it('undoRemoval (the Undo path itself) sets an honest error when the save fails', async () => {
       const restored = [enriched({ copyId: 'a', scryfallId: 'sfA', importId: 'imp1' })];
       useCollectionStore.setState({
         cards: restored,
@@ -2180,9 +2181,10 @@ describe('destructive-op undo', () => {
       });
       const snap = captureCollectionSnapshot(useCollectionStore.getState());
       useCollectionStore.setState({ cards: [], importHistory: [] });
+      const removal = holdRemoval(snap, captureCollectionSnapshot(useCollectionStore.getState()));
       vi.mocked(saveCollection).mockRejectedValueOnce(new Error('quota exceeded'));
 
-      await useCollectionStore.getState().restoreCollectionSnapshot(snap);
+      await useCollectionStore.getState().undoRemoval(removal);
 
       // The restore itself still applied in memory…
       expect(useCollectionStore.getState().cards.map((c) => c.copyId)).toEqual(['a']);
