@@ -166,6 +166,43 @@ describe('UpgradePlanSheet', () => {
     expect(screen.getByText(/Replaces Kefnet the Mindful/)).toBeTruthy();
   });
 
+  it('brings back a cheaper land the player unticked, and names the one passed over', () => {
+    const dual = (name: string): Change => ({
+      id: `lands:swap:Mountain→${name}`,
+      type: 'swap',
+      lane: 'lands',
+      name,
+      inName: 'Mountain',
+      role: 'land',
+      typeLine: 'Land',
+      deltaScore: 40,
+      ownership: 'unowned',
+    });
+    const move = { ...dual('Cyclonic Rift'), landOptions: [dual('Hauntwoods Shrieker')] };
+    const worth: Record<string, number> = { 'Cyclonic Rift': 41, 'Hauntwoods Shrieker': 40 };
+    render(
+      <UpgradePlanSheet
+        {...props({
+          moves: [move],
+          cuts: [cut('Mountain')],
+          tools: {
+            ...tools,
+            isGameChanger: () => false,
+            raisesBracket: () => false,
+            landWorth: (n) => worth[n] ?? 0,
+          },
+        })}
+      />
+    );
+    fireEvent.click(screen.getByRole('radio', { name: '$100' }));
+    expect(planRows()).toEqual(['Hauntwoods Shrieker']);
+    expect(screen.getByText('Little better here than Hauntwoods Shrieker, $1.26.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Include Hauntwoods Shrieker' }));
+    const dropped = screen.getByRole('region', { name: 'Left out by you' });
+    fireEvent.click(within(dropped).getByRole('checkbox', { name: 'Include Hauntwoods Shrieker' }));
+    expect(planRows()).toEqual(['Hauntwoods Shrieker']);
+  });
+
   it('says why money is left over', () => {
     render(<UpgradePlanSheet {...props()} />);
     expect(screen.getByText('Nothing else worth buying fits the $36.43 left.')).toBeTruthy();

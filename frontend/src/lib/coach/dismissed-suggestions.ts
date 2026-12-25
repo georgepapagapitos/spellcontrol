@@ -40,19 +40,32 @@ export function isDismissedChange(
   return (list ?? []).some((d) => same(d, { name: change.name, cut: change.type === 'cut' }));
 }
 
-/** The changes the player has not hidden, with hidden substitutes dropped from the rows that carry them. */
-export function withoutDismissed<C extends { name: string; type: string; alternatives?: C[] }>(
-  changes: readonly C[],
-  list: readonly DismissedSuggestion[] | undefined
-): C[] {
+/** The changes the player has not hidden, with hidden substitutes and cheaper
+ *  lands dropped from the rows that carry them. */
+export function withoutDismissed<
+  C extends { name: string; type: string; alternatives?: C[]; landOptions?: C[] },
+>(changes: readonly C[], list: readonly DismissedSuggestion[] | undefined): C[] {
   if (!list || list.length === 0) return [...changes];
-  return changes
-    .filter((c) => !isDismissedChange(list, c))
-    .map((c) =>
-      c.alternatives?.some((a) => isDismissedChange(list, a))
-        ? { ...c, alternatives: c.alternatives.filter((a) => !isDismissedChange(list, a)) }
-        : c
-    );
+  return keepRiders(
+    changes.filter((c) => !isDismissedChange(list, c)),
+    (a) => !isDismissedChange(list, a)
+  );
+}
+
+/** Applies `keep` to the cards that ride along on a row (`alternatives`,
+ *  `landOptions`): they are offered too, so they pass the same filters. */
+export function keepRiders<C extends { alternatives?: C[]; landOptions?: C[] }>(
+  changes: readonly C[],
+  keep: (c: C) => boolean
+): C[] {
+  return changes.map((c) => {
+    let next = c;
+    for (const field of ['alternatives', 'landOptions'] as const) {
+      const riders = next[field];
+      if (riders && !riders.every(keep)) next = { ...next, [field]: riders.filter(keep) };
+    }
+    return next;
+  });
 }
 
 export interface DismissRequest {

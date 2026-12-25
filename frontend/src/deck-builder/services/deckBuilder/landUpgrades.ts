@@ -374,6 +374,8 @@ const BASIC_BONUS = 15;
 /** The commander is cast again and again, so its pips weigh this many times. */
 const COMMANDER_PIPS = 3;
 const BASIC_TYPES = ['plains', 'island', 'swamp', 'mountain', 'forest'] as const;
+/** The color each of `BASIC_TYPES` makes, in the same order. */
+const WUBRG_ORDER = ['W', 'U', 'B', 'R', 'G'] as const;
 /** A pain trigger is a cost, not a second job (City of Brass). */
 const PAIN_TRIGGER = /^whenever .* becomes tapped, it deals \d+ damage to you\.$/;
 
@@ -428,6 +430,30 @@ export function createLandWorth(
     )
   );
   const countsBasics = says(/\bbasic lands? you control\b/);
+  const ownLands = deckCards.filter(isLand);
+
+  /**
+   * What a fetch is worth in colors: the lands in THIS deck it can find, with
+   * their other types (a triome, a shock). Half the best single land it brings,
+   * half the choice between all of them, and less when it has few targets.
+   */
+  const fetchReach = (card: ScryfallCard): number | null => {
+    const req = fetchedBasicRequirement(card);
+    if (!req) return null;
+    const types = req.anyBasic
+      ? []
+      : BASIC_TYPES.filter((_, i) => req.colors.includes(WUBRG_ORDER[i]));
+    const found = ownLands.filter((l) => {
+      const line = (l.type_line ?? l.card_faces?.[0]?.type_line ?? '').toLowerCase();
+      if (l.name === card.name) return false;
+      return req.anyBasic ? /\bbasic\b/.test(line) : types.some((t) => line.includes(t));
+    });
+    if (found.length === 0) return 0;
+    const brought = found.map((l) => sourceColors(l, identity));
+    const best = Math.max(...brought.map(share));
+    const any = share(new Set(brought.flatMap((s) => [...s])));
+    return ((best + any) / 2) * Math.min(1, 0.5 + found.length / 8);
+  };
 
   return (card) => {
     if (!isLand(card) || identity.size === 0) return null;
@@ -448,12 +474,11 @@ export function createLandWorth(
     const gated =
       /\badd\b[^.]*\. activate (?:this ability )?only if\b|a land you control could produce/;
     const gate = gated.test(frontOracle(card)) ? 0.5 : 1;
-    // A basic-only fetch brings one color, the better of them.
-    const reach = fetchesOnlyBasics(card)
-      ? Math.max(...[...identity].map((c) => share([c])))
-      : /an opponent controls could produce/.test(frontOracle(card))
+    const reach =
+      fetchReach(card) ??
+      (/an opponent controls could produce/.test(frontOracle(card))
         ? share(colors) / 2
-        : share(colors);
+        : share(colors));
     return FULL_WORTH * gate * reach * TEMPO[entry] - painPenalty(card) + (typed ? TYPE_BONUS : 0);
   };
 }

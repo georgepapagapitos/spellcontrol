@@ -106,13 +106,19 @@ export type LeftOutReason =
   /** The re-estimate read the deck's power past the goal with it in. */
   | 'power'
   /** No price today. Never counted as free. */
-  | 'no-price';
+  | 'no-price'
+  /** A land that does too little more than a cheaper one, or than its cut. */
+  | 'land';
 
 export interface LeftOut {
   change: Change;
   reason: LeftOutReason;
   /** Its cost, when known. */
   cost: number | null;
+  /** 'land' only: what it was measured against (the cut has no cost). */
+  against?: { name: string; cost?: number };
+  /** 'land' only: it does read better, by too little. */
+  better?: boolean;
 }
 
 export interface PlannedMove {
@@ -177,12 +183,18 @@ const worthItsPrice = (value: number, cost: number) =>
 export const CHEAP_LAND = 2;
 /** "Much cheaper": at most this share of the dear land's price (or CHEAP_LAND). */
 const CHEAPER_SHARE = 0.25;
-/** A budget this many times a land's extra cost halves the bar it has to clear:
- *  five colors and $500 may well want what a $50 plan should pass over. */
-const BUDGET_SHARE = 0.1;
-/** Over `PRICE_SCALE`, the much cheaper land must fall this short on the land
- *  worth scale (a third of a full land) before the dear one is worth it. */
+/** Up to this budget the plan is thrifty with lands. Above it, the margin a
+ *  dear land needs over a cheaper one shrinks in proportion: five colors and
+ *  $500 want what a $50 plan should pass over. */
+const THRIFT_BUDGET = 50;
+/** Over `PRICE_SCALE`, on a thrifty budget, the much cheaper land must fall
+ *  this short on the land worth scale (a third of a full land). */
 const DEAR_LAND_GAIN = 20;
+/** The margin no budget shrinks: under it the two lands do the same job (an
+ *  any-color land beside a dual in a two-color deck). */
+const REAL_LAND_GAIN = 8;
+/** Declined lands named in Left out. */
+const MAX_DECLINED_LANDS = 3;
 /** Cheap lands put to the judge for one slot: each verdict is a simulation. */
 const MAX_STAND_INS = 3;
 
@@ -332,35 +344,52 @@ export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions):
     return rows.sort((a, b) => b.worth - a.worth || a.cost - b.cost);
   }
 
+  const cutWorthOf = (cutName: string | null) => (cutName ? (ctx.landWorth?.(cutName) ?? 0) : 0);
+
   /** The cheap land offered in a dear one's place: the best that would take
    *  the very same cut and that the judge accepts there. */
   const standIn = (c: Change, cutName: string | null, cost: number) =>
     cheaperLands(c, cost)
       .filter((r) => !cutName || key(r.change.inName ?? '') === key(cutName))
       .filter((r) => !cutName || basicAllowed(r.change, cutName))
+      .filter((r) => r.worth >= cutWorthOf(cutName))
       .slice(0, MAX_STAND_INS)
       .find((r) => ctx.judge?.verdict(r.change, cutName, priorPicks()).status !== 'refused')
       ?.change;
 
   /**
-   * Whether a dear land adds enough for its price. It has to beat the card it
-   * takes. When a much cheaper land would take that slot, or it costs more
-   * than `PRICE_SCALE`, it also has to beat the best much cheaper land.
+   * Why a land doesn't go in for this cut, or null when it does. No land goes
+   * in that reads worse than its cut, whatever it costs. A dear one has to
+   * beat it clearly; when a much cheaper land would take that slot, or it
+   * costs more than `PRICE_SCALE`, it has to beat the best much cheaper land too.
    */
-  function landWorthItsPrice(c: Change, cutName: string | null, cost: number): boolean {
-    if (cost <= CHEAP_LAND || !isLand(c) || ctx.isGameChanger(c)) return true;
+  function declineLand(
+    c: Change,
+    cutName: string | null,
+    cost: number
+  ): Pick<LeftOut, 'against' | 'better'> | null {
+    if (!isLand(c) || ctx.isGameChanger(c)) return null;
     const worth = ctx.landWorth?.(c.name, c.card);
-    if (worth == null) return true;
-    const gain = worth - (cutName ? (ctx.landWorth!(cutName) ?? 0) : 0);
-    if (cost <= PRICE_SCALE && !standIn(c, cutName, cost)) return gain >= MIN_GAIN;
+    if (worth == null) return null;
+    const gain = worth - cutWorthOf(cutName);
+    const thanCut = { against: cutName ? { name: cutName } : undefined, better: gain > 0 };
+    if (gain < 0) return thanCut;
+    if (cost <= CHEAP_LAND) return null;
+    if (cost <= PRICE_SCALE && !standIn(c, cutName, cost)) return gain >= MIN_GAIN ? null : thanCut;
     // The yardstick is any cheap land for this deck, offered for this cut or not.
     const cheap = cheaperLands(c, cost)[0];
-    const extra = cost - (cheap?.cost ?? 0);
-    const scale = Math.max(PRICE_SCALE, opts.budget * BUDGET_SHARE);
     const floor = cost > PRICE_SCALE ? DEAR_LAND_GAIN : MIN_GAIN;
-    const need = Math.max(floor, (MIN_GAIN * extra) / scale);
-    return Math.min(gain, worth - (cheap?.worth ?? 0)) >= need;
+    const thrift = Math.min(1, THRIFT_BUDGET / opts.budget);
+    const need = Math.max(REAL_LAND_GAIN, thrift * Math.max(floor, cost - (cheap?.cost ?? 0)));
+    const over = worth - (cheap?.worth ?? 0);
+    if (gain >= Math.max(MIN_GAIN, need) && over >= need) return null;
+    return cheap && over < gain
+      ? { against: { name: cheap.change.name, cost: cheap.cost }, better: over > 0 }
+      : thanCut;
   }
+
+  /** Lands a budget could have reached and the plan passed over, by name. */
+  const declined = new Map<string, LeftOut & { worth: number }>();
 
   const leftOut: LeftOut[] = [];
   let nextOverBudget: UpgradePlan['nextOverBudget'] = null;
@@ -437,8 +466,17 @@ export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions):
       if (o.cutName && cost > PRICE_SCALE && !ctx.isGameChanger(c)) {
         if (!worthItsPrice(valueOf(c, o.cut), cost)) continue;
       }
-      if (!landWorthItsPrice(c, o.cutName, cost)) {
+      const why = declineLand(c, o.cutName, cost);
+      if (why) {
         standInFor ??= o;
+        if (why.against && !declined.has(key(c.name)))
+          declined.set(key(c.name), {
+            change: c,
+            reason: 'land',
+            cost,
+            ...why,
+            worth: ctx.landWorth!(c.name, c.card)!,
+          });
         continue;
       }
       if (ctx.judge) {
@@ -477,6 +515,15 @@ export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions):
     spent += cost;
     picks.push({ change: c, cutName, cut, cost, value: valueOf(c, cut) });
   }
+
+  // Name the best lands passed over that the money left could still buy.
+  leftOut.push(
+    ...[...declined.values()]
+      .filter((d) => !picked(d.change.name) && d.cost! <= opts.budget - spent && d.cost! > 0)
+      .sort((a, b) => b.worth - a.worth)
+      .slice(0, MAX_DECLINED_LANDS)
+      .map(({ worth: _worth, ...d }) => d)
+  );
 
   // Verify with the real estimator. While the deck reads past the ceiling,
   // drop the pick whose removal lowers the Estimate most: the card actually

@@ -180,6 +180,57 @@ describe('createLandWorth', () => {
     expect(worth(pool)!).toBeLessThan(worth(dragonskull)!);
   });
 
+  it("weighs the commander's pips three times over", () => {
+    const general = card('General', 'Legendary Creature — Human', '', {
+      color_identity: ['B', 'R'],
+      mana_cost: '{R}{R}{R}',
+    });
+    // Pips: one each to start, one from each spell, nine from the commander.
+    expect(createLandWorth(pips, br, [general])(mountain)).toBeCloseTo((60 * 11) / 13);
+  });
+
+  it('reads a fetch by the lands it can find in this deck', () => {
+    const delta = card(
+      'Polluted Delta',
+      'Land',
+      '{T}, Pay 1 life, Sacrifice this land: Search your library for an Island or Swamp card, put it onto the battlefield, then shuffle.'
+    );
+    const wub = new Set(['W', 'U', 'B']);
+    const spells = [spell('W', '{W}'), spell('U', '{U}'), spell('B', '{B}')];
+    const island = card('Island', 'Basic Land — Island', '({T}: Add {U}.)', {
+      produced_mana: ['U'],
+    });
+    const swamp = card('Swamp', 'Basic Land — Swamp', '({T}: Add {B}.)', {
+      produced_mana: ['B'],
+    });
+    const triome = card(
+      "Raffine's Tower",
+      'Land — Plains Island Swamp',
+      'This land enters tapped.\n{T}: Add {W}, {U}, or {B}.',
+      { produced_mana: ['W', 'U', 'B'] }
+    );
+    const shrine = card('Godless Shrine', 'Land — Plains Swamp', '{T}: Add {W} or {B}.', {
+      produced_mana: ['W', 'B'],
+    });
+    const basics = createLandWorth([...spells, island, island, swamp, swamp], wub)(delta)!;
+    const duals = createLandWorth([...spells, island, swamp, triome, shrine], wub)(delta)!;
+    expect(duals).toBeGreaterThan(basics + 15);
+    // One target is worth less than several.
+    expect(createLandWorth([...spells, island], wub)(delta)!).toBeLessThan(
+      createLandWorth([...spells, island, island, island, island], wub)(delta)!
+    );
+  });
+
+  it('gives a nonbasic nothing beside Back to Basics, so no cheap one goes in', () => {
+    const b2b = card(
+      'Back to Basics',
+      'Enchantment',
+      "Nonbasic lands don't untap during their controllers' untap steps."
+    );
+    expect(createLandWorth([...pips, b2b], br)(dragonskull)).toBe(0);
+    expect(createLandWorth([...pips, b2b], br)(mountain)!).toBeGreaterThan(0);
+  });
+
   it("beside the deck's own Blood Moon a nonbasic is one red source", () => {
     const moon = card('Blood Moon', 'Enchantment', 'Nonbasic lands are Mountains.');
     const worth = createLandWorth([...pips, moon], br);

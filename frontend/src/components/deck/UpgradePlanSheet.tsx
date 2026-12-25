@@ -340,7 +340,13 @@ export function UpgradePlanSheet({
     }
     return GROUP_ORDER.filter((g) => byGroup.has(g)).map((g) => [g, byGroup.get(g)!] as const);
   }, [plan, tools]);
-  const droppedMoves = moves.filter((c) => excluded.has(c.name));
+  // A cheaper land the plan offered can be unticked too, so it must be found here.
+  const droppedMoves = [...excluded].flatMap((name) => {
+    const found = moves
+      .flatMap((c: LandChange) => [c, ...(c.landOptions ?? [])])
+      .find((c) => c.name === name);
+    return found ? [found] : [];
+  });
 
   // One carousel over everything on screen: each pick, then the card it cuts.
   const previewEntries = useMemo<CarouselEntry[]>(
@@ -496,6 +502,11 @@ export function UpgradePlanSheet({
         return `Game Changer. Bracket ${upTarget} allows three.`;
       case 'power':
         return `Pushes the deck's power past Bracket ${ceiling}.`;
+      case 'land': {
+        const { name, cost } = l.against ?? {};
+        const price = cost == null ? '' : `, ${formatMoney(cost)}`;
+        return `${l.better ? 'Little better' : 'No better'} here than ${name}${price}.`;
+      }
       case 'no-price':
         return inputs.unpriced ? "Couldn't get its price." : 'No price today.';
     }
