@@ -218,6 +218,26 @@ describe('a sign-in upload that was cut off', () => {
   });
 });
 
+describe('a signed-in device that comes back', () => {
+  // The server's older copy is still to be pulled: it must not land first.
+  it.each(['focus', 'online'])('sends an unsent edit before it pulls, on %s', async (event) => {
+    await open();
+    await tab.sync.startSync('u1');
+    await tab.settle();
+    await add('a');
+    server.pushFails = true;
+    await col().updateCard('a', { notes: 'mine' } as never);
+    await tab.settle();
+    server.pushFails = false;
+    window.dispatchEvent(new Event(event));
+    await vi.waitFor(async () => {
+      await tab.settle();
+      expect(server.rows.get('card:a')!.data).toMatchObject({ notes: 'mine' });
+    });
+    expect(cards().find((c) => c.copyId === 'a')).toMatchObject({ notes: 'mine' });
+  });
+});
+
 describe('a signed-in device', () => {
   beforeEach(async () => {
     put('card', 'keep', opt('keep'), '');

@@ -1680,11 +1680,15 @@ async function retryUnsent(): Promise<void> {
   await push();
   await pushUnsyncedRows();
 }
+/** Send first, as `startSync` does: a pull writes over a row not yet sent. */
+async function retryThenPull(): Promise<void> {
+  await retryUnsent();
+  await pull();
+}
 
 function onOnline(): void {
   setOnline(true);
-  void retryUnsent();
-  void pull();
+  void retryThenPull();
 }
 function onOffline(): void {
   setOnline(false);
@@ -1693,8 +1697,7 @@ function onFocus(): void {
   const now = Date.now();
   if (now - lastFocusPullAt < FOCUS_PULL_THROTTLE_MS) return;
   lastFocusPullAt = now;
-  void retryUnsent();
-  void pull();
+  void retryThenPull();
 }
 /**
  * A tab closing mid-push would strand the unsent tail as local-only rows.
