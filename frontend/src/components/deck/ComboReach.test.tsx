@@ -4,7 +4,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { toClockLibrary } from '@/lib/mana-sim/hand-classify';
 import { drawCard } from '@/lib/mana-sim/__fixtures__/draw-cards';
 import type { ReachPlan } from '@/lib/mana-sim/combo-reach';
-import { ComboReach, ComboReachAny } from './ComboReach';
+import { ComboReach, ComboReachAny, reachScope } from './ComboReach';
 
 const library = (() => {
   const cards = [
@@ -48,18 +48,17 @@ describe('ComboReach', () => {
     );
     expect(onSeen).not.toHaveBeenCalled();
     expect(container.querySelector('[aria-busy="true"]')).toBeTruthy();
-    expect(container.querySelector('.combo-reach-scope')?.textContent?.trim()).toBe('');
+    expect(container.textContent).toBe('Working out the odds…');
   });
 
-  it('holds its place until the run lands, then reads turns 6, 8 and 10 with the games behind them', async () => {
+  it('holds its place until the run lands, then reads turns 6, 8 and 10 in words', async () => {
     stubObserver(true);
     const onSeen = vi.fn();
     const { container, rerender } = render(
       <ComboReach plan={timed} library={null} tutors={['Demonic Tutor']} onSeen={onSeen} />
     );
-    // Seen, but the panel has not built the library yet: placeholders of the same shape.
+    // Seen, but the panel has not built the library yet: the line holds its place.
     expect(onSeen).toHaveBeenCalled();
-    expect(container.querySelectorAll('.combo-reach-bar')).toHaveLength(3);
     expect(container.querySelector('[aria-busy="true"]')).toBeTruthy();
 
     rerender(
@@ -68,11 +67,8 @@ describe('ComboReach', () => {
     await waitFor(() => expect(container.querySelector('[aria-busy="false"]')).toBeTruthy(), {
       timeout: 20000,
     });
-    expect(container.querySelectorAll('.combo-reach-bar')).toHaveLength(3);
-    expect(screen.getByText('T6')).toBeTruthy();
-    expect(screen.getByText('T10')).toBeTruthy();
-    expect(screen.getByText(/1,000 games, 1 tutor counted as extra outs/)).toBeTruthy();
-    expect(screen.getByLabelText(/^Turn 10: \d+%, 95% range \d+ to \d+$/)).toBeTruthy();
+    expect(container.textContent).toMatch(/^\d+% by turn 6, \d+% by turn 8, \d+% by turn 10\.$/);
+    expect(reachScope(['Demonic Tutor'])).toMatch(/1,000 games, 1 tutor counted as extra outs/);
   }, 30000);
 
   it('says why a combo is not timed, and shows nothing for a command-zone-only one', () => {

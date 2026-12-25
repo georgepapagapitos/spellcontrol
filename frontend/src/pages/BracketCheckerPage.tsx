@@ -18,7 +18,7 @@ import {
   mainboardOf,
   type CheckedDeck,
 } from '@/lib/deck-analysis/bracket-check';
-import { formatBracketLabel } from '@/lib/deck-analysis/format-bracket-label';
+import { formatBracketLabel, readsAsFloor } from '@/lib/deck-analysis/format-bracket-label';
 import { KeepTogether } from '@/components/shared/SeparatedList';
 import { useDeckCombos } from '@/lib/deck-analysis/use-deck-combos';
 import { partnerCandidatesFor } from '@/lib/import-export/deck-import-format';
@@ -55,7 +55,7 @@ const FAQ: ReadonlyArray<{ q: string; a: string }> = [
   },
   {
     q: 'How is the bracket estimated?',
-    a: 'From the cards. Game Changers, fast mana Game Changers, mass land denial, extra turns, two-card combos and a pile of stax pieces each set a minimum bracket. The official rules have nothing on stax or on combos of three or more cards, so a floor from those is SpellControl’s own reading. On top of that, mana acceleration, tutors, a low curve, interaction and combo engines add up to a power signal that can raise the estimate.',
+    a: 'From the cards. Game Changers, fast mana Game Changers, mass land denial, extra turns, two-card combos and a pile of stax pieces each set a minimum bracket. The official rules have nothing on stax or on combos of three or more cards, so a floor from those is SpellControl’s own reading. On top of that, mana acceleration, tutors, a low curve, interaction and combo engines add up to how strong the cards are overall, which can raise the estimate.',
   },
   {
     q: 'What changed in December 2026?',
@@ -322,7 +322,7 @@ export function BracketCheckerPage() {
             <>
               <div className="bracket-check-hero">
                 <p className="bracket-check-hero-label">
-                  {combos.error ? 'At least' : 'Estimated'}
+                  {readsAsFloor(estimation.bracket, !!combos.error) ? 'At least' : 'Estimated'}
                 </p>
                 <p className="bracket-check-hero-bracket">
                   <KeepTogether>{formatBracketLabel(estimation.bracket)}</KeepTogether>
@@ -331,7 +331,10 @@ export function BracketCheckerPage() {
                   {bracketReasons(estimation)
                     .slice(0, 3)
                     .map((r) => (
-                      <li key={r}>{r}</li>
+                      // No score is shown to a person (decks § Power tab).
+                      <li key={r}>
+                        {r.startsWith('power signal') ? 'The strength of the cards' : r}
+                      </li>
                     ))}
                   {bracketReasons(estimation).length === 0 && (
                     <li>Nothing in the list pushes it past Bracket 2.</li>

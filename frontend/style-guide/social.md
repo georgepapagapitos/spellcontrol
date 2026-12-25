@@ -115,7 +115,8 @@ raw `{1}{W}` text); sort headers use the shared `SortDirArrow`.
 ### Pregame card (E1096)
 
 A shared Commander deck with a bracket carries one shareable block under its hero
-(`components/share/PregameCard.tsx`): bracket, Game Changers, and a Speed row. Speed is the
+(`components/share/PregameCard.tsx`): Game Changers and a Speed row (the header above it
+states the bracket, once). Speed is the
 share of simulated games where the win path is in place before the turn Wizards' October 2025
 update gives the bracket (`TURN_EXPECTATIONS`, read through `readSpeed`), always with the
 sample size and the band it was read against. The public page runs the owner's seeded

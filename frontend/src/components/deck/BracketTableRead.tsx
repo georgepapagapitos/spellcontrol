@@ -17,8 +17,16 @@ function wins(n: number, games: number): string {
   return `${n} ${n === 1 ? 'win' : 'wins'} in ${games} ${games === 1 ? 'game' : 'games'}`;
 }
 
+/** The one-line form of the record, for the folded row's summary. */
+export function BracketTableSummary({ deckId }: { deckId: string }): JSX.Element {
+  const userId = useAuth((s) => s.user?.id ?? null);
+  const history = usePlayStore((s) => s.history);
+  const read = useMemo(() => deckTableRead(history, userId, deckId), [history, userId, deckId]);
+  return <>{read.games === 0 ? 'None yet' : wins(read.wins, read.games)}</>;
+}
+
 /**
- * "At the table" in the Bracket panel: how the deck actually does, beside the
+ * "At the table" on the Power tab: how the deck actually does, beside the
  * estimate. Tracked games against an even share of wins (one over the pod
  * size per game). Evidence only: it never moves the estimate, and the
  * opponents' brackets are unknown, so the copy doesn't claim a bracket.
@@ -29,8 +37,7 @@ export function BracketTableRead({ deckId }: { deckId: string }): JSX.Element {
   const read = useMemo(() => deckTableRead(history, userId, deckId), [history, userId, deckId]);
 
   return (
-    <div className="bracket-breakdown-section bracket-table-read">
-      <h4 className="bracket-breakdown-heading">At the table</h4>
+    <div className="bracket-table-read">
       {read.games === 0 ? (
         <p className="bracket-table-read-note">
           No tracked games with this deck.{' '}

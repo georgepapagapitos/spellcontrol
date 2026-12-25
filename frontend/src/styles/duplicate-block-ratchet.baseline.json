@@ -48,13 +48,6 @@
       "styles/settings-page.css:.settings-row-action-group"
     ]
   },
-  "18faa80b72": {
-    "size": 2,
-    "locations": [
-      "components/deck/PowerHero.css:.power-hero",
-      "styles/deck-builder-skeleton.css:.deck-analysis-skeleton"
-    ]
-  },
   "1a04ce9e90": {
     "size": 2,
     "locations": [
@@ -470,13 +463,6 @@
       "deck-builder/components/brew/BrewSlotPanel.css:.brew-slot"
     ]
   },
-  "ac7e5e8123": {
-    "size": 2,
-    "locations": [
-      "components/deck/EnginePanel.css:.engine-suggestion-add",
-      "components/deck/NewArrivalsSheet.css:.new-arrivals-row-add"
-    ]
-  },
   "aca6d01aa6": {
     "size": 2,
     "locations": [
@@ -632,9 +618,8 @@
     ]
   },
   "ca9c37aff1": {
-    "size": 3,
+    "size": 2,
     "locations": [
-      "components/deck/EnginePanel.css:.engine-empty",
       "styles/admin-scanner.css:.scanner-sheet-none",
       "styles/deck-builder-commander.css:.commander-search-status"
     ]
@@ -705,13 +690,6 @@
       "components/friends/PeopleSearch.css:.people-row-name",
       "components/profile/ProfileBrews.css:.profile-brews-commander-name",
       "components/trade/TradeReview.css:.trade-tray-title"
-    ]
-  },
-  "d93fc20a2a": {
-    "size": 2,
-    "locations": [
-      "components/deck/BracketBreakdown.css:.bracket-breakdown-bar-value",
-      "components/deck/DeckTokensSheet.css:.deck-tokens-chip-count"
     ]
   },
   "da8bc2e273": {

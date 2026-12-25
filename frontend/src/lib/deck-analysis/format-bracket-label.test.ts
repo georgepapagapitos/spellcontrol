@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   heroBracketReadout,
   formatBracketLabel,
-  bracketSourceSentence,
   bracketBadge,
   bracketTextWithEstimate,
   bracketAriaWithEstimate,
@@ -39,23 +38,6 @@ describe('bracketTextWithEstimate', () => {
 describe('bracketAriaWithEstimate', () => {
   it('spells out both facts in plain words', () => {
     expect(bracketAriaWithEstimate(2, 4)).toBe('Bracket 2 stated, estimate 4');
-  });
-});
-
-describe('bracketSourceSentence', () => {
-  it('says nothing extra when the list contents set the estimate', () => {
-    expect(bracketSourceSentence('contents')).toBe('');
-  });
-
-  it('names the power signal as the source', () => {
-    expect(bracketSourceSentence('power')).toBe('The power signal raised the estimate.');
-  });
-
-  it('names the Bracket 2 baseline when nothing pushed it higher', () => {
-    expect(bracketSourceSentence('baseline')).toBe(
-      // E1153: Bracket 2 is no longer called Core.
-      'Nothing in the list pushes the estimate past Bracket 2.'
-    );
   });
 });
 
@@ -99,5 +81,28 @@ describe('heroBracketReadout', () => {
     expect(heroBracketReadout({ bracket: 2, stated: 2, missesCombos: true })).toEqual({
       text: 'Bracket 2',
     });
+  });
+});
+
+describe('nothing is above Bracket 5', () => {
+  it('never reads a 5 as a floor', () => {
+    expect(heroBracketReadout({ bracket: 5, estimate: 5, missesCombos: true })!.text).toBe(
+      'Bracket 5'
+    );
+    expect(bracketTextWithEstimate(3, 5, true)).toBe('Bracket 3 · est. 5');
+    expect(bracketBadge(3, 5, true)).toBe('B3 · est. B5');
+    expect(bracketAriaWithEstimate(3, 5, true)).toBe('Bracket 3 stated, estimate 5');
+    expect(heroBracketReadout({ bracket: 4, estimate: 4, missesCombos: true })!.text).toBe(
+      'Bracket 4+'
+    );
+  });
+});
+
+describe('while the estimate is read again', () => {
+  it('states no estimate the Power tab is not stating', () => {
+    expect(heroBracketReadout({ bracket: 5, estimate: 5, restating: true })).toBeUndefined();
+    expect(heroBracketReadout({ bracket: 3, stated: 3, estimate: 5, restating: true })?.text).toBe(
+      'Bracket 3'
+    );
   });
 });

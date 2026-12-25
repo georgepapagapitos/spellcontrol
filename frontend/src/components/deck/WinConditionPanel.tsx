@@ -11,6 +11,7 @@ import { useAssemblyClock } from '@/lib/mana-sim/use-assembly-clock';
 import { isKillClock, speedPathOf } from '@/lib/mana-sim/speed-path';
 import { InfoTip } from '@/components/overlays/InfoTip';
 import { useCardCarousel, type CarouselEntry } from './useCardCarousel';
+import { PLAIN_PATH, winSentence } from '@/lib/deck-analysis/power-words';
 import { IconButton } from '@/components/shared/Button';
 import { Chip } from '@/components/shared/Chip';
 
@@ -49,8 +50,8 @@ export function assemblyClockTip(): JSX.Element {
   return (
     <>
       <span className="info-tip-lead">
-        Share of 1,000 goldfish games where the win path is fully cast by that turn, in your colors,
-        after mulligans to a keepable seven. Rituals and opponents aren&apos;t modeled.
+        Share of 1,000 practice games where the way to win is fully cast by that turn, in your
+        colors, after mulligans to a keepable seven. Rituals and opponents aren&apos;t modeled.
       </span>
     </>
   );
@@ -118,21 +119,28 @@ function WinConRow({
   onTapCard: (entries: CarouselEntry[], tappedName: string) => void;
 }): JSX.Element {
   const entries = wincon.evidence.map((name) => ({ name, label: wincon.label }));
+  // Combat is the detector's fallback off a creature count: never the main way,
+  // and the count is all its row says.
+  const main = primary && wincon.category !== 'combat';
+  const summary = main ? '' : winSentence(wincon);
 
   return (
-    <div className={`win-con-row${primary ? ' win-con-row--primary' : ''}`}>
+    <div className={`win-con-row${main ? ' win-con-row--primary' : ''}`}>
       <div className="win-con-row-head">
-        {primary && (
+        {main && (
           <Trophy className="win-con-trophy" width={14} height={14} strokeWidth={1.8} aria-hidden />
         )}
-        <span className="win-con-label">{wincon.label}</span>
-        {primary && (
+        <span className="win-con-label">
+          {wincon.label === 'Combo' ? wincon.label : PLAIN_PATH[wincon.category]}
+        </span>
+        {main && (
           <Chip className="win-con-tag" tone="accent">
-            Primary
+            Main way
           </Chip>
         )}
       </div>
-      <p className="win-con-summary">{wincon.summary}</p>
+      {/* The main way's sentence is "How it wins" at the top of the tab. */}
+      {summary && <p className="win-con-summary">{summary}</p>}
       {wincon.evidence.length > 0 && (
         <ul className="win-con-evidence" aria-label={`Evidence for ${wincon.label}`}>
           {wincon.evidence.map((name) => (
@@ -151,8 +159,9 @@ function WinConRow({
 }
 
 /**
- * Power-tab panel: how a commander deck wins (primary + secondary paths).
- * Mirrors EnginePanel structure — per-path rows. Nothing to state, nothing shown.
+ * "Ways to win" on the Power tab: the main way and the others, their cards
+ * (with the owner's win-condition tags) and the assembly clock. Nothing to
+ * state, nothing shown.
  */
 export function WinConditionPanel({
   analysis,
@@ -161,7 +170,6 @@ export function WinConditionPanel({
   onToggleWinConTag,
 }: WinConditionPanelProps): JSX.Element {
   const carousel = useCardCarousel('Win conditions');
-
   // "Typically kills by turn N" for the primary path. Null (→ hidden) when the
   // path isn't a kill category, the analysis predates the assembly field, the
   // path has no discrete assembly (generic combat), or the deck no longer
@@ -274,14 +282,14 @@ export function WinConditionPanel({
             })}
           </div>
           <p className="win-con-clock-scope">
-            Goldfish estimate over 1,000 games. Combat and poison damage aren&apos;t simulated.
+            Estimated from 1,000 practice games. Combat and poison damage aren&apos;t simulated.
           </p>
         </div>
       )}
       {analysis.secondary.length > 0 && (
         <>
-          {/* With no primary these are the paths, not backups to one. */}
-          {analysis.primary && <h3 className="win-con-secondary-title">Backup paths</h3>}
+          {/* With no primary these are the ways, not others to one. */}
+          {analysis.primary && <h4 className="win-con-secondary-title">Other ways</h4>}
           {analysis.secondary.map((wc) => (
             <WinConRow
               key={wc.category}

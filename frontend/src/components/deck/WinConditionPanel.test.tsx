@@ -36,7 +36,7 @@ describe('WinConditionPanel — E125 tag cross-link', () => {
       />
     );
 
-    expect(screen.getByText('Burn')).toBeTruthy();
+    expect(screen.getByText('Direct damage')).toBeTruthy();
     const toggle = screen.getByRole('button', { name: 'Tag Fireball as Wincon' });
     expect(toggle.getAttribute('aria-pressed')).toBe('false');
     expect(screen.queryByText('Tagged by you')).toBeNull();
@@ -172,7 +172,7 @@ describe('WinConditionPanel — the clock is kill-categories only', () => {
     );
     expect(screen.queryByText(/by turn/)).toBeNull();
     // The path itself still renders — only the misleading number is gone.
-    expect(screen.getByText('Go wide')).toBeTruthy();
+    expect(screen.getByText('Going wide with tokens')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Preview Thassa’s Oracle' })).toBeTruthy();
   });
 });

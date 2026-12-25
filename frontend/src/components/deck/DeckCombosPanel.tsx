@@ -23,12 +23,13 @@ import type { ComboMatch } from '../../types/combos';
 import { CardPreview } from '@/components/card/CardPreview';
 import { Tabs } from '@/components/overlays/Tabs';
 import { ComboRow } from './ComboRow';
-import { ComboReach, ComboReachAny } from './ComboReach';
+import { ComboReach, ComboReachAny, reachScope } from './ComboReach';
 import { planComboReach, type ReachPlan } from '@/lib/mana-sim/combo-reach';
 import { toClockLibrary } from '@/lib/mana-sim/hand-classify';
 import { Chip } from '@/components/shared/Chip';
 import { Surface } from '@/components/shared/Surface';
 import { LoadError } from '@/components/shared/LoadError';
+import { Button } from '@/components/shared/Button';
 
 export interface DeckCombosPanelHandle {
   /** Optionally switch to `tab`, scroll it into
@@ -74,7 +75,11 @@ interface Props {
 }
 
 type Tab = 'inDeck' | 'oneAway';
+
 type OwnershipFilter = 'all' | 'owned' | 'notOwned';
+
+/** Rows shown before "Show all": each is a screen's third on a phone. */
+const FOLDED_ROWS = 3;
 
 export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function DeckCombosPanel(
   { deckId: _deckId, deckOracleIds, mainboardOracleIds, format, colorIdentity, onAdd, combos },
@@ -121,6 +126,8 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
   // The owner's pick, once they make one; until then `tab` is derived below.
   const [pickedTab, setTab] = useState<Tab | null>(null);
   const [announce, setAnnounce] = useState('');
+  // The list whose rows are all showing; any other shows its first few.
+  const [unfolded, setUnfolded] = useState<Tab | null>(null);
   const firstButtonRef = useRef<HTMLButtonElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -224,7 +231,16 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
   // Open on the tab that has something in it: a deck with no complete combo
   // but seven one card away used to open on "No complete combos in this deck"
   // with the seven one tap further.
-  const tab: Tab = pickedTab ?? (inDeckCount === 0 && oneAwayCount > 0 ? 'oneAway' : 'inDeck');
+  const emptyInDeck = !countsUnknown && inDeckCount === 0 && inDeckMatches.length === 0;
+  const onlyList =
+    !countsUnknown && oneAwayCount === 0 && inDeckCount > 0 && inDeckCount === inDeckMatches.length
+      ? `In the deck (${inDeckCount})`
+      : emptyInDeck && oneAwayCount > 0
+        ? `One card away (${oneAwayCount})`
+        : null;
+  const derived: Tab = inDeckCount === 0 && oneAwayCount > 0 ? 'oneAway' : 'inDeck';
+  const only: Tab = oneAwayCount === 0 ? 'inDeck' : 'oneAway';
+  const tab: Tab = onlyList ? only : (pickedTab ?? derived);
 
   // Split one-away combos by ownership for filter counts + filtering.
   const oneAwayOwned = useMemo(
@@ -294,7 +310,6 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
   // yet, the buckets will be misleadingly empty. Distinct from "deck has zero
   // combos" — handled by a different empty-state message below.
   const deckHasOracleIds = deckOracleIds.length > 0;
-  const deckEntered = inDeckMatches.length + oneAwayCount === 0 && !loading;
 
   // Every combo that can be timed, as options for the "any of them" line.
   const reachOptions = useMemo(
@@ -337,27 +352,35 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
       aria-label="Combos"
     >
       <div id="deck-combos-body" className="deck-combos-body">
-        <Tabs
-          ariaLabel="Combo bucket"
-          variant="scrollable"
-          value={tab}
-          onChange={setTab}
-          firstTabRef={firstButtonRef}
-          tabs={[
-            {
-              id: 'inDeck',
-              label: 'In deck',
-              count: countsUnknown ? null : inDeckCount,
-              ariaLabel: countsUnknown ? 'In deck' : `In deck, ${inDeckCount} combos`,
-            },
-            {
-              id: 'oneAway',
-              label: 'One card away',
-              count: countsUnknown ? null : oneAwayCount,
-              ariaLabel: countsUnknown ? 'One card away' : `One card away, ${oneAwayCount} combos`,
-            },
-          ]}
-        />
+        {/* A tab for an empty list says only "none": with one list, name it. */}
+        {onlyList ? (
+          // The section says "Combos": only the one-card-away list needs a name.
+          tab === 'oneAway' && <p className="deck-combos-onlylist">{onlyList}</p>
+        ) : (
+          <Tabs
+            ariaLabel="Combo bucket"
+            variant="scrollable"
+            value={tab}
+            onChange={setTab}
+            firstTabRef={firstButtonRef}
+            tabs={[
+              {
+                id: 'inDeck',
+                label: 'In deck',
+                count: countsUnknown ? null : inDeckCount,
+                ariaLabel: countsUnknown ? 'In deck' : `In deck, ${inDeckCount} combos`,
+              },
+              {
+                id: 'oneAway',
+                label: 'One card away',
+                count: countsUnknown ? null : oneAwayCount,
+                ariaLabel: countsUnknown
+                  ? 'One card away'
+                  : `One card away, ${oneAwayCount} combos`,
+              },
+            ]}
+          />
+        )}
 
         {tab === 'oneAway' && oneAwayCount > 0 && (
           <div
@@ -428,21 +451,7 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
               !deckHasOracleIds ? (
                 <p>This deck's cards don't have combo data yet. Re-import it or wait for sync.</p>
               ) : (
-                <>
-                  <p>No complete combos in this deck.</p>
-                  {oneAwayCount > 0 && (
-                    <p className="deck-combos-empty-secondary">
-                      {oneAwayCount === 1
-                        ? '1 combo is one card away. Open the One card away tab.'
-                        : `${oneAwayCount} combos are one card away. Open the One card away tab.`}
-                    </p>
-                  )}
-                  {deckEntered && oneAwayCount === 0 && (
-                    <p className="deck-combos-empty-secondary">
-                      Many casual decks, precons included, have none.
-                    </p>
-                  )}
-                </>
+                <p>No complete combos in this deck.</p>
               )
             ) : ownedOracleIds.length === 0 ? (
               <p>Import cards to your collection to surface near-miss combos.</p>
@@ -462,12 +471,14 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
         )}
 
         {!error && matches.length > 0 && (
-          <ul className="deck-combos-list" role="list">
-            {matches.map((match) => (
+          <ul className="deck-combos-lines" role="list">
+            {(unfolded === tab ? matches : matches.slice(0, FOLDED_ROWS)).map((match) => (
               <ComboRow
                 key={match.combo.id}
                 match={match}
                 isOneAway={tab === 'oneAway'}
+                compact
+                detailNote={tab === 'inDeck' && deck ? reachScope(reachTutors) : undefined}
                 edhrec={statFor(match)}
                 cardImageIndex={cardImageIndex}
                 ownedOracleIds={ownedOracleIdSet}
@@ -494,6 +505,12 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
               />
             ))}
           </ul>
+        )}
+
+        {!error && matches.length > FOLDED_ROWS && unfolded !== tab && (
+          <Button className="deck-combos-more" onClick={() => setUnfolded(tab)}>
+            Show all {matches.length} combos
+          </Button>
         )}
 
         <div className="sr-only" role="status" aria-live="polite">

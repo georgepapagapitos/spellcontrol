@@ -19,3 +19,19 @@ export function signatureMissesCombos(signature: string | null | undefined): boo
     signature?.split('|').at(-2) === COMBOS_UNCHECKED
   );
 }
+
+/**
+ * Whether a saved analysis was read from other combos than the match answers
+ * with now. Not while the match is loading (nothing to compare yet), and not
+ * for one made without combos, which claims none.
+ */
+export function signatureCombosStale(
+  saved: string | null | undefined,
+  current: string,
+  combosLoading: boolean
+): boolean {
+  if (!saved || !current || combosLoading) return false;
+  const was = saved.split('|').at(-2);
+  const now = current.split('|').at(-2);
+  return was !== COMBOS_UNCHECKED && was !== (now === COMBOS_UNCHECKED ? '' : now);
+}

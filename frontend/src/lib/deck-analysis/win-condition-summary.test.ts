@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { WinConditionAnalysis } from '@/deck-builder/services/winConditions/types';
-import { buildWinConditionSummary } from './win-condition-summary';
+import { hasWinContent } from './win-condition-summary';
 
-describe('buildWinConditionSummary', () => {
-  it('is undefined without an analysis', () => {
-    expect(buildWinConditionSummary(undefined)).toBeUndefined();
+const none = {
+  primary: null,
+  secondary: [],
+  noClearWinCondition: false,
+} as unknown as WinConditionAnalysis;
+
+describe('hasWinContent', () => {
+  it('has nothing to show without a path or a tag', () => {
+    expect(hasWinContent(none)).toBe(false);
   });
 
-  it('says nothing when no path is found or none is clear enough to state', () => {
-    for (const noClearWinCondition of [true, false]) {
-      const wc = { primary: null, secondary: [], noClearWinCondition };
-      expect(buildWinConditionSummary(wc as unknown as WinConditionAnalysis)).toBeUndefined();
-    }
+  it('shows the owner their own tags', () => {
+    expect(hasWinContent(none, ['Craterhoof Behemoth'])).toBe(true);
   });
 });

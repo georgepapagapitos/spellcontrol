@@ -17,7 +17,7 @@ import { getRoleBadge, type RoleKey } from '@/lib/deck-analysis/role-badges';
 import { stackWidth, zoomBucket, zoomCols, zoomMinCol, zoomTier } from '@/lib/util/grid-zoom';
 import { useElementWidth } from '@/lib/util/use-element-width';
 import type { LegalityIssue } from '@/lib/deck/deck-validation';
-import { countedRoleOf } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
+import { ROLE_RULE } from '@/lib/deck-analysis/card-jobs';
 import { BinderBadge } from '@/components/shared/BinderBadge';
 import { type BinderInfo } from '@/lib/binder/binder-refs';
 import { formatMoney } from '@/lib/collection/format-money';
@@ -422,7 +422,7 @@ export function DeckCardGrid({
                   }
                 }
               }
-              const roleDimmed = !!roleFilter && countedRoleOf(row.card) !== roleFilter;
+              const roleDimmed = !!roleFilter && !ROLE_RULE[roleFilter](row.card);
               return (
                 // `data-peek-name` on the tile feeds the card inspector through
                 // the same delegated hover handlers the list rows use.

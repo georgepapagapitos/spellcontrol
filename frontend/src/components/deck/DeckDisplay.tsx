@@ -32,6 +32,7 @@ import { useTaggerReady } from '@/lib/cards/use-tagger-ready';
 
 import { NewArrivalsSheet } from './NewArrivalsSheet';
 import { ROLE_TITLES, type RoleKey } from '@/lib/deck-analysis/role-badges';
+import { ROLE_RULE } from '@/lib/deck-analysis/card-jobs';
 import { useElementWidth } from '@/lib/util/use-element-width';
 import { useMediaQuery } from '@/lib/util/use-media-query';
 
@@ -303,7 +304,6 @@ export function DeckDisplay(props: DeckDisplayProps) {
     synergyByName,
     manaCards,
     manaData,
-    liveRoles,
     shownRoles,
     validation,
     health,
@@ -403,20 +403,16 @@ export function DeckDisplay(props: DeckDisplayProps) {
   };
 
   // ── Role filter (pill bar) ──────────────────────────────────────────────
-  // View-local transient lens over each card's counted role. An active role
-  // keeps every row in place but dims the rest, so matching cards pop without
-  // the layout reshuffling. The chip counts ARE the live role counts, and a
-  // row lights up under exactly the role it is counted under (countedRoleOf),
-  // so a chip's number is the number of mainboard rows it lights.
+  // View-local transient lens. An active role keeps every row in place but dims
+  // the rest, so matching cards pop without the layout reshuffling. A chip's
+  // number is the number of mainboard rows it lights, by the Power tab's rule.
   const [roleFilter, setRoleFilter] = useState<RoleKey | null>(null);
   const roleFilterEntries = useMemo(
     () =>
-      liveRoles
-        ? (Object.keys(ROLE_TITLES) as RoleKey[])
-            .map((key) => [key, liveRoles.roleCounts[key] ?? 0] as const)
-            .filter(([, count]) => count > 0)
-        : [],
-    [liveRoles]
+      (Object.keys(ROLE_TITLES) as RoleKey[])
+        .map((key) => [key, cards.filter((dc) => ROLE_RULE[key](dc.card)).length] as const)
+        .filter(([, count]) => count > 0),
+    [cards]
   );
   // Self-healing: if the active role's last card leaves the deck, deactivate
   // instead of dimming the whole list.
