@@ -16,7 +16,6 @@ import type { PodCombo } from '@/lib/deck-analysis/bracket-pod-line';
 import { sharedCreatureType } from '@/lib/deck-analysis/shared-creature-type';
 import { plainAxisLabel, type Voice } from '@/lib/deck-analysis/power-words';
 import { formatChance, roleOdds, type OddsRole } from '@/lib/deck-analysis/role-odds';
-import { ROLE_TITLES } from '@/lib/deck-analysis/role-badges';
 import { ARCHETYPE_LABEL } from '@/deck-builder/services/deckBuilder/strategyVocabulary';
 import type { ClockCard } from '@/lib/mana-sim/opening-hand-sim';
 import type { SpeedPath } from '@/lib/mana-sim/speed-path';
@@ -32,6 +31,14 @@ import { ArchetypeCheckList } from './ArchetypeChecks';
 import { useArchetypeChecks } from '@/lib/deck-analysis/use-archetype-checks';
 
 type Bracket = 1 | 2 | 3 | 4 | 5;
+
+/** The same names the counts above use. */
+const ODDS_LABEL: Record<OddsRole, string> = {
+  ramp: 'Ramp',
+  removal: 'Removal',
+  cardDraw: 'Card draw',
+  boardwipe: 'Board wipes',
+};
 
 /** Names that say nothing about a plan, or that a creature type says better. */
 const UNNAMED = new Set([
@@ -244,7 +251,7 @@ export function PowerTab(props: PowerTabProps): JSX.Element {
             <ul className="list-stack power-odds">
               {odds.map((o) => (
                 <li key={o.role}>
-                  <span>{ROLE_TITLES[o.role]}</span>
+                  <span>{ODDS_LABEL[o.role]}</span>
                   <span>
                     <b>{formatChance(o.chance)}</b> by turn {o.turn}
                   </span>

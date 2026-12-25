@@ -1,4 +1,4 @@
-import { statedBracket } from '@/lib/deck/bracket-scheme';
+import { estimatedBracket, statedBracket } from '@/lib/deck/bracket-scheme';
 import './DeckComparePage.css';
 import { useMemo, type MouseEvent, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -51,6 +51,18 @@ const allCardsOf = (deck: Deck): ScryfallCard[] => {
   for (const dc of deck.cards) list.push(dc.card);
   return list;
 };
+
+/** A stated bracket the estimate disagrees with says both, once. */
+function StatedNote({ deck }: { deck: Deck }) {
+  const stated = statedBracket(deck);
+  const estimate = estimatedBracket(deck);
+  if (stated == null || estimate == null || stated === estimate) return null;
+  return (
+    <p className="deck-compare-bracket-note">
+      Set by its owner. The list plays <KeepTogether>{formatBracketLabel(estimate)}.</KeepTogether>
+    </p>
+  );
+}
 
 /* ───────────────────────────────────────────────────────────────────────────
  * The compare table.
@@ -811,16 +823,9 @@ function CompareBody({
               {read.bracket != null ? (
                 <>
                   <p className="deck-compare-bracket-num">
-                    <KeepTogether>
-                      {formatBracketLabel(statedBracket(deck) ?? read.bracket)}
-                    </KeepTogether>
+                    <KeepTogether>{formatBracketLabel(read.bracket)}</KeepTogether>
                   </p>
-                  {statedBracket(deck) != null && statedBracket(deck) !== read.bracket && (
-                    <p className="deck-compare-bracket-note">
-                      Set by its owner. The list plays{' '}
-                      <KeepTogether>{formatBracketLabel(read.bracket)}.</KeepTogether>
-                    </p>
-                  )}
+                  <StatedNote deck={deck} />
                 </>
               ) : (
                 <p className="deck-compare-empty-hint">
