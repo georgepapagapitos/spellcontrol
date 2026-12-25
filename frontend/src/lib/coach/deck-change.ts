@@ -125,6 +125,8 @@ export interface Change {
    *  Optional: budget-swap rows convey tier + savings via the confidence badge
    *  and price delta instead, so they carry no reason. */
   reason?: string;
+  /** A bare cut that fixes a rule the deck breaks: `reason` is the rule. */
+  repair?: boolean;
   /** Optional structured breakdown behind `reason` — the engine's grounded,
    *  tone-tagged factors, rendered as the tappable <WhyBreakdown> disclosure.
    *  Every lane adapter populates it from its engine's own signals. */

@@ -17,6 +17,15 @@ describe('SwitchRow', () => {
     expect(onChange).toHaveBeenCalledWith(false);
   });
 
+  it('draws a track in place of the word when asked', () => {
+    const { container } = render(
+      <SwitchRow label="Only cards I own" checked={false} onChange={() => {}} track />
+    );
+    expect(container.querySelector('.switch-row-track')).not.toBeNull();
+    expect(screen.queryByText('Off')).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Only cards I own' })).toBeTruthy();
+  });
+
   it('does nothing while disabled', () => {
     const onChange = vi.fn();
     render(<SwitchRow label="Trade" checked={false} onChange={onChange} disabled />);

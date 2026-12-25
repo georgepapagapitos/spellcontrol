@@ -210,6 +210,17 @@ const LANE_FOLDS: Array<{ lane: Change['lane']; title: string }> = [
   { lane: 'bracket-fit', title: 'Fit your bracket' },
 ];
 
+/** The counts a cut row states: "One of 38 lands.", "One of 12 Forests." */
+function mainboardCounts(deck: CutSwapSources['deck'] | undefined) {
+  const copies = new Map<string, number>();
+  let landCount = 0;
+  for (const { card } of deck?.cards ?? []) {
+    copies.set(card.name, (copies.get(card.name) ?? 0) + 1);
+    if (/\bLand\b/.test(card.type_line?.split(' // ')[0] ?? '')) landCount++;
+  }
+  return { copies, landCount };
+}
+
 const count = (n: number): string => `${n} card${n === 1 ? '' : 's'}`;
 
 /**
@@ -475,9 +486,14 @@ export function CoachFeed({
     () => (ownedOnly ? addsAndSwaps.filter((c) => c.ownership === 'owned') : addsAndSwaps),
     [addsAndSwaps, ownedOnly]
   );
-  const toTry = useMemo(() => visible.filter((c) => c.lane !== 'lands'), [visible]);
   const lands = useMemo(() => visible.filter((c) => c.lane === 'lands'), [visible]);
   const allLands = addsAndSwaps.filter((c) => c.lane === 'lands').length;
+  // A land with a swap under "Better lands" is not also an add under "Cards to try".
+  const { toTry, allToTry } = useMemo(() => {
+    const swapped = new Set(addsAndSwaps.filter((c) => c.lane === 'lands').map((c) => c.name));
+    const once = (c: Change) => c.lane !== 'lands' && !(c.type === 'add' && swapped.has(c.name));
+    return { toTry: visible.filter(once), allToTry: addsAndSwaps.filter(once).length };
+  }, [visible, addsAndSwaps]);
   const offMeta = useMemo(() => visible.filter(isOffMetaChange), [visible]);
   // E260: themes the rows serve. A view only: it never reaches the AI refine pool,
   // whose names feed hashRefineInput, so it spends no reading.
@@ -519,7 +535,13 @@ export function CoachFeed({
     return aiWhy ? { ...c, aiWhy } : c;
   };
   const handlers: CoachRowHandlers = {
-    ctx: { commander: commanderShort, targetBracket },
+    ctx: {
+      commander: commanderShort,
+      targetBracket,
+      commanders: deckGuards(cutSwaps?.deck).commanderNames,
+      roleCounts,
+      ...mainboardCounts(cutSwaps?.deck),
+    },
     leavingIds,
     onLeft: handleLeavingAnimationEnd,
     apply,
@@ -697,7 +719,7 @@ export function CoachFeed({
           />
         ) : (
           <EmptyState
-            tagline="Nothing to coach. This deck looks tuned."
+            tagline="No suggestions for this deck right now."
             hint="Try another power bracket, or browse themes."
           />
         )
@@ -709,6 +731,7 @@ export function CoachFeed({
             <span className="coach-owned">
               <SwitchRow
                 label="Only cards I own"
+                track
                 checked={ownedOnly}
                 onChange={onOwnedOnlyChange}
               />
@@ -720,7 +743,7 @@ export function CoachFeed({
               listLabel="Cards to try"
               handlers={handlers}
             >
-              {toTry.length === 0 && emptyNote(addsAndSwaps.length - allLands)}
+              {toTry.length === 0 && emptyNote(allToTry)}
             </CoachSection>
           )}
           {allLands > 0 &&

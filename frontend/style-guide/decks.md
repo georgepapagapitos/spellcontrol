@@ -1558,20 +1558,21 @@ Top to bottom, and nothing else comes above the first card:
    color nothing makes, a combo one card short, Bracket Fit): one plain row, a
    3px tier edge and one button (`NextBestMove`). No hero, no rank number, no
    "nothing to do" box. A second or third move folds into "Also worth doing".
-2. **Cards to try** (`h2`) with the switch **Only cards I own** (`SwitchRow`).
-   Every lane except lands, in the order the ranker gives, as `CoachRow`s.
+2. **Cards to try** (`h2`) with the switch **Only cards I own** (`SwitchRow`
+   with `track`: beside a title the word "Off" alone does not read as a control).
+   Every lane except lands, in the order the ranker gives, as `CoachRow`s. A
+   land that has a swap under "Better lands" is not also listed here as an add.
 3. **Better lands**: the same rows.
-4. **Cards you could cut**, when the engine has cuts: the same rows, each with
-   its reason.
-5. **Have a budget?**, one box with **Plan upgrades** (opens the plan sheet).
-6. **Folds** (the kit's `Disclosure`, closed): Less common picks, {Theme}
-   cards, Cheaper versions, Cards you own that stand in, From your other
-   decks, Finishes a combo, Fit your bracket, Also worth doing, Everything
-   EDHREC lists for {commander}, Hidden for this deck. A fold renders only when
-   it has something, and mounts nothing until opened. The folds are **views** of
-   the ranked list, so a card can show in "Cards to try" and in one fold.
-7. **AI strips** (the E244 insight-strip posture, see "AI-written content") sit
-   below the folds.
+
+The tab runs the page width (no bento cap), so it lines up with the header and
+the tab line. Fold titles are bold. 4. **Cards you could cut**, when the engine has cuts: the same rows, each with
+its reason. 5. **Have a budget?**, one box with **Plan upgrades** (opens the plan sheet). 6. **Folds** (the kit's `Disclosure`, closed): Less common picks, {Theme}
+cards, Cheaper versions, Cards you own that stand in, From your other
+decks, Finishes a combo, Fit your bracket, Also worth doing, Everything
+EDHREC lists for {commander}, Hidden for this deck. A fold renders only when
+it has something, and mounts nothing until opened. The folds are **views** of
+the ranked list, so a card can show in "Cards to try" and in one fold. 7. **AI strips** (the E244 insight-strip posture, see "AI-written content") sit
+below the folds.
 
 A deep link (`tuneFocusLane`: fill-gaps, upgrade, lands, budget, collection,
 bracket-fit) scrolls to its section or opens its fold.
@@ -1589,9 +1590,13 @@ one into the other.
    the card preview; the name is the keyboard's way in (the picture is
    `aria-hidden`, `tabIndex -1`).
 2. **The name** (`h3`).
-3. **One plain reason** (`lib/coach/coach-row-copy.ts`, `rowReason`): "Often played
-   with Beast Whisperer.", "Replaces a Forest. Adds black and keeps green.",
-   "Cheaper than Sol Ring. Plays much the same."
+3. **One measured fact, or no line at all** (`lib/coach/coach-row-copy.ts`,
+   `rowReason`): "Adds ramp.", "Often played with Beast Whisperer.", "Replaces a
+   Forest. Adds black and keeps green.", "One of 6 board wipes.", "Cheaper than
+   Sol Ring." No grade ("a staple", "a better land"), no ranking ("the weakest")
+   and no target ("more than the deck needs"). Every line ends with a full stop.
+   The commander is never named in "Often played with" (the facts line covers
+   it), and two names with commas of their own are cut to one.
 4. **One line of facts** (`rowFacts`, a `SeparatedList`): "34% of Lathril decks ·
    $17.84", or "You own this", or "In another of your decks"; "Game Changer" and
    "AI agrees" when true. A committed copy whose loss leaves another deck short
@@ -1607,7 +1612,10 @@ takes its own line under the words.
 section, the actions in its bar): why in full with its factors, what it
 replaces, the price, the other owned stand-ins, Compare with the replaced card,
 Fit & cut, and **Not for this deck**. Nothing the row dropped may be further than
-two taps.
+two taps. The preview drops any factor marked `claim` in `why-factors.ts`.
+
+**The row menu has no ⋮.** Right-click, the Context Menu key and Shift+F10 on a
+row open it (§ Verbs, Menus); its item is **Not for this deck**.
 
 **Words.** A Coach string says only what the data holds, in a player's words:
 "Often played with X" (lift), never "Lifted by"; no "Synergy +28%", "Off-meta",

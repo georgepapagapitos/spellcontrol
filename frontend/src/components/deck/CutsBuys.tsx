@@ -8,8 +8,6 @@ import { rankBuys } from '@/lib/coach/coach-buys';
 import type { BuyState } from '@/lib/coach/use-cut-swaps';
 import type { Change } from '@/lib/coach/deck-change';
 
-const BASIS = ['Best gain per dollar', 'Next best gain per dollar'];
-
 /**
  * The buys under the Cuts lane (E1038 4.2): for the weakest slots, the cards you
  * do not own that the deck's objective rates best per dollar. The lane's rows
@@ -86,7 +84,7 @@ export function CutsBuys({
   );
 }
 
-/** The ranked buys as Coach rows, each stating its price and why it ranks there. */
+/** The ranked buys as Coach rows, each stating its price. */
 function CoachBuyRows({
   rows,
   ctx,
@@ -103,7 +101,7 @@ function CoachBuyRows({
   return (
     <>
       <ul className="coach-rows" aria-label="Best buys">
-        {rows.map((b, i) => {
+        {rows.map((b) => {
           const change: Change = { ...b.change, id: `buy:${b.change.id}` };
           const verb = change.type === 'add' ? 'Add' : 'Swap';
           return (
@@ -113,10 +111,7 @@ function CoachBuyRows({
               name={change.name}
               imageUrl={change.imageUrl}
               reason={rowReason(change, ctx)}
-              facts={[
-                { text: `Costs ${formatMoney(b.price)}` },
-                { text: BASIS[i] ?? 'Gain per dollar' },
-              ]}
+              facts={[{ text: `Costs ${formatMoney(b.price)}` }]}
               actionLabel={verb}
               actionName={`${verb} ${change.name}`}
               primary={change.type === 'add'}

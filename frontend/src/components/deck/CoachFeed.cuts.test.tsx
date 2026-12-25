@@ -187,6 +187,7 @@ describe('the Cuts lane once paired', () => {
             lane: 'upgrade',
             name: 'Skull Prophet',
             reason: 'The deck is over its card count, so a card has to go.',
+            repair: true,
           },
         },
       ],
@@ -207,7 +208,7 @@ describe('the Cuts lane once paired', () => {
     ]);
     const { container } = renderCuts();
     expect(container.querySelector('.coach-row')).toBeNull();
-    expect(screen.getByText(/Nothing to cut\. No weak card here has a better one/)).toBeTruthy();
+    expect(screen.getByText(/No cut here has a replacement to suggest/)).toBeTruthy();
   });
 
   it('puts rows the budget left unscored below the scored ones, in their own order', () => {

@@ -2,7 +2,13 @@ import type { JSX } from 'react';
 import './CoachCardDetail.css';
 import { AiMarker } from './AiMarker';
 import { SubstituteOptions } from './SubstituteOptions';
-import { priceText, rowFacts, rowReason, type RowCopyContext } from '@/lib/coach/coach-row-copy';
+import {
+  priceText,
+  rowFacts,
+  rowReason,
+  sentence,
+  type RowCopyContext,
+} from '@/lib/coach/coach-row-copy';
 import type { Change } from '@/lib/coach/deck-change';
 
 /**
@@ -27,28 +33,39 @@ export function CoachCardDetail({
   const price = priceText(change);
   const reason = rowReason(change, ctx);
   const facts = rowFacts(change, ctx).map((f) => f.text);
+  // Measured lines only: the factors that grade a card stay off this tab.
+  const factors = change.whyFactors?.filter((f) => !f.claim) ?? [];
   return (
     <div className="coach-detail">
       {reason && <p className="coach-detail-reason">{reason}</p>}
       {/* The engine's own sentence, where the short reason paraphrases it (a combo
           lists every piece; a bracket move names the rule). */}
       {(change.lane === 'combos' || change.lane === 'bracket-fit') && change.reason && (
-        <p className="coach-detail-line">{change.reason}</p>
+        <p className="coach-detail-line">{sentence(change.reason)}</p>
       )}
-      {change.whyFactors && change.whyFactors.length > 0 && (
+      {factors.length > 0 && (
         <ul className="coach-detail-factors">
-          {change.whyFactors.map((f) => (
+          {factors.map((f) => (
             <li key={f.text} className={`is-${f.tone}`}>
-              {f.text}
+              {sentence(f.text)}
             </li>
           ))}
         </ul>
       )}
-      {out && <p className="coach-detail-line">Replaces {out}.</p>}
-      {facts.length > 0 && <p className="coach-detail-line">{facts.join('. ')}.</p>}
-      {change.ownership === 'owned' && price && <p className="coach-detail-line">Price: {price}</p>}
-      {change.contention && <p className="coach-detail-line">{change.contention}</p>}
-      {change.leanNote && <p className="coach-detail-line">{change.leanNote}</p>}
+      {out && !change.pairedCut && <p className="coach-detail-line">Replaces {out}.</p>}
+      {/* A paired cut's preview opens on the card leaving, and these facts are
+          about the card coming in: name it. */}
+      {facts.length > 0 && (
+        <p className="coach-detail-line">
+          {change.pairedCut ? `${change.name}: ` : ''}
+          {facts.join('. ')}.
+        </p>
+      )}
+      {change.ownership === 'owned' && price && (
+        <p className="coach-detail-line">Price: {price}.</p>
+      )}
+      {change.contention && <p className="coach-detail-line">{sentence(change.contention)}</p>}
+      {change.leanNote && <p className="coach-detail-line">{sentence(change.leanNote)}</p>}
       {change.aiWhy && (
         <p className="coach-detail-line">
           <AiMarker label="AI agrees" /> {change.aiWhy}

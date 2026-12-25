@@ -18,10 +18,20 @@ describe('rowReason says only what the change holds, in plain words', () => {
     ).toBe('Often played with Beast Whisperer and Canopy Tactician.');
   });
 
-  it('keeps the full names when two short names are the same', () => {
-    expect(
-      rowReason(change({ liftedBy: ['Shelob, Child of Ungoliant', 'Shelob, Dread Weaver'] }))
-    ).toBe('Often played with Shelob, Child of Ungoliant and Shelob, Dread Weaver.');
+  it('keeps a full name when the short one would read as the commander', () => {
+    const ctx = { commanders: ['Shelob, Dread Weaver'] };
+    const c = change({ liftedBy: ['Shelob, Dread Weaver', 'Shelob, Child of Ungoliant'] });
+    expect(rowReason(c, ctx)).toBe('Often played with Shelob, Child of Ungoliant.');
+    // Nothing but the commander: the play rate already says it.
+    expect(rowReason({ ...c, liftedBy: ['Shelob, Dread Weaver'] }, ctx)).toBe('');
+    // A known role is plainer than who it is played with.
+    expect(rowReason({ ...c, role: 'ramp' }, ctx)).toBe('Adds ramp.');
+  });
+
+  it('names one card when two full names would run together', () => {
+    expect(rowReason(change({ liftedBy: ['Jace, the Mind Sculptor', 'Jace, Ingenious'] }))).toBe(
+      'Often played with Jace, the Mind Sculptor.'
+    );
   });
 
   it('says what a land adds and, for a basic, what it keeps', () => {
@@ -35,28 +45,70 @@ describe('rowReason says only what the change holds, in plain words', () => {
     expect(rowReason({ ...land, inName: 'Command Tower' })).toBe(
       'Replaces Command Tower. Adds black.'
     );
-    expect(rowReason({ ...land, landColors: { adds: ['black'], short: ['black'] } })).toBe(
-      "Replaces a Forest. Adds black, which you're short on."
+    // No color to report: what it replaces, never "a better land".
+    expect(rowReason({ ...land, inName: 'Path of Ancestry', landColors: undefined })).toBe(
+      'Replaces Path of Ancestry.'
     );
   });
 
   it('says how a cheaper card compares', () => {
     const c = change({ type: 'swap', lane: 'budget', inName: 'Sol Ring', confidence: 'drop-in' });
-    expect(rowReason(c)).toBe('Cheaper than Sol Ring. Plays much the same.');
+    expect(rowReason(c)).toBe('Cheaper than Sol Ring.');
+    expect(rowReason({ ...c, confidence: 'sidegrade' })).toBe(
+      'Cheaper than Sol Ring. Played less.'
+    );
   });
 
-  it('drops the analysis shorthand from a cut on its own', () => {
-    const cut = (group: string, reason: string, role?: string) =>
-      rowReason(change({ type: 'cut', lane: 'upgrade', group, reason, role }));
-    expect(cut('excess:boardwipe', 'Excess Board wipes', 'boardwipe')).toBe(
-      'More board wipes than the deck needs.'
+  it('states a measured fact about a cut, or nothing', () => {
+    const cut = (group: string, reason: string, over: Partial<Change> = {}) =>
+      rowReason(change({ type: 'cut', lane: 'upgrade', group, reason, ...over }), {
+        roleCounts: { boardwipe: 6 },
+        landCount: 38,
+        copies: new Map([['Forest', 12]]),
+      });
+    expect(cut('excess:boardwipe', 'Excess Board wipes', { role: 'boardwipe' })).toBe(
+      'One of 6 board wipes.'
     );
-    expect(cut('off-package', 'Off-package: not played with your key cards')).toBe(
-      'Not played with your key cards.'
+    expect(cut('excess:ramp', 'Excess Ramp', { role: 'ramp' })).toBe('');
+    expect(cut('excess-land', 'Excess land')).toBe('One of 38 lands.');
+    expect(cut('oversupplied-basic', 'Too many green basics', { name: 'Forest' })).toBe(
+      'One of 12 Forests.'
     );
+    expect(cut('curve-fix', 'Curve fix', { cmc: 6 })).toBe('Costs 6 mana.');
+    expect(cut('low-synergy', 'Low synergy')).toBe('');
+    expect(cut('low-inclusion', 'Low inclusion')).toBe('');
     expect(cut('low-synergy', "Not on this commander's EDHREC page")).toBe(
-      "Not on this commander's EDHREC page"
+      "Not on this commander's EDHREC page."
     );
+  });
+
+  // The rule of this tab: measured facts, no grades, rankings or targets.
+  it('never grades a card or measures a deck against a target', () => {
+    const graded =
+      /than the deck|better|too many|staple|common pick|occasional|weak|short on|fits|best|step down/i;
+    const lanes = ['fill-gaps', 'upgrade', 'budget', 'lands', 'collection'] as const;
+    const groups = [
+      'excess:ramp',
+      'excess-land',
+      'low-synergy',
+      'low-inclusion',
+      'curve-fix',
+      'off-package',
+      'theme',
+      'synergy',
+      'color-fix',
+      'color-rebalance',
+      'curve:late',
+    ];
+    for (const lane of lanes)
+      for (const group of groups)
+        for (const type of ['add', 'cut', 'swap'] as const) {
+          const line = rowReason(
+            change({ lane, group, type, inclusion: 55, inName: 'Sol Ring', cmc: 3, reason: group })
+          );
+          expect(line).not.toMatch(graded);
+          if (line) expect(line).toMatch(/[.!?]$/);
+        }
   });
 });
 

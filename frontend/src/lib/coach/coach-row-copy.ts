@@ -13,7 +13,20 @@ export interface RowCopyContext {
   commander?: string;
   /** The bracket the deck is held to. */
   targetBracket?: number | 'all';
+  /** Full names of the commander and partner: never the card a line names. */
+  commanders?: readonly string[];
+  /** The deck's measured counts, for "One of 6 board wipes." */
+  roleCounts?: Record<string, number>;
+  landCount?: number;
+  /** Copies of a card in the mainboard, keyed by name. */
+  copies?: ReadonlyMap<string, number>;
 }
+
+/** Every reason line ends like a sentence, whichever engine wrote it. */
+export const sentence = (text: string): string => {
+  const t = text.trim();
+  return !t || /[.!?…]$/.test(t) ? t : `${t}.`;
+};
 
 /** "Tyvar, the Bellicose" reads as "Tyvar", 'Henzie "Toolbox" Torre' as "Henzie Torre". */
 export const shortName = (name: string): string =>
@@ -49,96 +62,84 @@ const ROLE_SENTENCE: Record<string, string> = {
   cardDraw: 'Adds card draw.',
 };
 
-const ROLE_WORD: Record<string, string> = {
-  ramp: 'ramp',
-  removal: 'removal',
+const ROLE_PLURAL: Record<string, string> = {
+  ramp: 'ramp cards',
+  removal: 'removal cards',
   boardwipe: 'board wipes',
-  cardDraw: 'card draw',
-};
-
-const CURVE_SENTENCE: Record<string, string> = {
-  early: 'Something to cast early.',
-  mid: 'Fills your middle turns.',
-  late: 'Something big for later turns.',
+  cardDraw: 'card draw cards',
 };
 
 function landReason(c: Change): string {
   const out = c.inName ?? '';
-  const lead = out ? `Replaces ${landArticle(out)}. ` : '';
+  const lead = out ? `Replaces ${landArticle(out)}.` : '';
   const { adds = [], short = [] } = c.landColors ?? {};
-  if (short.length > 0) return `${lead}Adds ${and(short)}, which you're short on.`;
-  if (adds.length > 0) {
-    // The engine never drops a color the outgoing land made; a basic names which.
-    const kept = BASIC_COLOR[out.replace(/^Snow-Covered /, '')];
-    return `${lead}Adds ${and(adds)}${kept ? ` and keeps ${kept}` : ''}.`;
-  }
-  return `${lead}A better land for this deck.`;
+  const colors = adds.length > 0 ? adds : short;
+  if (colors.length === 0) return lead;
+  // The engine never drops a color the outgoing land made; a basic names which.
+  const kept = BASIC_COLOR[out.replace(/^Snow-Covered /, '')];
+  return `${lead} Adds ${and(colors)}${kept ? ` and keeps ${kept}` : ''}.`;
 }
 
-/** The last resort: how established the card is. The facts line carries the number. */
-function popular(c: Change, commander?: string): string {
-  const who = commander ?? 'this commander';
-  const pct = c.inclusion ?? 0;
-  if (pct >= 40) return `A staple for ${who}.`;
-  if (pct >= 20) return `A common pick for ${who}.`;
-  if (pct >= 1) return `An occasional pick for ${who}.`;
-  return 'Fits what this deck does.';
-}
-
-function optimizerReason(c: Change, commander?: string): string | null {
+function optimizerReason(c: Change): string | null {
   const cat = c.group ?? '';
   if (cat.startsWith('fills:')) return ROLE_SENTENCE[c.role ?? cat.slice(6)] ?? null;
   if (cat === 'mana-fix') return 'Adds a mana source.';
-  if (cat === 'color-fix') return "Adds a color you're short on.";
-  if (cat === 'color-rebalance') return 'Fixes a color without adding a land.';
   if (cat === 'flex-land') return 'A land that also works as a spell.';
-  if (cat.startsWith('curve:')) return CURVE_SENTENCE[cat.slice(6)] ?? null;
-  if (cat === 'theme' || cat === 'synergy') return popular(c, commander);
+  if (cat.startsWith('curve:') && c.cmc !== undefined) return `Costs ${c.cmc} mana.`;
   return null;
 }
 
-/** The first two cards it is played with, short-named unless the short names collide. */
-function playedWith(names: string[]): string {
+const front = (name: string): string => name.split(' // ')[0].toLowerCase();
+
+/**
+ * The first two cards it is played with, short-named. A name that would read as
+ * the commander, or clashes with its neighbor, is written in full; a full name
+ * has its own comma, so then it stands alone.
+ */
+function playedWith(names: string[], commanders: readonly string[]): string {
+  const taken = commanders.map(shortName);
   const two = names.slice(0, 2);
   const short = two.map(shortName);
-  return and(new Set(short).size < short.length ? two : short);
+  const clash = new Set(short).size < short.length;
+  const labels = two.map((n, i) => (clash || taken.includes(short[i]) ? n : short[i]));
+  return labels.some((l) => l.includes(',')) ? labels[0] : and(labels);
 }
 
-/** A cut on its own, without the analysis's shorthand ("Excess Ramp", "Off-package"). */
-function cutReason(c: Change): string {
+/** A cut on its own: the measured fact behind it, or nothing. */
+function cutReason(c: Change, ctx: RowCopyContext): string {
   const cat = c.group ?? '';
+  // A rule the deck breaks, in the rule's own words.
+  if (c.repair || c.lane === 'bracket-fit') return c.reason ?? '';
   // The play-rate sentence stands where the card isn't on the page at all.
   if (c.reason?.startsWith("Not on this commander's")) return c.reason;
   if (cat.startsWith('excess:')) {
-    const role = c.role ? ROLE_WORD[c.role] : undefined;
-    return role ? `More ${role} than the deck needs.` : 'More of this job than the deck needs.';
+    const count = c.role ? ctx.roleCounts?.[c.role] : undefined;
+    const many = c.role ? ROLE_PLURAL[c.role] : undefined;
+    return many && count && count > 1 ? `One of ${count} ${many}.` : '';
   }
-  if (cat === 'excess-land') return 'More lands than the deck needs.';
+  if (cat === 'excess-land') return ctx.landCount ? `One of ${ctx.landCount} lands.` : '';
+  if (cat === 'oversupplied-basic' || cat === 'color-rebalance') {
+    const copies = ctx.copies?.get(c.name) ?? 0;
+    const plural = c.name.endsWith('s') ? c.name : `${c.name}s`;
+    return copies > 1 ? `One of ${copies} ${plural}.` : '';
+  }
   if (cat === 'tapland') return 'It enters tapped.';
-  if (cat === 'off-package') return 'Not played with your key cards.';
-  if (cat === 'low-synergy') return 'Fits this commander less than most.';
-  if (cat === 'low-inclusion') return 'Few decks with this commander play it.';
-  if (cat === 'curve-fix') return 'Too many cards cost this much.';
-  return c.reason ?? '';
+  if (cat === 'off-package') return 'Not often played with your other cards.';
+  if (cat === 'curve-fix' && c.cmc !== undefined) return `Costs ${c.cmc} mana.`;
+  return '';
 }
 
-/** The one reason under the name. */
-export function rowReason(c: Change, ctx: RowCopyContext = {}): string {
-  const { commander, targetBracket } = ctx;
+function reasonFor(c: Change, ctx: RowCopyContext): string {
+  const { targetBracket, commanders = [] } = ctx;
   if (c.pairedCut) return c.reason ?? '';
-  if (c.type === 'cut') return cutReason(c);
+  if (c.type === 'cut') return cutReason(c, ctx);
   switch (c.lane) {
     case 'lands':
       return landReason(c);
-    case 'budget': {
-      const how =
-        c.confidence === 'drop-in'
-          ? 'Plays much the same.'
-          : c.confidence === 'sidegrade'
-            ? 'Played a little less.'
-            : 'A step down in power.';
-      return `Cheaper than ${c.inName ? shortName(c.inName) : 'what it replaces'}. ${how}`;
-    }
+    case 'budget':
+      return `Cheaper than ${c.inName ? shortName(c.inName) : 'what it replaces'}.${
+        c.confidence === 'sidegrade' ? ' Played less.' : ''
+      }`;
     case 'bracket-fit': {
       const n = typeof targetBracket === 'number' ? `Bracket ${targetBracket}` : 'your bracket';
       return c.type === 'swap' && c.inName
@@ -151,15 +152,20 @@ export function rowReason(c: Change, ctx: RowCopyContext = {}): string {
         : 'Completes a combo in this deck.';
     case 'collection':
       return c.standsInFor
-        ? `Does the job of ${shortName(c.standsInFor)}, which you don't own.`
+        ? `Same role as ${shortName(c.standsInFor)}, which you don't own.`
         : (c.reason ?? '');
     case 'decks':
       return c.reason ?? '';
     default:
       break;
   }
+  const role = c.role ? ROLE_SENTENCE[c.role] : undefined;
   if (c.liftedBy?.length) {
-    return `Often played with ${playedWith(c.liftedBy)}.`;
+    // "87% of Shelob decks" already covers the commander.
+    const zone = new Set(commanders.map(front));
+    const others = c.liftedBy.filter((n) => !zone.has(front(n)));
+    if (role) return role;
+    if (others.length) return `Often played with ${playedWith(others, commanders)}.`;
   }
   if (c.axis && c.group) {
     const theme = c.group.toLowerCase();
@@ -167,8 +173,12 @@ export function rowReason(c: Change, ctx: RowCopyContext = {}): string {
       ? `Pays off your ${theme} cards.`
       : `Gives your ${theme} payoffs more to work with.`;
   }
-  const optimized = c.lane === 'upgrade' ? optimizerReason(c, commander) : null;
-  return optimized ?? (c.role ? ROLE_SENTENCE[c.role] : undefined) ?? popular(c, commander);
+  return role ?? (c.lane === 'upgrade' ? optimizerReason(c) : null) ?? '';
+}
+
+/** The one reason under the name; empty when there is nothing measured to say. */
+export function rowReason(c: Change, ctx: RowCopyContext = {}): string {
+  return sentence(reasonFor(c, ctx));
 }
 
 export interface RowFact {

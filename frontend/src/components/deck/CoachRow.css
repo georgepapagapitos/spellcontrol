@@ -17,6 +17,7 @@
 }
 
 .coach-row {
+  position: relative;
   display: grid;
   grid-template-columns: 5.75rem minmax(0, 1fr) auto;
   grid-template-areas: 'art text act';
@@ -93,6 +94,19 @@
 
 .coach-row-warn {
   color: var(--warn-text);
+}
+
+/* The row's menu has no ⋮: right-click and Shift+F10 open it. The hidden
+   trigger keeps a place for a keyboard-opened menu to hang from. */
+.coach-row-menu {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: 0;
+}
+
+.coach-row .coach-row-menu .suggestion-menu-trigger {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .coach-row-act {

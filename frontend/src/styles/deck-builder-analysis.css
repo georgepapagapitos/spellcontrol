@@ -733,3 +733,8 @@
 .deck-stat-strip :is(a, button, input, [tabindex]):focus-visible {
   outline-offset: -2px;
 }
+
+/* Full width, like the header and tab line above: no bento cap on this tab. */
+.deck-bento.deck-bento--tune {
+  max-width: none;
+}

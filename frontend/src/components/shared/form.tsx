@@ -48,9 +48,13 @@ export function SwitchRow({
   checked,
   onChange,
   disabled,
+  track = false,
 }: {
   label: string;
   hint?: string;
+  /** Draw a sliding track in place of the On / Off word: for a switch that sits
+   *  beside a title, where the word alone does not read as a control. */
+  track?: boolean;
   checked: boolean;
   onChange: (next: boolean) => void;
   disabled?: boolean;
@@ -77,9 +81,13 @@ export function SwitchRow({
           </span>
         )}
       </span>
-      <span className="switch-row-value" aria-hidden="true">
-        {checked ? 'On' : 'Off'}
-      </span>
+      {track ? (
+        <span className="switch-row-track" aria-hidden="true" />
+      ) : (
+        <span className="switch-row-value" aria-hidden="true">
+          {checked ? 'On' : 'Off'}
+        </span>
+      )}
     </button>
   );
 }

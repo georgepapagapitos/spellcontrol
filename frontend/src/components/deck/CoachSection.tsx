@@ -250,6 +250,7 @@ export function CoachSection({
                 acting={busy(change)}
                 onAct={() => act(change)}
                 onOpen={() => open(change)}
+                onDismiss={handlers.canDismiss ? () => labels.dismiss(change) : undefined}
                 leaving={handlers.leavingIds.has(change.id)}
                 onLeft={handlers.onLeft}
               />
