@@ -31,7 +31,6 @@ import {
   type EnrichedCardish,
 } from './card-rows';
 import { freshenCollectionImages, freshenDeckImages } from '@/lib/cards/card-image-versions';
-import { remapAllAllocations } from '@/lib/cube/remap-cube-allocations';
 import { toast } from '@/store/toasts';
 import type { EnrichedCard } from '@/types/index';
 import { useDecksStore, type Deck } from '@/store/decks';
@@ -65,6 +64,7 @@ import {
 import { applyPushResult, applyServerRows, type Driver } from './server-answers';
 import { listenToTabs, stopListeningToTabs, tellTabs, type TabMessage } from './tab-messages';
 import { storeRows } from './store-rows';
+import { afterStoresRead, forgetStoresRead, noteStoresReread, watchStores } from './own-echo';
 
 /**
  * Whether a mutation should go to the durable IDB outbox + debounced drain
@@ -677,6 +677,7 @@ function resetDriverState(): void {
   reconciledThisSession = false;
   unhydratedIds.clear();
   clearHeld();
+  forgetStoresRead();
   noteStoresRead(false);
   takeBinderRemapOwed();
   webUnsyncedIds.clear();
@@ -1184,6 +1185,8 @@ async function pull(): Promise<boolean> {
   if (pullingEpoch === epoch || !currentOwnerId) return false;
   pullingEpoch = epoch;
   try {
+    // Set when the pull may turn out to bring back only what the stores show.
+    let alreadyShown = pulledOnce ? await watchStores(cursor) : undefined;
     const first = await pullPages(epoch);
     if (isStale(epoch)) return false;
     const counts = first.counts;
@@ -1222,12 +1225,15 @@ async function pull(): Promise<boolean> {
       await sweepUnseen(before, seen, epoch);
       if (isStale(epoch)) return false;
       appliedAny = true;
+      alreadyShown = undefined; // a resync rebuilds, whatever came back
     }
 
     // Stores read mid-pull are re-read even if this pull brought nothing new:
     // the corrections that waited for the whole account run on that read.
     if (appliedAny || storesReadPartial() || unhydratedIds.size > 0) {
-      await rehydrateStoresFromIdb(epoch);
+      // Stores that already show the device (this tab's own edits coming back)
+      // are not rebuilt: that would redraw every screen (E1209, own-echo.ts).
+      if (!(await alreadyShown?.())) await rehydrateStoresFromIdb(epoch);
     }
     broadcastCursor();
     pullError = false;
@@ -1760,6 +1766,8 @@ async function rehydrateStoresFromIdb(
   // so they're part of the hydrated set (no flash, and guests — who have no pull
   // to restore them — don't lose them). Idempotent + self-disabling.
   await migrateLegacyCubes();
+  // Asked for before the rows: a write in between shows as one since this read.
+  const marksRead = estore.readWriterMarks().catch(() => null);
   // Read on both sides of the rows: another tab's pull may start meanwhile.
   const markedBefore = isPullMarkedPartial();
   // Play history is no longer read here: a finished game's record is the
@@ -1767,6 +1775,7 @@ async function rehydrateStoresFromIdb(
   // synced entity. The 'game' kind stays in the store/schema for old rows.
   const byKind: Record<estore.SyncedKind, estore.StoredRow[]> =
     (await readAhead?.()) ?? (await readSyncedRows());
+  const marks = await marksRead;
   const {
     card: cards,
     import: imports,
@@ -1858,6 +1867,7 @@ async function rehydrateStoresFromIdb(
       kind === 'deck' ? deckRevs : undefined
     );
   }
+  noteStoresReread(marks);
 
   // Release allocatedCopyId pointers orphaned by the collection/decks state
   // just applied above (E133) — without this, a stale pointer sits until the
@@ -1879,18 +1889,8 @@ async function rehydrateStoresFromIdb(
       useCollectionStore.setState({ binders: result.binders });
     }
   }
-  if (deckData.length > 0 || cubeData.length > 0) {
-    // Same structural cast as the setState calls above: cardData's static
-    // type is narrowed by applyPrices's generic to the price-relevant fields
-    // only, but the underlying objects are full EnrichedCard rows.
-    const cardsForRemap = cardData as unknown as EnrichedCard[];
-    remapAllAllocations(cardsForRemap);
-  }
-  // Stored image URLs can predate a Scryfall re-scan: ask for current image
-  // stamps (self-throttled to daily). Lazy: the module imports the stores.
-  if (cardData.length > 0 || deckData.length > 0) {
-    void import('@/lib/cards/refresh-image-versions')
-      .then((m) => m.refreshImageVersions())
-      .catch(() => {});
-  }
+  // Same structural cast as the setState calls above: cardData's static
+  // type is narrowed by applyPrices's generic to the price-relevant fields
+  // only, but the underlying objects are full EnrichedCard rows.
+  afterStoresRead(cardData as unknown as EnrichedCard[], deckData.length, cubeData.length);
 }

@@ -119,8 +119,11 @@ export function isPullPartial(): boolean {
 export function oweBinderRemap(): void {
   write(BINDERS_OWED_KEY, '1');
 }
+export function isBinderRemapOwed(): boolean {
+  return read(BINDERS_OWED_KEY) !== null;
+}
 export function takeBinderRemapOwed(): boolean {
-  const owed = read(BINDERS_OWED_KEY) !== null;
+  const owed = isBinderRemapOwed();
   write(BINDERS_OWED_KEY, null);
   return owed;
 }
