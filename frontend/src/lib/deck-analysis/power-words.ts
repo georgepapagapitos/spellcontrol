@@ -97,7 +97,7 @@ export function winSentence(path: WinCondition, voice: Voice): string {
       const makers = figure(s, 'token maker');
       const pumps = figure(s, 'anthem');
       const engine = s.match(/^(.+?) makes tokens \(/)?.[1];
-      const lead = engine ? ` ${engine.split(',')[0]} keeps making them.` : '';
+      const lead = engine ? ` Tokens keep coming from ${engine.split(',')[0]}.` : '';
       const team = voice === 'owner' ? 'your team' : 'its team';
       return `Wins by going wide.${lead}${sentence(
         [

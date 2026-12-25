@@ -24,8 +24,10 @@ export function PowerFold({
       }}
     >
       <summary className="power-fold-row">
-        <h3 className="power-fold-title">{title}</h3>
-        {summary && <span className="power-fold-summary">{summary}</span>}
+        <div className="power-fold-text">
+          <h3 className="power-fold-title">{title}</h3>
+          {summary && <span className="power-fold-summary">{summary}</span>}
+        </div>
         <ChevronDown className="power-fold-chevron" aria-hidden="true" />
       </summary>
       {opened && <div className="power-fold-body">{children}</div>}
