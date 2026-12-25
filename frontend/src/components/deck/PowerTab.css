@@ -189,7 +189,7 @@
 .power-count {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: min(var(--space-2), 2.5vw);
   width: 100%;
   min-height: 3rem;
   padding: var(--space-2) 0;
@@ -220,6 +220,8 @@
 .power-count-label {
   min-width: 0;
   overflow-wrap: break-word;
+  /* A long word at 200% text breaks with a hyphen, not mid-syllable. */
+  hyphens: auto;
   font-size: var(--text-sm);
 }
 
