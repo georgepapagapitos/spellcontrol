@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -100,5 +100,21 @@ describe('card-release-dates', () => {
     // A set-NAME sort needs no date — a printing's date can't change its set.
     expect(anyBinderUsesReleaseDateSort([{ sorts: [{ field: 'setName' }] }])).toBe(false);
     expect(anyBinderUsesReleaseDateSort('nope')).toBe(false);
+  });
+});
+
+describe('setMapForBinder', () => {
+  it('asks Scryfall only when that binder sorts by release date, and degrades', async () => {
+    const outside = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('unreachable'));
+    const { setMapForBinder } = await import('./card-release-dates');
+    const binders = [
+      { id: 'by-color', sorts: [{ field: 'color', dir: 'asc' }] },
+      { id: 'by-date', sorts: [{ field: 'setReleaseDate', dir: 'asc' }] },
+    ];
+    await expect(setMapForBinder(binders, 'by-color')).resolves.toBeUndefined();
+    expect(outside).not.toHaveBeenCalled();
+    await expect(setMapForBinder(binders, 'by-date')).resolves.toBeUndefined();
+    expect(outside).toHaveBeenCalledTimes(1);
+    outside.mockRestore();
   });
 });
