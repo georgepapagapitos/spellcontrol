@@ -670,7 +670,6 @@ export type TypedGroup = {
   title: string;
   icon: string;
   rows: Row[];
-  target?: number;
   /** A line shown under the header when the group has no rows. Only the
    *  sideboard and Considering set it: they stay on the page empty, because
    *  they are where "Move to sideboard" and "Move to considering" land. */
@@ -808,11 +807,6 @@ export function packSections<T extends { rows: unknown[] }>(sections: T[], cols:
   return packInOrder(sections, cols, (s) => s.rows.length + SECTION_HEADER_ROWS);
 }
 
-// Buckets that never render a header gauge in category view — 'synergy' and
-// 'utility' are the generator's fill/catch-all buckets, not planned slot
-// counts, so a target there would be a made-up number, not a real gauge.
-export const CATEGORY_GAUGE_EXEMPT = new Set<DeckCategory>(['synergy', 'utility']);
-
 // Shared impl for the claimedByFor closure inside buildRows and the
 // claimedByForName useCallback inside the component — identical logic.
 export function findClaimedBy(cardName: string, ctx: CrossDeckCtx): AllocationInfo | undefined {
@@ -852,16 +846,9 @@ export function groupByType(rows: Row[], commanderRows?: Row[]): TypedGroup[] {
 
 // Group a flat Row[] by the generator's 8-bucket DeckCategory, optionally
 // prepending a commander group — same shape/contract as groupByType (used
-// for both mainboard and sideboard). A bucket with 0 rows is still included
-// when `categoryTargets` names a positive target for it (the "0/N gap" story
-// — a deck that generated 0 board wipes against a target of 3 should say so,
-// not silently omit the section); otherwise an empty bucket is dropped.
-// synergy/utility never carry a target — see CATEGORY_GAUGE_EXEMPT.
-export function groupByCategory(
-  rows: Row[],
-  categoryTargets: Partial<Record<DeckCategory, number>> | undefined,
-  commanderRows?: Row[]
-): TypedGroup[] {
+// for both mainboard and sideboard). An empty bucket is dropped; a header
+// states its count and no target.
+export function groupByCategory(rows: Row[], commanderRows?: Row[]): TypedGroup[] {
   const buckets = new Map<DeckCategory, Row[]>();
   for (const row of rows) {
     const cat = classifyCardCategory(row.card);
@@ -879,10 +866,9 @@ export function groupByCategory(
   }
   for (const cat of CATEGORY_DISPLAY_ORDER) {
     const rowsForCat = buckets.get(cat);
-    const target = CATEGORY_GAUGE_EXEMPT.has(cat) ? undefined : categoryTargets?.[cat];
-    if ((rowsForCat && rowsForCat.length > 0) || (target !== undefined && target > 0)) {
+    if (rowsForCat?.length) {
       const icon = cat === 'lands' ? 'land' : cat === 'creatures' ? 'creature' : cat;
-      ordered.push({ title: CATEGORY_TITLES[cat], icon, rows: rowsForCat ?? [], target });
+      ordered.push({ title: CATEGORY_TITLES[cat], icon, rows: rowsForCat });
     }
   }
   return ordered;

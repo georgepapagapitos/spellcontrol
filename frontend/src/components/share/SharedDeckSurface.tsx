@@ -546,8 +546,6 @@ export function SharedDeckSurface({
         bracketOverride={statedBracket(deck)}
         archetypeOverride={deck.archetypeOverride}
         roleCounts={deck.roleCounts}
-        roleTargets={deck.roleTargets}
-        categoryTargets={deck.categoryTargets}
         rampSubtypeCounts={deck.rampSubtypeCounts}
         removalSubtypeCounts={deck.removalSubtypeCounts}
         boardwipeSubtypeCounts={deck.boardwipeSubtypeCounts}

@@ -77,7 +77,6 @@ function renderDeck(props: Partial<DeckDisplayProps> = {}) {
         format="commander"
         cards={mainboard}
         sideboard={sideboard}
-        roleTargets={{ ramp: 2, removal: 2, cardDraw: 2, boardwipe: 0 }}
         // A stale generation-time snapshot. The page must not show it once
         // the live count is available.
         roleCounts={{ ramp: 9, removal: 9, cardDraw: 9, boardwipe: 9 }}
@@ -125,13 +124,15 @@ describe('DeckDisplay role counts: one number per role', () => {
     );
     expect(rows).toEqual(
       expect.arrayContaining([
-        expect.stringMatching(/^Ramp1\/2/),
-        expect.stringMatching(/^Removal1\/2/),
-        expect.stringMatching(/^Cardadvantage1\/2/),
+        expect.stringMatching(/^Ramp1/),
+        expect.stringMatching(/^Removal1/),
+        expect.stringMatching(/^Cardadvantage1/),
       ])
     );
     expect(container.textContent).not.toContain('these overlap');
-    // Every count here is under its target: no arrow says so (no fixed-target verdicts).
+    // The count alone: no "/2" target, tick, table or arrow beside it.
+    expect(rows.join('')).not.toMatch(/\d\/\d/);
+    expect(container.querySelector('.deck-role-basis, .deck-roles-bar')).toBeNull();
     expect(container.querySelector('[aria-label="below target"]')).toBeNull();
     expect(rows.join('')).not.toContain('▾');
   });

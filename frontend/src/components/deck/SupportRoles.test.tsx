@@ -83,6 +83,9 @@ describe('SupportRoles', () => {
         '11 of 12 EDHREC average aristocrats decks and 8 of 8 Archidekt lists run 4 or more.'
       )
     ).toBeTruthy();
+    // One outlet is under the floor: the sentence says so, the number takes no warning color.
+    const rows = document.querySelector('#deck-archetype-checks-title')!.parentElement!;
+    expect(rows.querySelector('.deck-roles-count-short')).toBeNull();
     unmount();
     const unfinished = render(
       <SupportRoles cards={deck(40)} colorIdentity={['B']} archetype={Archetype.ARISTOCRATS} />

@@ -68,12 +68,13 @@ const sorted = (_key: string, v: unknown) =>
 export const sameValue = (a: unknown, b: unknown): boolean =>
   a === b || JSON.stringify(a, sorted) === JSON.stringify(b, sorted);
 
+/** A row's content as `sameStoredRow` compares it. */
+export const storedKey = (kind: EntityKind, row: Row): string =>
+  JSON.stringify(comparable(kind, row), sorted);
+
 /** `sameRow` for a copy that went through the server, which reorders keys. */
 export function sameStoredRow(kind: EntityKind, a: Row, b: Row): boolean {
-  return (
-    a === b ||
-    JSON.stringify(comparable(kind, a), sorted) === JSON.stringify(comparable(kind, b), sorted)
-  );
+  return a === b || storedKey(kind, a) === storedKey(kind, b);
 }
 
 /**

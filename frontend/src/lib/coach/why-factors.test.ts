@@ -83,7 +83,7 @@ describe('buildGapAddFactors', () => {
       owned: false,
     });
     expect(f[0]).toMatchObject({ tone: 'pro' });
-    expect(f[0].text).toMatch(/light on Removal/);
+    expect(f[0].text).toMatch(/^Role: Removal\.$/);
     expect(f.some((x) => /Teysa Karlov, Pitiless Plunderer/.test(x.text))).toBe(true);
     expect(f.some((x) => /staple/.test(x.text))).toBe(true);
   });
@@ -132,7 +132,7 @@ describe('buildOptimizeFactors', () => {
       roleLabel: 'Ramp',
       inclusion: 12,
     });
-    expect(excess[0].text).toMatch(/oversupplied on Ramp/);
+    expect(excess[0].text).toMatch(/^Role: Ramp\. The weakest card in it\.$/);
     expect(excess.some((x) => /Lightly played/.test(x.text) && x.tone === 'pro')).toBe(true);
     const offPkg = buildOptimizeFactors('cut', { reasonCategory: 'off-package' });
     expect(offPkg[0].text).toMatch(/Nothing else here plays with it/);
@@ -141,15 +141,15 @@ describe('buildOptimizeFactors', () => {
   it('interprets add categories: role fill, mana fix, flex land, curve phase', () => {
     expect(
       buildOptimizeFactors('add', { reasonCategory: 'fills:removal', roleLabel: 'Removal' })[0].text
-    ).toMatch(/Removal count is under target/);
+    ).toMatch(/^Role: Removal\.$/);
     expect(buildOptimizeFactors('add', { reasonCategory: 'mana-fix' })[0].text).toMatch(
-      /mana base graded low/
+      /^Adds a mana source\.$/
     );
     expect(buildOptimizeFactors('add', { reasonCategory: 'flex-land' })[0].text).toMatch(
       /also a spell/
     );
-    expect(buildOptimizeFactors('add', { reasonCategory: 'curve:early' })[0].text).toMatch(
-      /gap in your curve/
+    expect(buildOptimizeFactors('add', { reasonCategory: 'curve:early', cmc: 2 })[0].text).toMatch(
+      /^Costs 2 mana\.$/
     );
   });
 
