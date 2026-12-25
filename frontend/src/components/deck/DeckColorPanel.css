@@ -69,13 +69,6 @@
   white-space: nowrap;
 }
 
-.deck-castability-verdict {
-  margin: var(--space-1) 0 0;
-  font-size: var(--text-base);
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
 .deck-castability-lead,
 .deck-castability-clear {
   margin: 0;
@@ -130,11 +123,6 @@
   gap: var(--space-0-5) var(--space-2);
   font-size: var(--text-xs);
   color: var(--text-muted);
-}
-
-.deck-castability-flag {
-  font-weight: 600;
-  color: var(--warn-text);
 }
 
 /* A card name that opens its preview: the card-chip underline from the AI review. */

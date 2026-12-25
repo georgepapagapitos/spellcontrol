@@ -6,7 +6,7 @@ import { RemovalLines } from './RemovalLines';
 
 interface Props {
   cardName: string;
-  /** Total copies of this printing+finish currently owned. */
+  /** Copies of this printing+finish owned right now. */
   total: number;
   /** What removing `count` would take that isn't a plain copy. */
   removalLines?: (count: number) => string[];
@@ -26,15 +26,25 @@ export function RemoveCopiesDialog({ cardName, total, removalLines, onConfirm, o
   // Remove it put "delete every copy of this printing" one Enter away.
   const [qty, setQty] = useState(1);
   const clamp = (n: number) => Math.max(1, Math.min(total, n));
+  // A stack that shrinks under the picked count lowers it for good: if the
+  // stack grows again, the count stays where the person last saw it.
+  const [seenTotal, setSeenTotal] = useState(total);
+  const [stackChanged, setStackChanged] = useState(false);
+  if (seenTotal !== total) {
+    setSeenTotal(total);
+    setStackChanged(true);
+    if (qty > total) setQty(Math.max(1, total));
+  }
+  const count = Math.min(qty, total);
   // Raw text mirror of qty — lets the field go blank/mid-edit; the clamp only
   // runs at commit (blur/Enter), not on every keystroke. Resynced from qty
   // during render (not an effect — avoids react-hooks/set-state-in-effect)
   // whenever the stepper buttons change it.
   const [qtyText, setQtyText] = useState('1');
-  const [prevQty, setPrevQty] = useState(qty);
-  if (prevQty !== qty) {
-    setPrevQty(qty);
-    setQtyText(String(qty));
+  const [prevCount, setPrevCount] = useState(count);
+  if (prevCount !== count) {
+    setPrevCount(count);
+    setQtyText(String(count));
   }
 
   return (
@@ -51,7 +61,7 @@ export function RemoveCopiesDialog({ cardName, total, removalLines, onConfirm, o
           <button
             type="button"
             className="card-edit-qty-btn"
-            onClick={() => setQty((q) => clamp(q - 1))}
+            onClick={() => setQty(clamp(count - 1))}
             aria-label="Decrease"
           >
             −
@@ -79,17 +89,22 @@ export function RemoveCopiesDialog({ cardName, total, removalLines, onConfirm, o
           <button
             type="button"
             className="card-edit-qty-btn"
-            onClick={() => setQty((q) => clamp(q + 1))}
+            onClick={() => setQty(clamp(count + 1))}
             aria-label="Increase"
           >
             +
           </button>
         </div>
-        {qty >= total && (
+        {total > 0 && count >= total && (
           <span className="card-edit-qty-warn">This removes every copy of this printing.</span>
         )}
         <div role="status">
-          {removalLines && <RemovalLines count={clamp(qty)} lines={removalLines(clamp(qty))} />}
+          {stackChanged && (
+            <p className="card-edit-stack-changed">
+              Stack changed while open: now {total} {total === 1 ? 'copy' : 'copies'}.
+            </p>
+          )}
+          {removalLines && total > 0 && <RemovalLines count={count} lines={removalLines(count)} />}
         </div>
       </div>
       <div className="choice-dialog-actions">
@@ -97,8 +112,8 @@ export function RemoveCopiesDialog({ cardName, total, removalLines, onConfirm, o
         <Button onClick={onCancel} autoFocus>
           Cancel
         </Button>
-        <Button variant="danger" onClick={() => onConfirm(clamp(qty))}>
-          Remove {qty}
+        <Button variant="danger" disabled={total === 0} onClick={() => onConfirm(count)}>
+          Remove {count}
         </Button>
       </div>
     </Modal>

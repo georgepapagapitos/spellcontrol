@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ScryfallCard } from '@/deck-builder/types';
 import {
-  analyzeCastabilitySliced,
   castabilityKey,
+  sharedCastability,
   type CastabilityReport,
 } from '@/lib/deck-analysis/castability';
 
@@ -10,28 +10,32 @@ import {
  * The castability report for a deck, computed after the panel paints.
  *
  * 4,000 goldfish games take about 150 ms for a 100-card list (over half a
- * second on a mid-range phone), so they run off the render and in slices that
- * yield the main thread: the stats show at once, taps stay responsive, and
- * this block joins them a moment later. Until then, and for a deck with no spells to measure, it returns
- * null. A result is tagged with the list it was computed for, so an answer
- * for the previous list is never shown for the next one.
+ * second on a mid-range phone), so they run off the render, in slices that
+ * yield the main thread, once per card list (`sharedCastability`). Until then,
+ * and for a deck with no spells to measure, the report is null. While an edited
+ * list is being worked out, the last report for the same commanders stands in,
+ * so a figure doesn't vanish and come back.
  *
- * Pass memoized arrays. The simulation reruns when either array changes,
- * which is also when the cards' mana data is backfilled (use-produced-mana).
+ * Pass memoized arrays.
  */
 export function useCastability(
   commanders: readonly ScryfallCard[],
   library: readonly ScryfallCard[]
 ): CastabilityReport | null {
   const key = useMemo(() => castabilityKey(commanders, library), [commanders, library]);
-  const [result, setResult] = useState<{ key: string; report: CastabilityReport } | null>(null);
+  const owner = commanders.map((c) => c.name).join('|');
+  const [result, setResult] = useState<{
+    owner: string;
+    key: string;
+    report: CastabilityReport;
+  } | null>(null);
 
   useEffect(() => {
     if (library.length === 0) return;
     let cancelled = false;
     const run = () => {
-      void analyzeCastabilitySliced(commanders, library, () => cancelled).then((report) => {
-        if (report) setResult({ key, report });
+      void sharedCastability(commanders, library).then((report) => {
+        if (!cancelled) setResult({ owner, key, report });
       });
     };
     if (typeof window.requestIdleCallback === 'function') {
@@ -46,8 +50,10 @@ export function useCastability(
       cancelled = true;
       window.clearTimeout(id);
     };
-  }, [key, commanders, library]);
+  }, [key, owner, commanders, library]);
 
-  const report = result?.key === key ? result.report : null;
+  const usable =
+    library.length > 0 && (result?.key === key || (!!owner && result?.owner === owner));
+  const report = usable ? result?.report : null;
   return report && (report.measured > 0 || report.leftOut) ? report : null;
 }

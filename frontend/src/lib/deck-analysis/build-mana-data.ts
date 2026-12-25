@@ -55,7 +55,8 @@ function effectiveTypeLine(card: ScryfallCard): string {
 /** Leading card type ("Creature", "Land", …); default Artifact. Shared with
  *  DeckDisplay so the editor and compare view classify identically. */
 export function classifyType(card: ScryfallCard): TypeGroup {
-  const tl = effectiveTypeLine(card).toLowerCase();
+  // Front face only: a spell // land card is a spell, as everywhere else.
+  const tl = effectiveTypeLine(card).split('//')[0].toLowerCase();
   for (const group of CLASSIFY_PRIORITY) {
     if (tl.includes(group.toLowerCase())) return group;
   }

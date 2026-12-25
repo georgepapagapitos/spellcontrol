@@ -1,6 +1,6 @@
 import type { JSX, ReactNode } from 'react';
 import './PowerHero.css';
-import { AlertTriangle, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { bracketLabel } from '@/deck-builder/services/deckBuilder/bracketEstimator';
 import { SelectMenu } from '@/components/overlays/SelectMenu';
 import { type SelectOption } from '@/lib/util/select-option';
@@ -30,8 +30,6 @@ export interface PowerHeroProps {
   engineProducers?: number;
   /** Payoff count for the primary axis. */
   enginePayoffs?: number;
-  /** True when the synergy analysis flagged a lopsided engine. */
-  engineLopsided?: boolean;
   comboInDeck: number;
   /** One-away combos: every piece but one is in the deck. */
   comboOneAway: number;
@@ -66,8 +64,6 @@ export interface PowerHeroProps {
   onViewCombos?: () => void;
   /** One-line win-condition summary, e.g. "Wins via Infinite combo · backup: Mill". */
   winConditionSummary?: string;
-  /** True when noClearWinCondition — renders a warn tone instead of normal text. */
-  winConditionWarn?: boolean;
   /** Reveal the Win conditions panel below. When omitted, the line is static. */
   onViewWinConditions?: () => void;
   /**
@@ -197,7 +193,6 @@ export function PowerHero({
   engineLabel,
   engineProducers,
   enginePayoffs,
-  engineLopsided,
   comboInDeck,
   comboOneAway,
   comboOwnedMissing,
@@ -211,7 +206,6 @@ export function PowerHero({
   onViewEngine,
   onViewCombos,
   winConditionSummary,
-  winConditionWarn,
   onViewWinConditions,
   bracketOverride,
   onSetBracketOverride,
@@ -227,7 +221,6 @@ export function PowerHero({
 
   const producers = engineProducers ?? 0;
   const payoffs = enginePayoffs ?? 0;
-  const engineBalanced = producers > 0 && payoffs > 0 && !engineLopsided;
   // An estimate made before the combo match answered is a floor. On Auto it
   // is the headline; with a stated bracket it is the second half of the verdict.
   const estimateIsFloor =
@@ -345,25 +338,13 @@ export function PowerHero({
                 )}
               </span>
               <span className="power-hero-engine-verdict">
-                <SeparatedList>
-                  {engineLopsided ? (
-                    <span className="power-hero-lopsided">
-                      <AlertTriangle className="power-hero-warn-icon" aria-hidden="true" />
-                      Lopsided
-                    </span>
-                  ) : engineBalanced ? (
-                    <span className="power-hero-balanced">Balanced engine</span>
-                  ) : null}
-                  <span className="power-hero-engine-counts">
-                    {producers} {producers === 1 ? 'enabler' : 'enablers'}, {payoffs}{' '}
-                    {payoffs === 1 ? 'payoff' : 'payoffs'}
-                  </span>
-                </SeparatedList>
+                <span className="power-hero-engine-counts">
+                  {producers} {producers === 1 ? 'enabler' : 'enablers'}, {payoffs}{' '}
+                  {payoffs === 1 ? 'payoff' : 'payoffs'}
+                </span>
               </span>
             </HeroLink>
-          ) : (
-            <p className="power-hero-muted">No dominant engine yet</p>
-          )}
+          ) : null}
           {combosLoading ? (
             <p className="power-hero-combos is-loading" aria-live="polite">
               <Loader2 className="power-hero-spinner" aria-hidden="true" />
@@ -400,16 +381,8 @@ export function PowerHero({
             <HeroLink
               onClick={onViewWinConditions}
               ariaLabel="View win conditions"
-              contentClassName={`power-hero-wincon${winConditionWarn ? ' power-hero-wincon--warn' : ''}`}
+              contentClassName="power-hero-wincon"
             >
-              {winConditionWarn && (
-                <AlertTriangle
-                  className="power-hero-warn-icon"
-                  width={12}
-                  height={12}
-                  aria-hidden
-                />
-              )}{' '}
               {winConditionSummary}
               {onViewWinConditions && <LinkChevron />}
             </HeroLink>

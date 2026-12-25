@@ -161,7 +161,9 @@ describe('infinite combo', () => {
       })
     );
     expect(result.primary?.category).toBe('infinite-combo');
-    expect(result.primary?.summary).toContain('infinitely large creature loops');
+    expect(result.primary?.summary).toBe(
+      "1 complete combo here: Sensei's Divining Top + Echoes of Eternity + The Vision and Scarlet Witch."
+    );
   });
 
   // E78 item 1 regression: real produces[] shapes from live decks that the
@@ -219,7 +221,7 @@ describe('infinite creature-token loops', () => {
       })
     );
     expect(result.primary?.category).toBe('infinite-combo');
-    expect(result.primary?.summary).toContain('infinite creature-token loops');
+    expect(result.primary?.summary).toBe('1 complete combo here: Dualcaster Mage + Twinflame.');
   });
 
   it('does not treat infinite noncreature tokens as a win path', () => {
@@ -1182,5 +1184,111 @@ describe('assembly', () => {
     );
     expect(result.tutors).toEqual(['Demonic Tutor', 'Mystical Tutor']);
     expect(result.noClearWinCondition).toBe(true);
+  });
+});
+
+describe('how it wins reads the deck, not only the labels (E1218)', () => {
+  const blood = card(
+    'Blood Artist',
+    'Whenever Blood Artist or another creature dies, target player loses 1 life and you gain 1 life.',
+    'Creature — Vampire'
+  );
+  const altar = card("Ashnod's Altar", 'Sacrifice a creature: Add {C}{C}.', 'Artifact');
+
+  it('counts a "whenever a creature dies" card as an aristocrats payoff', () => {
+    const result = detectWinConditions(
+      input({ cards: [blood, altar], deckSynergy: emptySynergy(['sacrifice']) })
+    );
+    expect(result.primary?.summary).toContain('1 payoff');
+    expect(result.primary?.summary).not.toContain('0 payoffs');
+  });
+
+  const creatures = Array.from({ length: 20 }, (_, i) => card(`Bear ${i}`, '', 'Creature — Bear'));
+  const manaLoop = { results: ['Infinite colorless mana'], cards: ['A', 'B'] };
+
+  it('says combos that do not end the game beside a combat read', () => {
+    const result = detectWinConditions(input({ cards: creatures, combosInDeck: [manaLoop] }));
+    expect(result.primary?.summary).toBe(
+      "20 creatures for combat. 1 combo doesn't end the game on its own"
+    );
+  });
+
+  it('counts a loop the deck can finish as a combo win', () => {
+    const result = detectWinConditions(
+      input({ cards: creatures, combosInDeck: [manaLoop], payoffs: new Set(['mana']) })
+    );
+    expect(result.primary?.category).toBe('infinite-combo');
+    expect(result.primary?.summary).toBe('1 complete combo here: A + B.');
+  });
+});
+
+describe('what the deck page states (E1218)', () => {
+  const page = (overrides: Partial<WinConditionInput>) =>
+    detectWinConditions(input({ forPage: true, ...overrides }));
+  const many = (n: number, prefix: string, text: string, type = 'Creature') =>
+    Array.from({ length: n }, (_, i) => card(`${prefix} ${i}`, text, type));
+  const outlets = many(5, 'Altar', 'Sacrifice a creature: Add {C}.', 'Artifact');
+  const artists = (n: number) =>
+    many(n, 'Artist', 'Whenever another creature dies, target opponent loses 1 life.');
+
+  const payer = card('Payer', 'Whenever a creature you control dies, draw a card.', 'Creature');
+
+  it('says nothing for aristocrats without enough payoffs', () => {
+    const cards = [...outlets, ...artists(3)];
+    expect(detectWinConditions(input({ cards })).primary?.category).toBe('aristocrats');
+    expect(page({ cards })).toMatchObject({
+      primary: null,
+      secondary: [],
+      noClearWinCondition: false,
+    });
+    const enough = page({ commander: payer, cards: [...outlets, ...artists(6)] });
+    expect(enough.primary?.category).toBe('aristocrats');
+  });
+
+  it('says nothing for a few burn spells', () => {
+    const bolts = many(5, 'Bolt', 'Deals 3 damage to any target.', 'Instant');
+    expect(detectWinConditions(input({ cards: bolts })).primary?.category).toBe('burn');
+    expect(page({ cards: bolts }).primary).toBeNull();
+  });
+
+  const loops = [
+    { results: ['Infinite damage'], cards: ['A', 'B'] },
+    { results: ['Infinite damage'], cards: ['C', 'D'] },
+  ];
+
+  it('does not choose between a combo and a plan beside it', () => {
+    const combosInDeck = [...loops, { results: ['Infinite damage'], cards: ['E', 'F'] }];
+    const cards = [...outlets, ...artists(6)];
+    // With the plan unstated (no commander in it) the combo is still no headline.
+    expect(page({ cards, combosInDeck }).primary).toBeNull();
+    const result = page({ commander: payer, cards, combosInDeck });
+    expect(result.primary).toBeNull();
+    expect(result.secondary.map((w) => w.category).sort()).toEqual([
+      'aristocrats',
+      'infinite-combo',
+    ]);
+  });
+
+  it('names a combo the commander is part of, or several with nothing else', () => {
+    expect(page({ combosInDeck: loops }).primary?.category).toBe('infinite-combo');
+    expect(page({ combosInDeck: [loops[0]] }).primary).toBeNull();
+    const commander = card('A', '', 'Legendary Creature');
+    expect(page({ commander, combosInDeck: [loops[0]] }).primary?.category).toBe('infinite-combo');
+  });
+
+  it('calls two lines that simply win neither infinite nor the plan', () => {
+    const wins = [
+      { results: ['Win the game'], cards: ['Approach of the Second Sun', 'Windfall'] },
+      { results: ['Win the game'], cards: ['Approach of the Second Sun', 'Reprieve'] },
+    ];
+    const result = page({ combosInDeck: wins });
+    expect(result.primary).toBeNull();
+    expect(result.secondary[0].label).toBe('Combo');
+  });
+
+  it('says nothing for one alternate win card', () => {
+    const cards = [card('Felidar', 'At your upkeep, you win the game.', 'Creature')];
+    expect(page({ cards }).primary).toBeNull();
+    expect(page({ cards }).secondary.map((w) => w.category)).toEqual(['alt-win']);
   });
 });

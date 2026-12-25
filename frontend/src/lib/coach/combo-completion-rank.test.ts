@@ -93,8 +93,6 @@ describe('combo completions rank only when the loop wins (E437)', () => {
 
   it('Next best move skips Hullbreaker Horror + Sol Ring', () => {
     const moves = buildNextBestMoves({
-      roleCounts: {},
-      roleTargets: {},
       cardCount: 99,
       deckTarget: 99,
       oneAwayCombos: [hullbreakerSolRing],
@@ -104,8 +102,6 @@ describe('combo completions rank only when the loop wins (E437)', () => {
 
   it('Next best move keeps a game-winning two-card combo', () => {
     const moves = buildNextBestMoves({
-      roleCounts: {},
-      roleTargets: {},
       cardCount: 99,
       deckTarget: 99,
       oneAwayCombos: [hullbreakerSolRing, oracleConsultation],

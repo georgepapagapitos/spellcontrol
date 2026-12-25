@@ -10,10 +10,9 @@ import type { EDHRECCommanderData, ScryfallCard } from '@/deck-builder/types';
 import { Archetype } from '@/deck-builder/types';
 import { buildManaData } from '@/lib/deck-analysis/build-mana-data';
 import { analyzeDeck as analyzeDeckView } from '@/lib/deck-analysis/deck-analysis';
-import { averageNonlandMv, TOP_HEAVY_AVG_MV } from '@/lib/deck-analysis/average-mana-value';
+import { averageNonlandMv } from '@/lib/deck-analysis/average-mana-value';
 import { analyzeDeck, getDeckSummaryData } from './deckAnalyzer';
 import { computeAutoLandCount } from './targetCounts';
-import { buildValidationChecklist } from './validationChecklist';
 
 const spell = (cmc: number, i = 0): ScryfallCard =>
   ({
@@ -84,37 +83,6 @@ describe('average mana value agrees on every screen', () => {
     expect(summary.notes.find((n) => n.label === 'Curve')?.text).toContain(
       'avg mana value is 10.0'
     );
-  });
-});
-
-describe('checklist Curve agrees with the analysis verdict at the 3.8 cutoff', () => {
-  const deck = () => [
-    { name: 'Niv-Mizzet, Parun', color_identity: ['U', 'R'], type_line: 'Legendary Creature' },
-  ];
-  it.each([
-    [3.5, 'pass'],
-    [3.6, 'pass'],
-    [3.79, 'pass'],
-    [3.8, 'warn'],
-    [3.81, 'warn'],
-  ])('avg %s is %s, matching the verdict', (avg, status) => {
-    const check = buildValidationChecklist({ cards: deck(), averageCmc: avg }).checks.find(
-      (c) => c.id === 'curve'
-    );
-    expect(check?.status).toBe(status);
-    // The verdict reads the same average against the same constant.
-    const cards = [{ ...spell(0, 0), cmc: avg }];
-    const verdict = analyzeDeckView(
-      {
-        format: 'commander',
-        commander: null,
-        partnerCommander: null,
-        mainboard: [{ slotId: 'a', card: cards[0] }],
-      },
-      false
-    ).curve.verdict;
-    expect(verdict === 'top-heavy').toBe(status === 'warn');
-    expect(TOP_HEAVY_AVG_MV).toBe(3.8);
   });
 });
 

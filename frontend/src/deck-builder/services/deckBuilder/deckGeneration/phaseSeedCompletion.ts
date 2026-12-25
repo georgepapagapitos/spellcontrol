@@ -857,7 +857,7 @@ export function seedCompletionPhase(
       repairs.push({
         cut: swap.cut.name,
         added: swap.add.name,
-        reason: `Swapped in ${swap.add.name}. Completes the ${cards} combo${seed.results[0] ? `: ${seed.results[0]}` : ''}.`,
+        reason: `Swapped in ${swap.add.name}. Completes the ${cards} combo.`,
       });
     }
     completedHere.push(seed);

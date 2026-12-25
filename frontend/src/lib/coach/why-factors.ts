@@ -363,7 +363,7 @@ const BRACKET_SIGNAL_LINES: Record<string, string> = {
   'fast-mana': 'Mana acceleration, above your target bracket',
   tutor: 'A tutor, above your target bracket',
   'upshift-gc': 'A Game Changer, more power toward your target',
-  'upshift-combo': 'Completes a compact combo, a real win line at your target',
+  'upshift-combo': 'Completes a compact combo',
   'upshift-fill': 'A proven staple that adds power',
 };
 

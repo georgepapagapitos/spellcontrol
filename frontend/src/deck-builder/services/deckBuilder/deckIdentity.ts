@@ -1,11 +1,23 @@
+import { caresAboutDeaths, feedsOnFood } from '@/deck-builder/services/synergy/deaths';
+import type { CardLike } from '@/deck-builder/services/synergy/text';
 import { Archetype } from '@/deck-builder/types';
 import type { ArchetypeProvenance, ScryfallCard, ThemeResult } from '@/deck-builder/types';
-import type { DeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
+import {
+  analyzeDeckSynergy,
+  axisCounts,
+  cardCount,
+  NAMED_ENGINE_MIN,
+  namedEngine,
+  type DeckSynergy,
+} from '@/deck-builder/services/synergy/deckSynergy';
+import { classifyCard } from '@/deck-builder/services/synergy/classify';
+import type { AxisKey } from '@/deck-builder/services/synergy/axes';
+import type { WinConCategory } from '@/deck-builder/services/winConditions/types';
 import type { CommanderProfile } from './commanderProfile';
 import type { CurveSlot } from './deckAnalyzer';
-import { inferArchetype } from './roleTargets';
+import { firstSelectedThemeArchetype } from './roleTargets';
 import { detectPacing, type Pacing } from './pacingDetector';
-import { ARCHETYPE_LABEL, axisMassFrom, readEngine } from './strategyVocabulary';
+import { ARCHETYPE_LABEL, AXIS_TO_ARCHETYPE } from './strategyVocabulary';
 import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 
 /**
@@ -21,8 +33,8 @@ import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
  * builder.
  */
 export interface DeckIdentity {
-  /** Title-Case archetype name for display, e.g. "Aristocrats". */
-  archetypeLabel: string;
+  /** Title-Case archetype name for display, e.g. "Aristocrats"; null to name none. */
+  archetypeLabel: string | null;
   /** Short badge form of the pacing, e.g. "Late game". */
   pacingShort: string;
   /** Theme names to show as chips (selected themes, else commander suggestions). */
@@ -67,74 +79,114 @@ function uniqueLower(names: string[]): string[] {
   return out;
 }
 
+/** Engines whose own-type members are capped (`tribalMembership`, `typeAxisMembership`). */
+const CAPPED_AXES: ReadonlySet<AxisKey> = new Set(['tribal', 'enchantress', 'spellslinger']);
+
+/** An engine read off the nonland cards: a land is not a spell that builds anything. */
+function spellEngine(
+  synergy: DeckSynergy,
+  spells: readonly { name: string }[],
+  win?: WinConCategory,
+  commanders: readonly CardLike[] = []
+) {
+  const names = new Set(spells.map((c) => c.name));
+  const food = feedsOnFood(commanders);
+  const axes = synergy.axes.map((a) => ({
+    ...a,
+    unnamed: food && a.axis === 'sacrifice',
+    producers: a.producers.filter((c) => names.has(c.name)),
+    payoffs: a.payoffs.filter((c) => names.has(c.name)),
+  }));
+  const top = namedEngine(
+    axisCounts(axes).map((a, i) => ({ ...a, unnamed: axes[i].unnamed })),
+    win
+  );
+  const engine = top && axes.find((a) => a.axis === top.axis)!;
+  // A card on both halves is one card: the bar is on the number that is printed.
+  const distinct = engine && new Set([...engine.producers, ...engine.payoffs].map((c) => c.name));
+  if (!distinct) return undefined;
+  // `namedEngine` counts a voltron commander as its own payoff.
+  const commander = top!.payoffs - cardCount(engine.payoffs);
+  return distinct.size + commander >= NAMED_ENGINE_MIN ? engine : undefined;
+}
+
+/** A card-type plan also needs that type to be a real part of the list. */
+const TYPE_SHARE: Partial<Record<AxisKey, readonly [type: RegExp, share: number]>> = {
+  spellslinger: [/\b(?:instant|sorcery)\b/i, 0.3],
+  artifacts: [/\bartifact\b/i, 0.3],
+  enchantress: [/\benchantment\b/i, 0.25],
+};
+
 /**
- * Prefer the archetype implied by the user's explicitly selected themes (their
- * stated intent for a generated deck); fall back to the commander's detected
- * archetype when there are no selected themes or they don't imply one.
+ * The archetype the cards themselves support, or undefined to say nothing: one
+ * engine of real size among the nonland cards, that a commander takes part in,
+ * and (for a card-type plan) enough of that type. Card counts alone read a
+ * spider deck as Aristocrats. "Goodstuff" and "Midrange" name no plan, so they
+ * are never said on the app's own authority.
  */
-function pickArchetype(profile: CommanderProfile, selectedThemes: ThemeResult[]): Archetype {
-  return inferArchetype(selectedThemes, profile.primaryArchetype);
+export function engineArchetype(
+  cards: readonly ScryfallCard[],
+  commanders: readonly ScryfallCard[]
+): Archetype | undefined {
+  const zone = new Set(commanders.map((c) => c.name));
+  const spells = cards.filter((c) => !zone.has(c.name) && !isLand(c));
+  const engine = spellEngine(analyzeDeckSynergy([...commanders, ...spells]), spells);
+  if (!engine) return undefined;
+  const takesPart = commanders.some((c) => {
+    const { producers, payoffs } = classifyCard(c);
+    return [...producers, ...payoffs].some((x) => x.axis === engine.axis);
+  });
+  if (!takesPart) return undefined;
+  // Sacrificing alone is not aristocrats: Food commanders sacrifice too.
+  if (engine.axis === 'sacrifice' && !caresAboutDeaths(commanders)) return undefined;
+  const need = TYPE_SHARE[engine.axis];
+  if (need) {
+    const of = spells.filter((c) => need[0].test(getFrontFaceTypeLine(c))).length;
+    if (of < spells.length * need[1]) return undefined;
+  }
+  const archetype = AXIS_TO_ARCHETYPE[engine.axis];
+  return archetype === Archetype.MIDRANGE || archetype === Archetype.GOODSTUFF
+    ? undefined
+    : archetype;
 }
 
 /**
- * The archetype a decisive engine implies, or undefined when none clearly
- * leads. `readEngine` holds the rule, and the generator applies the same rule
- * to the commander's average deck before it builds (`readCardEvidence` in
- * roleTargets.ts), so the label and the build can only differ when the built
- * list's engine differs from the average deck's.
- */
-export function engineArchetype(synergy: DeckSynergy): Archetype | undefined {
-  return readEngine(
-    axisMassFrom(
-      synergy.axes.flatMap((a) => [
-        ...a.producers.map((p) => ({
-          axis: a.axis,
-          side: 'producer' as const,
-          reason: p.reason,
-          weight: 1,
-        })),
-        ...a.payoffs.map((o) => ({
-          axis: a.axis,
-          side: 'payoff' as const,
-          reason: o.reason,
-          weight: 1,
-        })),
-      ])
-    )
-  ).decisive?.archetype;
-}
-
-/**
- * The archetype a deck shows on Auto. Precedence: the owner's pick; a theme
- * the owner chose at generation; the deck's own decisive engine; the
- * generator's EDHREC read; and, for a deck with none of those, the commander
- * guess inside `deriveDeckIdentity`. The engine outranks the generator's read
- * because it counts the cards actually in the list: a Sram deck whose EDHREC
- * themes split three ways (Equipment, Voltron, Auras) was generated as
- * "balanced Goodstuff" while 30 of its cards built one equipment engine. The
- * generator's read stays in the build report as a record of the build.
+ * The archetype a deck shows: the owner's pick, then a theme the owner chose at
+ * generation, then what the cards support (`engineArchetype`). Nothing else: the
+ * generator's EDHREC read and a guess off the commander's text are not facts
+ * about this list. The generator's read stays in the build report.
  */
 export function resolveAutoArchetype(input: {
   override?: Archetype | null;
   build?: { archetype?: Archetype; archetypeProvenance?: ArchetypeProvenance };
-  engine: DeckSynergy;
+  cards: readonly ScryfallCard[];
+  commanders: readonly ScryfallCard[];
 }): Archetype | undefined {
   if (input.override) return input.override;
   const built = input.build?.archetype;
   if (built && input.build?.archetypeProvenance === 'user-theme') return built;
-  return engineArchetype(input.engine) ?? built;
+  return engineArchetype(input.cards, input.commanders);
 }
 
 /**
- * One sentence on how the deck is built, from the same engine read the radar
- * draws, so every number in it is on the radar too. Null when no axis is an
- * engine yet (the radar's own fallback says so).
+ * One sentence on how the deck is built, naming the same engine as the Power
+ * tab (`namedEngine`). Null when no engine earns a name.
  */
-export function engineSentence(synergy: DeckSynergy, spellCount: number): string | null {
-  const [top, next] = synergy.axes.filter((a) => synergy.invested.includes(a.axis));
-  if (!top) return null;
-  const lead = `${top.total} of ${spellCount} spells build the ${top.label} engine`;
-  return next ? `${lead}, and ${next.total} build ${next.label}.` : `${lead}.`;
+export function engineSentence(
+  synergy: DeckSynergy,
+  spells: readonly { name: string }[],
+  win?: WinConCategory,
+  commanders: readonly CardLike[] = []
+): string | null {
+  const axis = spellEngine(synergy, spells, win, commanders);
+  if (!axis) return null;
+  // Counted off the list: a commander can be on both sides of its own engine.
+  const names = new Set([...axis.producers, ...axis.payoffs].map((c) => c.name));
+  const cards = spells.filter((c) => names.has(c.name)).length;
+  const count = `${cards} of ${spells.length} spells build the ${axis.label} engine.`;
+  // These engines count their own card type only up to their payoffs, so the
+  // number is a floor: 30 Angels don't all show in a typal count.
+  return CAPPED_AXES.has(axis.axis) ? `At least ${count}` : count;
 }
 
 export function deriveDeckIdentity(input: {
@@ -144,17 +196,16 @@ export function deriveDeckIdentity(input: {
   /** Full mainboard (commanders optional); lands are filtered out internally. */
   cards: ScryfallCard[];
   /**
-   * The archetype already settled for this deck (`resolveAutoArchetype`: the
-   * owner's pick, a chosen theme, the deck's engine, or the generator's read).
-   * Undefined when none applies, which keeps the commander-text fallback.
+   * The archetype already settled for this deck (`resolveAutoArchetype`).
+   * Undefined when none applies: the deck is then given no archetype name.
    */
   persistedArchetype?: Archetype;
 }): DeckIdentity {
   const selectedThemes = (input.selectedThemes ?? []).filter((t) => t.isSelected);
   const nonLand = input.cards.filter((c) => !isLand(c));
 
-  const archetype = input.persistedArchetype ?? pickArchetype(input.profile, selectedThemes);
-  const archetypeLabel = ARCHETYPE_LABEL[archetype];
+  const archetype = input.persistedArchetype ?? firstSelectedThemeArchetype(selectedThemes);
+  const archetypeLabel = archetype ? ARCHETYPE_LABEL[archetype] : null;
 
   const { pacing } = detectPacing(nonLand, buildCurve(nonLand));
   const pacingShort = shortPacing(pacing);

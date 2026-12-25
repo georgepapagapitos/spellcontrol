@@ -82,6 +82,8 @@ describe('analyzeCommanderDeck — EDHREC unreachable degrades instead of failin
     // One Game Changer card floors the bracket at 3 (packages/deck-metrics).
     expect(result?.bracketEstimation.bracket).toBe(3);
     expect(result?.winConditions).toBeDefined();
+    // Read off the list, so it is never "not read yet" for want of a page.
+    expect(result?.synergyAnalysis?.axes).toBeDefined();
     // EDHREC-derived fields are absent, not stale/zeroed.
     expect(result?.deckGrade).toBeUndefined();
     expect(result?.gapAnalysis).toBeUndefined();

@@ -77,7 +77,7 @@ export function suggestionPreviewEntries(rows: SuggestionRow[]): CarouselEntry[]
     if (row.kind === 'combo') {
       return {
         name: row.name,
-        label: row.produces ? `Completes: ${row.produces}` : 'Completes a combo',
+        label: row.comboLine ?? 'Completes a combo',
       };
     }
     if (row.kind === 'gem') {

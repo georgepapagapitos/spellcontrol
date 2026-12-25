@@ -23,7 +23,7 @@ import { publicDeckToDeck } from '@/lib/social/public-deck-to-deck';
 import { formatIdentity } from '@/lib/social/display-name';
 import { formatCount } from '@/lib/util/format-count';
 import { renderMarkdownLite } from '@/lib/util/markdown-lite';
-import { buildWinConditionSummary } from '@/lib/deck-analysis/win-condition-summary';
+import { buildWinConditionSummary, hasWinContent } from '@/lib/deck-analysis/win-condition-summary';
 import { toClockLibrary } from '@/lib/mana-sim/hand-classify';
 import { formatMoney, unpricedNote } from '@/lib/collection/format-money';
 import { useCurrency } from '@/lib/collection/currency';
@@ -33,7 +33,7 @@ import { useDeckPrices } from '../deck/use-deck-prices';
 import { effectiveBracket } from '../../store/decks';
 import { bracketTextWithEstimate } from '@/lib/deck-analysis/format-bracket-label';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
-import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
+import { analyzeDeckSynergy, namedEngine } from '@/deck-builder/services/synergy/deckSynergy';
 import { DeckDisplay } from '../deck/DeckDisplay';
 import { type DeckView } from '@/lib/deck-analysis/deck-view';
 import type { DeckDisplayProps } from '../deck/deck-display-types';
@@ -242,6 +242,8 @@ export function SharedDeckSurface({
     [oneCardShort, ownedOracleIdSet]
   );
 
+  const engine = namedEngine(deck.synergyAnalysis?.axes, deck.winConditions?.primary?.category);
+
   // Bridge the share page's ownership lens into the shape DeckDisplay's rows
   // expect. Absent for a guest → no ownership chip renders anywhere.
   const ownershipFor = useMemo(() => {
@@ -257,7 +259,6 @@ export function SharedDeckSurface({
     !!(
       deck.bracketEstimation ||
       deck.bracketOverride != null ||
-      deck.planScore ||
       deck.synergyAnalysis ||
       deck.winConditions
     );
@@ -553,7 +554,7 @@ export function SharedDeckSurface({
         cardDrawSubtypeCounts={deck.cardDrawSubtypeCounts}
         cardInclusionMap={deck.cardInclusionMap}
         edhrecNumDecks={deck.edhrecNumDecks}
-        planScore={deck.planScore}
+        winCategory={deck.winConditions?.primary?.category}
         averageSalt={deck.averageSalt}
         saltiestCards={deck.saltiestCards}
         buildReport={deck.buildReport}
@@ -565,17 +566,15 @@ export function SharedDeckSurface({
               bracketOverridden={deck.bracketOverride != null}
               bracketEstimate={estimatedBracket(deck) ?? null}
               statedBeforeUpdate={statedBeforeUpdate(deck)}
-              engineLabel={deck.synergyAnalysis?.axes[0]?.label}
-              engineProducers={deck.synergyAnalysis?.axes[0]?.producers}
-              enginePayoffs={deck.synergyAnalysis?.axes[0]?.payoffs}
-              engineLopsided={(deck.synergyAnalysis?.warnings.length ?? 0) > 0}
+              engineLabel={engine?.label}
+              engineProducers={engine?.producers}
+              enginePayoffs={engine?.payoffs}
               comboInDeck={completeCombos.complete.length}
               comboOneAway={oneCardShort.length + completeCombos.needsCard.length}
               comboOwnedMissing={comboOwnedMissingCount}
               comboUnchecked={combosUnchecked}
               combosLoading={combosEnabled && (comboData.loading || combosPending)}
               winConditionSummary={buildWinConditionSummary(deck.winConditions)}
-              winConditionWarn={deck.winConditions?.noClearWinCondition}
               bracketOverride={statedBracket(deck)}
               // No onSetBracketOverride: the target is the owner's call, so the
               // pillar renders as a read-only statement of where the deck sits.
@@ -587,6 +586,7 @@ export function SharedDeckSurface({
           (deck.synergyAnalysis.warnings.length > 0 || deck.synergyAnalysis.axes.length > 0) ? (
             <EnginePanel
               analysis={deck.synergyAnalysis}
+              winCategory={deck.winConditions?.primary?.category}
               showSuggestions={false}
               axisSummaries={axisSummaries}
               allCards={deckCards}
@@ -594,7 +594,7 @@ export function SharedDeckSurface({
           ) : undefined
         }
         winConditionSlot={
-          deck.winConditions ? (
+          deck.winConditions && hasWinContent(deck.winConditions, deck.winConTags) ? (
             <WinConditionPanel
               analysis={deck.winConditions}
               library={deckLibrary}

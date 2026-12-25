@@ -190,10 +190,12 @@ vi.mock('../components/deck/DeckDisplay', () => ({
     deckActionsInHeader,
     statStripSlot,
     cards,
+    powerHeroSlot,
   }: {
     editActions?: { label: string; onClick: () => void }[];
     deckActionsInHeader?: boolean;
     statStripSlot?: HTMLElement | null;
+    powerHeroSlot?: React.ReactNode;
     cards?: { slotId?: string; proxy?: boolean; sortIndex?: number }[];
   }) => (
     <div
@@ -206,6 +208,7 @@ vi.mock('../components/deck/DeckDisplay', () => ({
         .join(',')}
       data-sort-indexes={cards?.map((c) => c.sortIndex ?? '').join(',')}
     >
+      {powerHeroSlot}
       {editActions?.map((a) => (
         <button key={a.label} type="button" data-testid="edit-action" onClick={a.onClick}>
           {a.label}
@@ -259,7 +262,9 @@ vi.mock('../components/deck/use-deck-tokens', () => ({
   useDeckTokens: () => [],
 }));
 vi.mock('../components/deck/PowerHero', () => ({
-  PowerHero: () => <div />,
+  PowerHero: ({ engineLabel }: { engineLabel?: string }) => (
+    <div data-testid="power-hero">{engineLabel ?? 'no engine'}</div>
+  ),
 }));
 vi.mock('../components/deck/CoachFeed', () => ({
   CoachFeed: () => <div />,
@@ -1136,5 +1141,36 @@ describe('DeckEditorPage — every slot field reaches the deck view', () => {
     const view = screen.getByTestId('deck-display');
     expect(view.dataset.proxySlots).toBe('s1');
     expect(view.dataset.sortIndexes).toBe('7');
+  });
+});
+
+describe("DeckEditorPage: the header names the deck's engine, not its busiest axis", () => {
+  const axis = (label: string, producers: number, payoffs: number) => ({
+    axis: label === 'Tokens' ? 'tokens' : 'sacrifice',
+    label,
+    producers,
+    payoffs,
+  });
+
+  it('skips an axis with no payoffs that outnumbers the real engine', async () => {
+    mockDecks = [
+      {
+        ...mockDeck,
+        synergyAnalysis: {
+          axes: [axis('Tokens', 40, 0), axis('Sacrifice', 10, 8)],
+          warnings: [],
+          suggestions: [],
+        },
+      } as never,
+    ];
+    render(
+      <MemoryRouter initialEntries={['/decks/deck-1']}>
+        <Routes>
+          <Route path="/decks/:id" element={<DeckEditorPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect((await screen.findByTestId('power-hero')).textContent).toBe('Sacrifice');
+    mockDecks = [mockDeck];
   });
 });
