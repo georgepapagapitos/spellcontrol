@@ -25,6 +25,7 @@ import { frontFaceName } from '@/lib/cards/card-text';
 import { normalizeCardName } from '@/deck-builder/services/deckBuilder/cardIdentity';
 import {
   judgeMove,
+  type DeckRead,
   type MoveJudgement,
 } from '@/deck-builder/services/deckBuilder/deckObjective/judge';
 import { protectedCards } from '@/deck-builder/services/deckBuilder/deckObjective/protections';
@@ -98,18 +99,37 @@ export function createPlanJudge(
   if (!objective.ok) return null;
   const { deck, ctx } = objective;
   const fastCtx: ObjectiveContext = { ...ctx, weights: { ...ctx.weights, mana: 0, winline: 0 } };
+  // `resolve` hands out a new copy on every call (the card cache does): the
+  // first one found stands for the name, so the verdicts below can be kept.
+  const resolved = new Map<string, ScryfallCard>();
   const cardOf = (name: string, carried?: ScryfallCard): ScryfallCard | undefined => {
-    const c = carried?.type_line ? carried : resolve(name);
-    return c?.type_line ? c : undefined;
+    if (carried?.type_line) return carried;
+    let c = resolved.get(name);
+    if (!c) {
+      c = resolve(name);
+      if (!c?.type_line) return undefined;
+      resolved.set(name, c);
+    }
+    return c;
   };
 
-  // The deck after the picks before this one; memoized on the pick list's identity by content.
-  let memoKey = '';
-  let memoDeck: ObjectiveDeck = deck;
+  // A plan asks about the same move again for every budget, goal and untick,
+  // and a verdict depends on none of them: only on the deck the earlier picks
+  // leave, the card coming in and the card going out. All of it lives as long
+  // as this judge, which is one deck's and is rebuilt when the deck changes.
+  const decks = new Map<string, ObjectiveDeck>([['', deck]]);
+  const verdicts = new WeakMap<ObjectiveDeck, Map<string, WeakMap<ScryfallCard, PlanVerdict>>>();
+  // The deck's own side of a judgement, apart for an open slot and a swap.
+  const openReads = new WeakMap<ObjectiveDeck, DeckRead>();
+  const swapReads = new WeakMap<ObjectiveDeck, DeckRead>();
+
+  /** The deck after the picks before this one. */
   const deckAfter = (prior: readonly PlanPick[]): ObjectiveDeck => {
     const k = prior.map((p) => `${p.add}>${p.cut ?? ''}`).join('|');
-    if (k === memoKey) return memoDeck;
+    const known = decks.get(k);
+    if (known) return known;
     let cards = [...deck.cards];
+    let whole = true;
     for (const p of prior) {
       if (p.cut) {
         const i = cards.findIndex((c) => keyOf(c.name) === keyOf(p.cut!));
@@ -117,10 +137,12 @@ export function createPlanJudge(
       }
       const add = cardOf(p.add, p.addCard);
       if (add) cards = [...cards, add];
+      else whole = false;
     }
-    memoKey = k;
-    memoDeck = { commanders: deck.commanders, cards };
-    return memoDeck;
+    const after = { commanders: deck.commanders, cards };
+    // A card not resolved yet may be next time: that deck is not kept.
+    if (whole) decks.set(k, after);
+    return after;
   };
 
   const judged = (
@@ -138,7 +160,12 @@ export function createPlanJudge(
       out = [held.name];
     }
     try {
-      return judgeMove(now, { out, in: [incoming] }, fastCtx, cut ? {} : { partial: true });
+      return judgeMove(
+        now,
+        { out, in: [incoming] },
+        fastCtx,
+        cut ? { reads: swapReads } : { partial: true, reads: openReads }
+      );
     } catch {
       return null;
     }
@@ -163,11 +190,22 @@ export function createPlanJudge(
       };
     },
     verdict(add, cut, prior) {
+      const incoming = cardOf(add.name, add.card);
+      if (!incoming) return { status: 'unscored' };
+      const now = deckAfter(prior);
+      let byCut = verdicts.get(now);
+      if (!byCut) verdicts.set(now, (byCut = new Map()));
+      let byCard = byCut.get(cut ?? '');
+      if (!byCard) byCut.set(cut ?? '', (byCard = new WeakMap()));
+      const known = byCard.get(incoming);
+      if (known) return known;
       const j = judged(add, cut, prior);
       if (!j) return { status: 'unscored' };
-      return j.accepted
+      const verdict: PlanVerdict = j.accepted
         ? { status: 'ok', delta: j.delta }
         : { status: 'refused', delta: j.delta, reason: j.refusal ?? 'not an upgrade' };
+      byCard.set(incoming, verdict);
+      return verdict;
     },
   };
 }

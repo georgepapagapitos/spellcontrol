@@ -4,6 +4,7 @@ import {
   type LeftOut,
   type PlannedMove,
   type UpgradeGoal,
+  type UpgradePlan,
 } from '@/lib/coach/upgrade-plan';
 import { formatMoney } from '@/lib/collection/format-money';
 import type { UpgradePlanTools } from '@/lib/coach/upgrade-plan-tools';
@@ -45,6 +46,18 @@ export interface PlanInputs {
   unpriced: boolean;
   deckKey: string;
 }
+
+/** What stands in before the first plan is made. */
+export const NO_PLAN: UpgradePlan = {
+  picks: [],
+  spent: 0,
+  fromCollection: 0,
+  leftOut: [],
+  nextOverBudget: null,
+  notUpgrades: 0,
+  rolesAfter: {},
+  estimateAfter: null,
+};
 
 export const picksKey = (picks: readonly PlannedMove[]) =>
   picks
@@ -113,4 +126,24 @@ export function declinedLandWhy({ against, better }: LeftOut): string {
 export function droppedRows(moves: readonly Change[], excluded: ReadonlySet<string>): Change[] {
   const all = moves.flatMap((c: LandChange) => [c, ...(c.landOptions ?? [])]);
   return [...excluded].flatMap((name) => all.find((c) => c.name === name) ?? []);
+}
+
+/** The last untick or keep, so the note can name what took its place. */
+export type PlanEvent =
+  | { kind: 'drop'; names: string[]; before: Set<string> }
+  | { kind: 'keep'; name: string; freed: string | null };
+
+/** What keeping a card did. While the next plan is `pending`, where the freed
+ *  card goes isn't known, and the old plan would name the wrong one. */
+export function keptText(
+  event: Extract<PlanEvent, { kind: 'keep' }>,
+  plan: UpgradePlan,
+  pending: boolean
+): string {
+  const kept = `Kept ${event.name}.`;
+  if (pending || !event.freed) return kept;
+  const moved = plan.picks.find((p) => p.change.name === event.freed);
+  return moved?.cutName
+    ? `${kept} ${moved.change.name} replaces ${moved.cutName} instead.`
+    : `${kept} ${event.freed} has no other slot.`;
 }

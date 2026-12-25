@@ -137,6 +137,21 @@ export interface MoveOptions {
   trust?: TrustOptions | false;
   /** The deck is not at its size yet: only a deck that is too large breaks the size check. */
   partial?: boolean;
+  /**
+   * For a caller that judges many moves against the same deck: what is read of
+   * the deck before a move, kept by deck object. None of it depends on the
+   * move. One store serves one context and one set of the options above.
+   */
+  reads?: WeakMap<ObjectiveDeck, DeckRead>;
+}
+
+/** The reads of a deck as it stands, each made the first time a move needs it. */
+export interface DeckRead {
+  score?: ObjectiveScore;
+  roles?: ReturnType<typeof countRoles>;
+  protected?: ReturnType<typeof protectedCards>;
+  classes?: ReturnType<typeof classCounts>;
+  gameChangers?: number;
 }
 
 /** Per check, the magnitude of a score's violations. */
@@ -168,7 +183,9 @@ function judgeCore(
     idx.push(i);
   }
   const next = applyMove(deck, { out: idx, in: ins });
-  const before = scoreDeck(deck, ctx);
+  const read: DeckRead = options.reads?.get(deck) ?? {};
+  options.reads?.set(deck, read);
+  const before = (read.score ??= scoreDeck(deck, ctx));
   const after = scoreDeck(next, ctx);
   const delta = after.total - before.total;
   const reasons = reasonsFor(
@@ -201,17 +218,17 @@ function judgeCore(
   if (trust) {
     const roleOf = memoRoleOf(trust.roleOf ?? ctx.roleOf ?? factsRoleOf(ctx));
     const verdict = trustVerdict(
-      countRoles(deck, roleOf),
+      (read.roles ??= countRoles(deck, roleOf)),
       idx.map((i) => deck.cards[i]),
       ins,
       ctx,
-      protectedCards(deck, ctx, trust.stapleBar),
+      (read.protected ??= protectedCards(deck, ctx, trust.stapleBar)),
       minGain,
       {
         ...trust,
         roleOf,
-        classesNow: classCounts(deck, ctx),
-        gameChangersNow: gameChangerCount(deck, ctx),
+        classesNow: (read.classes ??= classCounts(deck, ctx)),
+        gameChangersNow: (read.gameChangers ??= gameChangerCount(deck, ctx)),
         repair: infeasibility(after) < infeasibility(before),
       }
     );

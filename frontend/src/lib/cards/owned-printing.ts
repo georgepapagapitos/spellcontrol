@@ -21,6 +21,24 @@ const WEBP_SEGMENT: Record<ThumbVersion, string> = {
 
 const FINISH_RANK: Record<Finish, number> = { foil: 3, etched: 2, nonfoil: 1 };
 
+/** Each collection's best copy by lowercased name, built on the first lookup.
+ *  Every row thumbnail asks on every render: reading the whole collection each
+ *  time made a sheet of rows take a third of a second to repaint on a slow
+ *  phone with 13,000 cards (E1230). */
+const bestByName = new WeakMap<readonly EnrichedCard[], Map<string, EnrichedCard>>();
+
+function indexByName(owned: readonly EnrichedCard[]): Map<string, EnrichedCard> {
+  const index = new Map<string, EnrichedCard>();
+  for (const c of owned) {
+    if (!c.scryfallId) continue;
+    const lower = c.name.toLowerCase();
+    const held = index.get(lower);
+    if (!held || (FINISH_RANK[c.finish] ?? 1) > (FINISH_RANK[held.finish] ?? 1))
+      index.set(lower, c);
+  }
+  return index;
+}
+
 /** The best owned physical copy for a card name, preferring foil > etched >
  *  nonfoil. Undefined when the card isn't in the collection, so suggestions and
  *  unowned cards fall back to name resolution. */
@@ -28,19 +46,9 @@ export function bestOwnedCopyByName(
   name: string,
   owned: readonly EnrichedCard[] = useCollectionStore.getState().cards
 ): EnrichedCard | undefined {
-  const lower = name.toLowerCase();
-  let best: EnrichedCard | undefined;
-  let bestRank = 0;
-  for (const c of owned) {
-    if (c.name.toLowerCase() !== lower || !c.scryfallId) continue;
-    const r = FINISH_RANK[c.finish] ?? 1;
-    if (r > bestRank) {
-      best = c;
-      bestRank = r;
-      if (r === 3) break; // foil is best possible — stop early
-    }
-  }
-  return best;
+  let index = bestByName.get(owned);
+  if (!index) bestByName.set(owned, (index = indexByName(owned)));
+  return index.get(name.toLowerCase());
 }
 
 /** An owned copy's CDN image at `version`. Reads the stored image when there is

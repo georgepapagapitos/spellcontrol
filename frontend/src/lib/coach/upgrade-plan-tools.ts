@@ -144,6 +144,19 @@ export function buildUpgradePlanTools(input: UpgradePlanToolsInput): UpgradePlan
     flagged: new Set((input.flagged ?? []).map((f) => f.name.toLowerCase())),
   });
   const byName = new Map(deckCards.map((c) => [c.name, c]));
+  // The card cache hands out a new copy on every read, so the first one found
+  // stands for the name: a plan asks about the same pair many times over, and
+  // the reads below are kept by card object.
+  const cached = new Map<string, ScryfallCard>();
+  const cardNamed = (name: string): ScryfallCard | undefined => {
+    let found = cached.get(name);
+    if (!found) {
+      found = getCachedCard(name) ?? undefined;
+      if (found) cached.set(name, found);
+    }
+    return found;
+  };
+  const exemptions = new WeakMap<ScryfallCard, Map<string, boolean>>();
   const protects = (add: Change, cutName: string): boolean => {
     // Locks and must-includes come first: no like-for-like swap opens them.
     if (input.kept?.has(cutName)) return true;
@@ -152,8 +165,13 @@ export function buildUpgradePlanTools(input: UpgradePlanToolsInput): UpgradePlan
     if (!held?.exempt) return !!held;
     // An engine or commander-plan card may leave for one that does its job. Gap
     // and optimizer adds carry no card: it is in the cache the analysis filled.
-    const incoming = add.card ?? getCachedCard(add.name);
-    return !incoming || !held.exempt(incoming);
+    const incoming = add.card ?? cardNamed(add.name);
+    if (!incoming) return true;
+    let byCut = exemptions.get(incoming);
+    if (!byCut) exemptions.set(incoming, (byCut = new Map()));
+    let answer = byCut.get(cutName);
+    if (answer === undefined) byCut.set(cutName, (answer = !held.exempt(incoming)));
+    return answer;
   };
 
   // Never a combo piece or a basic; the planner's role floor covers the rest.
@@ -190,6 +208,9 @@ export function buildUpgradePlanTools(input: UpgradePlanToolsInput): UpgradePlan
     input.commanders
   );
 
+  // Kept by card: a plan asks what the same lands are worth for every slot.
+  const landWorths = new WeakMap<ScryfallCard, number | null>();
+
   // Report the change against the persisted Estimate, so "before" is the
   // number the Power tab shows even where this recompute's inputs differ.
   const base = raw([], []);
@@ -205,8 +226,11 @@ export function buildUpgradePlanTools(input: UpgradePlanToolsInput): UpgradePlan
     protects,
     landWorth: (name, card) => {
       // Gap and optimizer adds carry no card: it is in the cache the analysis filled.
-      const found = card ?? deckCards.find((c) => c.name === name) ?? getCachedCard(name);
-      return found ? worthOfLand(found) : null;
+      const found = card ?? deckCards.find((c) => c.name === name) ?? cardNamed(name);
+      if (!found) return null;
+      let worth = landWorths.get(found);
+      if (worth === undefined) landWorths.set(found, (worth = worthOfLand(found)));
+      return worth;
     },
     bracketReason: (c) =>
       c.isGameChanger || isGameChanger(c.name)
