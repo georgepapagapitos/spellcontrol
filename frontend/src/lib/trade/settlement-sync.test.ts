@@ -172,7 +172,7 @@ describe('a pull that fails while the write would work', () => {
     const tab = await signedIn();
     const { catchUp } = await import('@/lib/sync/trade-commit');
     server.before.set(server.served + 1, async () => {
-      (await import('@/lib/sync/wipe-epoch')).bumpWipeEpoch();
+      (await import('@/lib/sync/wipe-epoch')).lockWrites();
     });
     expect(await catchUp()).toBe(false);
     void tab;

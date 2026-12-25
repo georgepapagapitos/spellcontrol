@@ -1,4 +1,5 @@
 import { seatCountsForDeck } from '@/lib/play/table-read';
+import { sessionGuard } from '@/lib/sync/wipe-epoch';
 import { logger } from '@/lib/util/logger';
 import { create } from 'zustand';
 import { genId } from '@/lib/util/id';
@@ -1519,13 +1520,17 @@ export const usePlayStore = create<PlayState>()(
 
       loadHiddenHistory: async () => {
         if (!signedIn()) return;
+        const live = sessionGuard();
         const { results } = await fetchMyResults({ limit: 200, hidden: true });
+        if (!live()) return;
         set({ hiddenHistory: results.map(resultToRecord) });
       },
 
       loadHistory: async () => {
         if (!ownsDevice()) return; // it merges the games waiting here
+        const live = sessionGuard();
         const { results, hiddenCount } = await fetchMyResults({ limit: 200 });
+        if (!live()) return;
         const fromServer = results.map(resultToRecord);
         set({ hiddenCount });
         set((s) => {
@@ -1555,8 +1560,11 @@ export const usePlayStore = create<PlayState>()(
               // A rewound Horde game can be finished again while this one is
               // in flight: same id, later `endedAt`, and it still has to go.
               const sent = (g: GameState) => g.id === game.id && g.endedAt === game.endedAt;
+              const live = sessionGuard();
               try {
                 const result = await postLocalResult(game);
+                // Signed out while it posted: not this history any more.
+                if (!live()) break;
                 const record = resultToRecord(result);
                 set((s) => {
                   const pendingResults = s.pendingResults.filter((g) => !sent(g));
@@ -1571,6 +1579,7 @@ export const usePlayStore = create<PlayState>()(
                   };
                 });
               } catch (err) {
+                if (!live()) break;
                 if (isPermanentRejection(err)) {
                   // Say so once: the game stays on this device's list, but
                   // the server's next read won't carry it, and a silent drop
