@@ -158,6 +158,8 @@ export function repairCopy(repairs: readonly string[]): string {
   return 'The deck breaks a rule you set, and this cut fixes it.';
 }
 
+const MORE_HERE = 'is played more with this commander than in other decks of its colors';
+
 /** The swap record is written for a move already made; a proposal reads in the present. */
 function present(s: string): string {
   return (
@@ -173,6 +175,10 @@ function present(s: string): string {
         /\bis played more than its colors usually are here\b/,
         'is played more with this commander than in other decks of its colors'
       )
+      // With a second reason beside it, that long one is left out: the row is short.
+      .replace(new RegExp(`^.+? ${MORE_HERE} and the swap`), 'The swap')
+      .replace(new RegExp(`${MORE_HERE} and `), '')
+      .replace(new RegExp(` and ${MORE_HERE}`), '')
       // The count it moves is measured; the number it aims for is a target.
       .replace(/ \(aiming for \d+\)/g, '')
       .replace(/\bwould have cost\b/, 'would cost')
@@ -247,11 +253,7 @@ export function cutSwapReason(
       : counts && !why.includes(' and ')
         ? `${why.slice(0, -1)} and the swap ${counts}.`
         : why;
-  // The row is already titled with the card that leaves.
-  const out = (weaker ? present(weaker) : weakerFromLegacy(cut, outName)).replace(
-    `${outName} isn't on this commander's EDHREC page.`,
-    "Not on this commander's EDHREC page."
-  );
+  const out = weaker ? present(weaker) : weakerFromLegacy(cut, outName);
   return [out, better === fallback ? '' : present(better)].filter(Boolean).join(' ');
 }
 

@@ -640,13 +640,14 @@ export function CoachFeed({
     if (ownedOnly && ofAll > 0) {
       return (
         <div className="coach-feed-note">
+          {/* "Own" means a free copy: a card in another deck is owned, not spare. */}
           <p>
             {ofAll === 1
-              ? "The only suggestion is a card you don't own yet."
-              : `All ${ofAll} suggestions are cards you don't own yet.`}
+              ? 'You have no spare copy of the only suggestion.'
+              : `You have no spare copy of any of the ${ofAll} suggestions.`}
           </p>
           <Button variant="link" onClick={() => onOwnedOnlyChange(false)}>
-            Show cards I don't own
+            Show all suggestions
           </Button>
         </div>
       );

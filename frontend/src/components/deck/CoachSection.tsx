@@ -46,7 +46,8 @@ function rowView(change: Change, ctx: RowCopyContext): RowView {
     const out = change.inName;
     return {
       card: out,
-      reason,
+      // The row is already titled with the card leaving.
+      reason: reason.replace(`${out} isn't on`, 'Not on').replace(`${out} is in `, 'In '),
       // The play rate on a paired row is the replacement's, and the reason says it.
       facts: [
         { text: `Swap in ${change.name}` },
