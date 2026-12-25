@@ -26,6 +26,7 @@ import {
   stackDetailMix,
   printingStubFromEnriched,
 } from '@/lib/collection/edit-card';
+import { holdBindings } from '@/lib/collection/removal-bindings';
 import { copiesToRemove, removalLines } from '@/lib/collection/removal-order';
 import { useCopyClaims } from '@/lib/collection/use-copy-claims';
 import { useCollectionStore } from '@/store/collection';
@@ -286,13 +287,20 @@ export function BinderListView({
     const prevCards = allCards;
     const cardName = editingCard.name;
     const nextCards = buildEditedCards(editingCard, selection, allCards, copyId, claims);
+    const held = holdBindings(useCollectionStore);
     replaceAllCards(nextCards, selection);
+    const putBindingsBack = held();
     pushToast({
       message: `Updated ${cardName}.`,
       tone: 'success',
       actionLabel: 'Undo',
       onAction: () =>
-        replaceAllCards(revertEdit(useCollectionStore.getState().cards, prevCards, nextCards)),
+        putBindingsBack(
+          () =>
+            void replaceAllCards(
+              revertEdit(useCollectionStore.getState().cards, prevCards, nextCards)
+            )
+        ),
     });
     setEditingCard(null);
   };

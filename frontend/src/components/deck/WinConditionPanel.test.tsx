@@ -51,7 +51,8 @@ describe('WinConditionPanel — E125 tag cross-link', () => {
       />
     );
 
-    expect(screen.getByText('No clear win condition detected')).toBeTruthy();
+    // No verdict on a list with no path to state: only the owner's own tag.
+    expect(screen.queryByText(/No clear win condition/)).toBeNull();
     expect(screen.getByText('Tagged by you')).toBeTruthy();
     const toggle = screen.getByRole('button', { name: 'Untag Craterhoof Behemoth as Wincon' });
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
@@ -70,13 +71,6 @@ describe('WinConditionPanel — E125 tag cross-link', () => {
     const toggle = screen.getByRole('button', { name: 'Untag Fireball as Wincon' });
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
     // ...and not duplicated into a separate tagged-only section.
-    expect(screen.queryByText('Tagged by you')).toBeNull();
-  });
-
-  it('none: no engine path and no tags renders only the empty state', () => {
-    render(<WinConditionPanel analysis={analysis()} />);
-
-    expect(screen.getByText('No clear win condition detected')).toBeTruthy();
     expect(screen.queryByText('Tagged by you')).toBeNull();
   });
 
@@ -180,38 +174,5 @@ describe('WinConditionPanel — the clock is kill-categories only', () => {
     // The path itself still renders — only the misleading number is gone.
     expect(screen.getByText('Go wide')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Preview Thassa’s Oracle' })).toBeTruthy();
-  });
-});
-
-// E380: three Sensei's Divining Top loops are complete combos that draw the
-// library and stop. "Add a combo" above them read as if the combos were missed.
-describe('WinConditionPanel — combos that do not end the game', () => {
-  it('says the combos need a payoff instead of asking for a combo', () => {
-    render(<WinConditionPanel analysis={analysis({ loopsWithoutPayoff: 3 })} />);
-    expect(
-      screen.getByText(/^The 3 combos in this deck don't end the game on their own\./)
-    ).toBeTruthy();
-    expect(screen.queryByText(/Add a combo/)).toBeNull();
-  });
-
-  it('keeps the general advice when the deck has no combos', () => {
-    render(<WinConditionPanel analysis={analysis({ loopsWithoutPayoff: 0 })} />);
-    expect(screen.getByText(/Add a combo, a damage plan/)).toBeTruthy();
-  });
-});
-
-// Before the combo match answers, "No clear win condition. Add a combo" was
-// advice to a deck whose win may be the very combo that hadn't been counted.
-describe('WinConditionPanel before combos are counted', () => {
-  it('says the answer waits for the combo check instead of warning', () => {
-    render(<WinConditionPanel analysis={analysis()} combosUncounted />);
-    expect(screen.getByText('Win condition unclear until combos are counted')).toBeTruthy();
-    expect(screen.queryByText('No clear win condition detected')).toBeNull();
-    expect(screen.queryByText(/Add a combo/)).toBeNull();
-  });
-
-  it('keeps the warning once combos are counted', () => {
-    render(<WinConditionPanel analysis={analysis()} />);
-    expect(screen.getByText('No clear win condition detected')).toBeTruthy();
   });
 });

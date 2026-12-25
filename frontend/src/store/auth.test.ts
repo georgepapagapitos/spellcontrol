@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { guestViewOf, SIGN_OUT_FLUSH_WAIT_MS, useAuth } from './auth';
-import { toast } from './toasts';
+import { toast, useToastsStore } from './toasts';
 import { logger } from '@/lib/util/logger';
 import * as authApi from '@/lib/account/auth-api';
 import type { Profile } from '@/lib/account/auth-api';
@@ -991,5 +991,42 @@ describe("a guest's own device does not wait on IndexedDB to become a guest (E11
     expect(outcome).toBe('guest');
     expect(useAuth.getState().status).toBe('guest');
     expect(checkpoint).not.toHaveBeenCalled();
+  });
+});
+
+describe('toast actions do not outlive the account that made them (E1242)', () => {
+  const BOB_USER = { id: 'u2', username: 'bob', role: 'user' as const };
+  const labels = () => useToastsStore.getState().toasts.map((t) => t.actionLabel ?? t.message);
+
+  beforeEach(() => {
+    vi.spyOn(sync, 'stopSyncAndWipeLocal').mockResolvedValue(undefined);
+    useToastsStore.setState({ toasts: [] });
+    useAuth.setState({ user: ALICE_USER, status: 'authed' });
+    for (const actionLabel of ['Undo', 'Make public', 'Reload']) {
+      toast.show({ message: actionLabel, actionLabel, onAction: () => {} });
+    }
+    toast.show({ message: 'Saved.' });
+  });
+
+  it.each([
+    ['session end', () => useAuth.getState().bootstrap()],
+    ['account deletion', () => useAuth.getState().deleteAccount()],
+    [
+      'account switch',
+      () => {
+        vi.spyOn(authApi, 'login').mockResolvedValue(BOB_USER);
+        return useAuth.getState().login('bob', 'pw');
+      },
+    ],
+  ])('%s leaves only Reload and plain notices', async (_name, leave) => {
+    vi.spyOn(authApi, 'deleteAccount').mockResolvedValue(undefined);
+    await leave();
+    expect(labels()).toEqual(['Reload', 'Saved.']);
+  });
+
+  it('keeps them while the same account stays', async () => {
+    vi.spyOn(authApi, 'login').mockResolvedValue(ALICE_USER);
+    await useAuth.getState().login('alice', 'pw');
+    expect(labels()).toHaveLength(4);
   });
 });

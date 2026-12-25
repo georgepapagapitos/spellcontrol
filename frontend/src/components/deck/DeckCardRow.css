@@ -328,6 +328,11 @@
   overflow-wrap: anywhere;
 }
 
+.deck-card-row-reason.is-combo {
+  display: block;
+  overflow: visible;
+}
+
 /* Secondary action (optional) — rendered before the primary action. Outline
    style (not accent-fill) so it reads as a tier-2 control per STYLE_GUIDE
    "secondary action" rule; rect radius, ≥36px touch target on coarse pointers. */

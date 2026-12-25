@@ -32,6 +32,8 @@ interface ToastsState {
     durationMs?: number;
   }): string;
   dismiss(id: string): void;
+  /** The account is leaving: take down every toast whose button could act on it. */
+  dropAccountActions(): void;
   clear(): void;
 }
 
@@ -58,6 +60,10 @@ export const useToastsStore = create<ToastsState>((set) => ({
     return id;
   },
   dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+  // Reload is the one action that belongs to the device, not to an account: the
+  // failed-wipe notice must survive the sign-out that raised it.
+  dropAccountActions: () =>
+    set((s) => ({ toasts: s.toasts.filter((t) => !t.onAction || t.actionLabel === 'Reload') })),
   clear: () => set({ toasts: [] }),
 }));
 

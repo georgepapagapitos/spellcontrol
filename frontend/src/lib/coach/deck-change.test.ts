@@ -670,10 +670,10 @@ describe('fromComboCompletion', () => {
     expect(c.name).toBe('Heliod, Sun-Crowned');
   });
 
-  it('reason names the in-deck partner and the result', () => {
+  it('reason names the in-deck partner and claims no result', () => {
     const c = fromComboCompletion(match, 'Heliod, Sun-Crowned');
     expect(c.reason).toContain('Walking Ballista');
-    expect(c.reason).toContain('infinite damage');
+    expect(c.reason?.toLowerCase()).not.toContain('infinite damage');
   });
 
   it('3-card combo names both partners', () => {

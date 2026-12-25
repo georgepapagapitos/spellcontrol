@@ -182,8 +182,7 @@ export function buildComboCompletionNote(newlyComplete: DetectedCombo[]): string
   if (newlyComplete.length === 0) return undefined;
   return newlyComplete.map((combo) => {
     const cards = combo.cards.join(' + ');
-    const results = combo.results.length > 0 ? combo.results.join(', ') : 'a combo finish';
-    return `${cards}: produces ${results}`;
+    return `${cards}: a Commander Spellbook combo`;
   });
 }
 

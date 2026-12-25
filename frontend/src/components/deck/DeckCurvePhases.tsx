@@ -135,7 +135,7 @@ export function DeckCurvePhases({
   // Fall back to "count" if there's no per-color data to show.
   const effectiveMode: CurveMode = mode === 'color' && hasColorData ? 'color' : 'count';
 
-  // Pacing-aware phase grades — the deck's own curve picks the target band.
+  // Phase counts and pacing targets; the deck's own curve picks the pacing.
   const grading = useMemo(() => gradeCurve(manaCurve), [manaCurve]);
   const phaseTotals = grading.phases;
   const total = grading.total;
@@ -354,22 +354,21 @@ export function DeckCurvePhases({
         </ul>
       )}
 
-      {/* ── Phase rollup with grades ── */}
+      {/* ── Phase rollup: counts, no grade ── */}
       {total > 0 && (
         <div className="deck-curve-phases-grade-head">
-          <span className="deck-curve-phases-grade-head-label">Curve balance by phase</span>
+          <span className="deck-curve-phases-grade-head-label">Curve by phase</span>
           <InfoTip
-            label="curve balance"
+            label="curve phases"
             wide
             text={
               <>
-                <span className="info-tip-lead">What the band means</span>
+                <span className="info-tip-lead">What the phases are</span>
                 <ul className="info-tip-list">
                   <li>
                     <strong>Early</strong> is mana value 0–2, <strong>Mid</strong> 3–4,{' '}
                     <strong>Late</strong> 5+.
                   </li>
-                  <li>The band shows how close each phase is to a healthy Commander curve.</li>
                 </ul>
               </>
             }
@@ -384,13 +383,6 @@ export function DeckCurvePhases({
             <>
               <span className="deck-curve-phases-phase-label">{phase.label}</span>
               <span className="deck-curve-phases-phase-count">{phase.count}</span>
-              <span
-                className={`deck-curve-phases-grade deck-curve-phases-grade-${phase.grade.replace(/ /g, '-')}`}
-                aria-label={`${phase.label}: ${phase.grade}`}
-                role="img"
-              >
-                {phase.grade}
-              </span>
             </>
           );
           return (
@@ -398,7 +390,7 @@ export function DeckCurvePhases({
             // 0–2, Mid under 3–4, Late under 5+), not a tile of its own.
             <li
               key={phase.key}
-              className={`deck-curve-phases-phase deck-curve-phases-phase--${phase.grade.replace(/ /g, '-')}`}
+              className="deck-curve-phases-phase"
               style={{ gridColumn: `span ${phase.cmcs.length}` }}
             >
               {interactive ? (

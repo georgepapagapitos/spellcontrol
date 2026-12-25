@@ -9,7 +9,6 @@ const base: PowerHeroProps = {
   engineLabel: 'Tokens / go-wide',
   engineProducers: 10,
   enginePayoffs: 8,
-  engineLopsided: false,
   comboInDeck: 2,
   comboOneAway: 3,
   comboOwnedMissing: 0,
@@ -156,29 +155,18 @@ describe('PowerHero', () => {
     expect(hasText(/^At least/)).toBe(false);
   });
 
-  it('renders the engine label and a "Balanced engine" verdict with spelled-out counts', () => {
+  it('states the engine as its two counts, with no verdict word', () => {
     renderHero();
     expect(screen.getByText('Tokens / go-wide')).toBeTruthy();
-    expect(screen.getByText('Balanced engine')).toBeTruthy();
     expect(hasText(/10 enablers, 8 payoffs/)).toBe(true);
-    expect(screen.queryByText('Lopsided')).toBeNull();
-  });
-
-  it('shows the lopsided verdict when the engine is lopsided', () => {
-    renderHero({ engineLopsided: true });
-    expect(screen.getByText('Lopsided')).toBeTruthy();
-    expect(screen.queryByText('Balanced engine')).toBeNull();
+    // The counts come from reading card text: not enough to call one lopsided.
+    renderHero({ engineProducers: 27, enginePayoffs: 2 });
+    expect(screen.queryByText(/Lopsided|Balanced engine/)).toBeNull();
   });
 
   it('pluralizes a single enabler/payoff', () => {
     renderHero({ engineProducers: 1, enginePayoffs: 1 });
     expect(hasText(/1 enabler, 1 payoff$/)).toBe(true);
-  });
-
-  it('shows "No dominant engine yet" when there is no engine', () => {
-    renderHero({ engineLabel: undefined });
-    expect(screen.getByText('No dominant engine yet')).toBeTruthy();
-    expect(screen.queryByText('Tokens / go-wide')).toBeNull();
   });
 
   it('shows the combo-loading placeholder and hides the counts while loading', () => {

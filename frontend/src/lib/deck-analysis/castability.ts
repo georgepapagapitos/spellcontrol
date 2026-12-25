@@ -13,6 +13,7 @@ import {
   type ManaSymbol,
   type ManaSimResult,
 } from '@/lib/mana-sim';
+import { couldMakeColor } from './color-makers';
 import { simulateManaDeckSteps } from '@/lib/mana-sim/engine';
 import { unjudgedCost } from './unjudged-cost';
 
@@ -115,6 +116,8 @@ export interface CastabilityReport {
   tightSymbol: ManaSymbol | null;
   /** Colors whose own cards mostly can't be cast for want of them. */
   starved: ManaSymbol[];
+  /** Colors some spell needs and no card could make. Undefined while any card's text is missing: nothing is claimed either way. */
+  unsourced?: ManaSymbol[];
   /** Spells not measured because what you pay for them varies (`unjudgedCost`). */
   leftOut?: number;
 }
@@ -193,18 +196,45 @@ export const CASTABLE_FLOOR = 0.75;
  *  games that had the mana. Ordinary decks stay under a quarter. */
 const STARVED_SHARE = 0.5;
 
+/** A mana symbol as copy: "blue". */
+export function colorWord(symbol: ManaSymbol): string {
+  return { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green', C: 'colorless' }[symbol];
+}
+
+/** Colors a spell needs and no card in the deck could make, by any means. */
+function unsourcedColors(
+  rows: readonly CardCastability[],
+  deck: readonly ScryfallCard[]
+): ManaSymbol[] | undefined {
+  const unread = (c: ScryfallCard) =>
+    !c.type_line || (c.oracle_text == null && !c.card_faces?.some((f) => f.oracle_text != null));
+  if (deck.some(unread)) return undefined;
+  return MANA_SYMBOLS.filter(
+    (symbol) =>
+      symbol !== 'C' &&
+      rows.some((r) => r.cost.includes(`{${symbol}}`)) &&
+      !deck.some((c) => couldMakeColor(c, symbol))
+  );
+}
+
 /** Colors whose own cards are far below their bar, or have no source at all.
- *  Read per color: a deck average hides six blue cards behind sixty red ones. */
+ *  Read per color: a deck average hides six blue cards behind sixty red ones.
+ *  One hard card ({U}{U}{U} on six Islands) is not a short color. */
 function starvedColors(rows: readonly CardCastability[]): ManaSymbol[] {
   return MANA_SYMBOLS.filter((symbol) => {
     let copies = 0;
     let lacked = 0;
+    let struggling = 0;
+    let unsourced = false;
     for (const r of rows) {
       if (symbol === 'C' || !r.cost.includes(`{${symbol}}`)) continue;
       copies += r.copies;
-      lacked += r.copies * (r.shortBy[symbol] ?? 0);
+      const share = r.shortBy[symbol] ?? 0;
+      lacked += r.copies * share;
+      if (share > STARVED_SHARE) struggling++;
+      if (share > 0.99) unsourced = true;
     }
-    return copies > 0 && lacked / copies > STARVED_SHARE;
+    return copies > 0 && lacked / copies > STARVED_SHARE && (struggling > 1 || unsourced);
   });
 }
 
@@ -229,7 +259,7 @@ export function analyzeCastability(
   games = CASTABILITY_GAMES
 ): CastabilityReport {
   const result = evaluateManabase({ commanders, library }, { games, ...DECK_PAGE }, DECK_PAGE);
-  return castabilityReport(result, unjudgedNames(commanders, library));
+  return castabilityReport(result, unjudgedNames(commanders, library), [...commanders, ...library]);
 }
 
 /** Milliseconds of simulation per slice, checked between turns. */
@@ -253,7 +283,10 @@ export async function analyzeCastabilitySliced(
 ): Promise<CastabilityReport | null> {
   const deck = compileManaDeck({ commanders, library }, DECK_PAGE);
   const result = await simulateSliced(deck, { games }, isCancelled);
-  return result && castabilityReport(result, unjudgedNames(commanders, library));
+  return (
+    result &&
+    castabilityReport(result, unjudgedNames(commanders, library), [...commanders, ...library])
+  );
 }
 
 /** One deck-page run in slices; null once cancelled. */
@@ -282,14 +315,39 @@ export function colorMissReader(
 ): (color: string) => Promise<boolean> {
   let short: Promise<Set<string>> | null = null;
   return async (color) => {
-    short ??= analyzeCastabilitySliced(commanders, library, () => false).then((report) =>
-      report ? shortColorSymbols(report) : new Set<string>()
-    );
+    short ??= sharedCastability(commanders, library).then(shortColorSymbols);
     return (await short).has(color);
   };
 }
 
-function castabilityReport(result: ManaSimResult, unjudged: Set<string>): CastabilityReport {
+const CACHED_LISTS = 8;
+const reports = new Map<string, Promise<CastabilityReport>>();
+
+/** One sliced simulation per card list, shared by the checks, the Color panel
+ *  and the Coach, so they read one answer and it is worked out once. */
+export function sharedCastability(
+  commanders: readonly ScryfallCard[],
+  library: readonly ScryfallCard[]
+): Promise<CastabilityReport> {
+  const key = castabilityKey(commanders, library);
+  let report = reports.get(key);
+  if (!report) {
+    if (reports.size >= CACHED_LISTS) reports.delete(reports.keys().next().value as string);
+    report = analyzeCastabilitySliced(
+      commanders,
+      library,
+      () => false
+    ) as Promise<CastabilityReport>;
+    reports.set(key, report);
+  }
+  return report;
+}
+
+function castabilityReport(
+  result: ManaSimResult,
+  unjudged: Set<string>,
+  deck: readonly ScryfallCard[]
+): CastabilityReport {
   const allRows = [
     ...result.commanders.map((r) => ({ r, commander: true })),
     ...result.cards.map((r) => ({ r, commander: false })),
@@ -338,6 +396,10 @@ function castabilityReport(result: ManaSimResult, unjudged: Set<string>): Castab
     // A spell left out still needs its color pips: Treasure Cruise with no blue
     // source is a blue problem whatever its generic cost comes to.
     starved: starvedColors(allRows.map(({ r }) => r)),
+    unsourced: unsourcedColors(
+      allRows.map(({ r }) => r),
+      deck
+    ),
     leftOut: [...unjudged].filter((name) => !measured.has(name)).length,
   };
 }

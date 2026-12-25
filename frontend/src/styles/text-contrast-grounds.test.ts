@@ -202,7 +202,7 @@ describe('no opacity on text that must clear AA', () => {
 
 // `.deck-identity-card-check.is-warn/.is-fail` tint the row with the status
 // backgrounds at 70%; its label, detail and fix link all take --text-primary.
-describe('text on the deck identity warn/fail row tints', () => {
+describe('text on the deck identity fail row tint', () => {
   const tokensCss = read('tokens.css');
   const root = tokensCss; // pick() takes the first match, the :root default
   const light = themesCss.match(/\[data-scheme='light'\]\s*\{([^}]*)\}/)?.[1] ?? '';
@@ -230,10 +230,10 @@ describe('text on the deck identity warn/fail row tints', () => {
       }
     });
   }
-  it('the fix link in a warn/fail row takes the row ink, not --accent', () => {
+  it('the fix link in a failing row takes the row ink, not --accent', () => {
     const css = read('../components/deck/DeckIdentityCard.css');
     expect(css).toMatch(
-      /\.is-warn \.btn-link,\s*\.deck-identity-card-check\.is-fail \.btn-link\s*\{\s*color:\s*var\(--text-primary\)/
+      /\.deck-identity-card-check\.is-fail \.btn-link\s*\{\s*color:\s*var\(--text-primary\)/
     );
   });
 });

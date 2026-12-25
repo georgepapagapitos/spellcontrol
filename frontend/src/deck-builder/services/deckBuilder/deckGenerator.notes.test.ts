@@ -1533,11 +1533,9 @@ describe('buildComboCompletionNote (emergent combo-completion disclosure)', () =
     expect(buildComboCompletionNote([])).toBeUndefined();
   });
 
-  it('returns one row naming the cards and result for a single newly-completed combo', () => {
+  it('returns one row naming the cards of a single newly-completed combo', () => {
     const notes = buildComboCompletionNote([completedCombo()]);
-    expect(notes).toEqual([
-      'Grim Monolith + Rings of Brighthearth: produces Infinite colorless mana',
-    ]);
+    expect(notes).toEqual(['Grim Monolith + Rings of Brighthearth: a Commander Spellbook combo']);
   });
 
   it('returns one row per combo when multiple newly completed', () => {
@@ -1548,14 +1546,14 @@ describe('buildComboCompletionNote (emergent combo-completion disclosure)', () =
     });
     const notes = buildComboCompletionNote([completedCombo(), second]);
     expect(notes).toEqual([
-      'Grim Monolith + Rings of Brighthearth: produces Infinite colorless mana',
-      'Basalt Monolith + Rings of Brighthearth: produces Infinite colorless mana',
+      'Grim Monolith + Rings of Brighthearth: a Commander Spellbook combo',
+      'Basalt Monolith + Rings of Brighthearth: a Commander Spellbook combo',
     ]);
   });
 
-  it('falls back to generic wording when results is empty', () => {
+  it('reads the same when results is empty', () => {
     const notes = buildComboCompletionNote([completedCombo({ results: [] })]);
-    expect(notes).toEqual(['Grim Monolith + Rings of Brighthearth: produces a combo finish']);
+    expect(notes).toEqual(['Grim Monolith + Rings of Brighthearth: a Commander Spellbook combo']);
   });
 
   it('the baseline diff excludes combos already complete at generation start', () => {
@@ -1580,9 +1578,7 @@ describe('buildComboCompletionNote (emergent combo-completion disclosure)', () =
     );
     expect(newlyComplete.map((dc) => dc.comboId)).toEqual(['combo-2']);
     const notes = buildComboCompletionNote(newlyComplete);
-    expect(notes).toEqual([
-      'Basalt Monolith + Rings of Brighthearth: produces Infinite colorless mana',
-    ]);
+    expect(notes).toEqual(['Basalt Monolith + Rings of Brighthearth: a Commander Spellbook combo']);
   });
 });
 

@@ -119,7 +119,11 @@ describe('CoachFeed: a winning combo completion that is also another lane add', 
     render(<CoachFeed {...props(true)} />);
     fireEvent.click(screen.getByRole('button', { name: /Combos/ }));
     expect(screen.getByText('Priest of Titania')).toBeTruthy();
-    expect(screen.getByText(/Completes Staff of Domination/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Commander Spellbook lists a combo with Priest of Titania \+ Staff of Domination/
+      )
+    ).toBeTruthy();
   });
 
   it('shows the card once, at the slot the ramp row earned', () => {

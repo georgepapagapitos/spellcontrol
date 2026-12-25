@@ -6,10 +6,11 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EnrichedCard, MaterializedBinder } from '@/types/index';
+import type { BinderDef, EnrichedCard, MaterializedBinder } from '@/types/index';
 import type { PrintingSelection } from '@/lib/collection/edit-card';
 import { useCollectionStore } from '@/store/collection';
 import { useToastsStore } from '@/store/toasts';
+import { useDecksStore, type Deck } from '@/store/decks';
 
 interface EditStub {
   quantity?: number;
@@ -24,7 +25,13 @@ vi.mock('@/components/collection/CardEditDialog', () => ({
         type="button"
         onClick={() =>
           props.onConfirm({
-            card: { id: 'sf', set: 'tst', set_name: 'Test', collector_number: '1' },
+            card: {
+              id: 'sf',
+              name: 'Sol Ring',
+              set: 'tst',
+              set_name: 'Test',
+              collector_number: '1',
+            },
             finish: 'nonfoil',
             quantity: 1,
           } as unknown as PrintingSelection)
@@ -192,5 +199,77 @@ describe('the collection table', () => {
         .cards.map((c) => c.copyId)
         .sort()
     ).toEqual(['a', 'b', 'late']);
+  });
+});
+
+describe('Undo gives back what a removed copy held (E1242)', () => {
+  const inDeck = {
+    id: 'd',
+    name: 'Deck',
+    color: '#000',
+    format: 'commander',
+    commander: null,
+    partnerCommander: null,
+    commanderAllocatedCopyId: null,
+    partnerCommanderAllocatedCopyId: null,
+    cards: [{ slotId: 's', card: { id: 'sf', name: 'Sol Ring' }, allocatedCopyId: 'a' }],
+    sideboard: [],
+    considering: [],
+  } as unknown as Deck;
+  // The pinned plain 'c' and the deck's 'a' go; the altered 'b' stands in.
+  const copies = [card('a', { notes: 'signed' }), card('b', { altered: true }), card('c')];
+  const pins = {
+    id: 'p',
+    name: 'Pins',
+    position: 0,
+    filterGroups: [],
+    sorts: [],
+    pinnedCopyIds: ['c'],
+    pinnedKeys: ['sf:nonfoil'],
+  } as unknown as BinderDef;
+  const slot = () => useDecksStore.getState().decks[0].cards[0].allocatedCopyId;
+  const pinned = () => useCollectionStore.getState().binders[0].pinnedCopyIds;
+  const undo = () =>
+    useToastsStore.getState().toasts.find((t) => t.actionLabel === 'Undo')!.onAction!();
+
+  beforeEach(() => {
+    useDecksStore.setState({ decks: [inDeck], hydrated: true });
+    useCollectionStore.setState({ cards: copies, binders: [pins] });
+  });
+  afterEach(() => useDecksStore.setState({ decks: [] }));
+
+  it.each<[string, () => React.ReactElement]>([
+    ['the collection table', () => <CardListTable cards={copies} binders={[]} />],
+    [
+      'a binder page',
+      () => (
+        <BinderView
+          binders={[binder]}
+          qtyByCopyId={new Map([['a', 3]])}
+          controls={{ view: 'pages', onViewChange: () => {}, toggles: [] }}
+        />
+      ),
+    ],
+    [
+      'a binder list',
+      () => (
+        <BinderListView
+          binder={binder}
+          qtyByCopyId={new Map([['a', 3]])}
+          density="detail"
+          controls={{ view: 'list', onViewChange: () => {}, toggles: [] }}
+        />
+      ),
+    ],
+  ])('after a smaller quantity in %s', (_name, view) => {
+    show(view());
+    click('edit copy');
+    // Three copies down to one.
+    click('confirm one');
+    expect(useCollectionStore.getState().cards.map((c) => c.copyId)).toEqual(['b']);
+    expect(slot()).toBe('b');
+    undo();
+    expect(slot()).toBe('a');
+    expect(pinned()).toEqual(['c']);
   });
 });
