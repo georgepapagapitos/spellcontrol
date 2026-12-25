@@ -64,8 +64,8 @@ export interface StoredRow {
    * separate base rev that survives the local edit.
    */
   syncedRev?: number;
-  /** Decks: the edit wasn't made on what the device held (deck-base.ts). */
-  forked?: boolean;
+  /** Decks: fingerprints of what an unsent edit was made on (deck-base.ts). */
+  madeOn?: string[];
   /** ms epoch; null on live rows. */
   deletedAt: number | null;
   /** Only set on card rows. */

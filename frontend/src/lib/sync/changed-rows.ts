@@ -4,6 +4,7 @@
  * it under its size ceiling.
  */
 import { baseRevFor } from './card-rows';
+import { madeOn } from './deck-base';
 import type { EntityKind, StoredRow } from './entity-store';
 import { FIELD_GROUPS } from './field-groups';
 import { comparable, sameStoredRow, sameValue, type Candidate } from './held-rows';
@@ -94,10 +95,7 @@ export function changedRow<T>(
   // A card's tombstone is not a confirmed copy: a copy brought back over one is
   // new to the server, and naming it in a printing check gets it refused.
   const syncedRev = elsewhere ? candidate.rev! : baseRevFor(kind === 'card' ? live : existing);
-  // A deck written from a copy this device had already moved past: its base
-  // must never follow this device's other saves.
-  const forked =
-    kind === 'deck' && live !== undefined && (moved || (live.rev <= 0 && live.forked === true));
+  const descent = kind === 'deck' ? madeOn(live, moved ? was : undefined) : [];
   const importId = kind === 'card' && opts.getImportId ? opts.getImportId(r) : undefined;
   const mut = upsertMutation(
     kind,
@@ -113,7 +111,7 @@ export function changedRow<T>(
       data: r,
       rev: 0,
       ...(syncedRev > 0 ? { syncedRev } : {}),
-      ...(forked ? { forked } : {}),
+      ...(descent.length > 0 ? { madeOn: descent } : {}),
       deletedAt: null,
       ...(importId !== undefined ? { importId } : {}),
     },

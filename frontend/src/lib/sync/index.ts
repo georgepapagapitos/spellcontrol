@@ -59,7 +59,7 @@ import {
 } from './partial-pull';
 import { changedRow } from './changed-rows';
 import { batchEnd, buildOutbound, upsertMutation } from './outbound';
-import { ackedDeck, clearSent, pulledDeck, refusedDeck } from './deck-base';
+import { ackedDeck, pulledDeck, refusedDeck } from './deck-base';
 import {
   carryDerived,
   changedSinceHeld,
@@ -638,7 +638,6 @@ async function stopSyncAndWipeLocalInternal(): Promise<void> {
   // before this tab resets those below.
   announceDeviceSession(stamp);
   clearCursor();
-  clearSent();
   // A failed wipe keeps the owner key: a different account signing in next
   // still hits the mismatch wipe, even if the marker could not be written.
   // It keeps an expired session's lock on too.

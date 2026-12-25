@@ -1,38 +1,15 @@
 /**
  * Which server copy a deck edit was made on. The device's row holds an unsent
- * edit and that rev together (`rev: 0`, `syncedRev`), and a save is sent from
- * the row, so the pair can't come apart. These are the only ways a server row
- * may land on it: the base moves up only onto a write of this device's own that
- * the edit was made on (E1240). A `forked` edit, written by a tab that hadn't
- * seen what the device held, was made on none of them.
+ * edit, that rev (`syncedRev`) and the content it was made on (`madeOn`), and a
+ * save is sent from the row, so they can't come apart. These are the only ways
+ * a server row may land on it: the base moves up only onto content the edit was
+ * made on (E1240), which is how this device's own writes are known when they
+ * come back, across reloads and tabs.
  */
 import { baseRevFor } from './card-rows';
 import type { StoredRow } from './entity-store';
 import { sameStoredRow, storedKey } from './held-rows';
 
-/**
- * Saves sent with no answer yet: the server may hold any one of them. A
- * fingerprint each, oldest first, in localStorage so that a reload or another
- * tab still knows its own write when it comes back.
- */
-const KEY = 'spellcontrol:sync:unanswered-decks';
-type Unanswered = Record<string, string[] | undefined>;
-
-function load(): Unanswered {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Unanswered;
-  } catch {
-    return {};
-  }
-}
-function store(id: string, prints: string[]): void {
-  const { [id]: _, ...rest } = load();
-  try {
-    localStorage.setItem(KEY, JSON.stringify(prints.length ? { ...rest, [id]: prints } : rest));
-  } catch {
-    /* full storage: at worst the person is asked about their own write */
-  }
-}
 /** FNV-1a over the content, key order aside. */
 function print(data: unknown): string {
   const text = data && typeof data === 'object' ? storedKey('deck', data) : String(data);
@@ -41,29 +18,29 @@ function print(data: unknown): string {
   return `${text.length}.${(h >>> 0).toString(36)}`;
 }
 
-export function noteSent(id: string, data: unknown): void {
-  // ponytail: the last four per deck; more lost answers in a row ask the person.
-  store(id, [...(load()[id] ?? []).slice(-3), print(data)]);
-}
-export function clearSent(): void {
-  try {
-    localStorage.removeItem(KEY);
-  } catch {
-    /* ignore */
-  }
-}
-/** `data` was accepted: it and whatever went before it are answered. */
-function accepted(id: string, data: unknown): void {
-  const prints = load()[id];
-  if (prints) store(id, prints.slice(prints.lastIndexOf(print(data)) + 1));
+/**
+ * `madeOn` for a save about to replace `live`, oldest first. `apart` is the
+ * copy the tab edited when the device held something else: that save was made
+ * on it alone.
+ */
+export function madeOn(live: StoredRow | undefined, apart: unknown): string[] {
+  if (!live) return [];
+  if (apart !== undefined) return [print(apart)];
+  // ponytail: the last eight; a lost answer older than that asks the person.
+  return [...(unsent(live) ? (live.madeOn ?? []) : []), print(live.data)].slice(-8);
 }
 
 const same = (a: unknown, b: unknown): boolean =>
   !!a && !!b && sameStoredRow('deck', a as object, b as object);
-const wasSent = (id: string, data: unknown) => !!data && !!load()[id]?.includes(print(data));
 /** A live row with an edit the server hasn't confirmed. */
-const unsent = (row: StoredRow | undefined): row is StoredRow =>
+const unsent = (row: StoredRow | undefined): row is StoredRow & { deletedAt: null } =>
   !!row && row.deletedAt == null && row.rev <= 0;
+
+/** The unsent `row`, moved onto `rev` if it was made on `data`. */
+function rebased(row: StoredRow, data: unknown, rev: number): StoredRow | undefined {
+  const at = data ? (row.madeOn?.lastIndexOf(print(data)) ?? -1) : -1;
+  return at < 0 ? undefined : { ...row, syncedRev: rev, madeOn: row.madeOn!.slice(at) };
+}
 
 /** What a pulled deck leaves on the device, or undefined to leave it alone. */
 export function pulledDeck(
@@ -81,29 +58,28 @@ export function pulledDeck(
   // The edit stays as it is: its send will be refused, and the person asked.
   if (incoming.rev <= base || incoming.deletedAt != null) return undefined;
   if (same(existing.data, incoming.data)) return incoming;
-  if (existing.forked) return undefined;
-  if (wasSent(existing.id, incoming.data)) return { ...existing, syncedRev: incoming.rev };
-  // A new deck whose first answer was lost, since changed elsewhere: claim a
-  // rev the server doesn't have, so that it refuses.
-  if (base === 0 && load()[existing.id]) {
-    return { ...existing, syncedRev: Math.max(1, incoming.rev - 1) };
-  }
-  return undefined;
+  const moved = rebased(existing, incoming.data, incoming.rev);
+  if (moved) return moved;
+  // A new deck, since changed elsewhere, has no base to be refused on: claim a
+  // rev the server doesn't have.
+  return base === 0 && existing.madeOn?.length
+    ? { ...existing, syncedRev: Math.max(1, incoming.rev - 1) }
+    : undefined;
 }
 
-/** The server took `sent`, made on `claimed`, at `rev`. */
+/** The server took `sent` at `rev`. */
 export function ackedDeck(
   existing: StoredRow | undefined,
-  sent: { data: unknown; clientRev?: number } | undefined,
+  sent: { data: unknown } | undefined,
   rev: number
 ): StoredRow | undefined {
   if (!existing || existing.deletedAt != null || !sent) return undefined;
-  accepted(existing.id, sent.data);
-  if (same(existing.data, sent.data)) return { ...existing, rev, syncedRev: rev, forked: false };
+  if (same(existing.data, sent.data)) {
+    const { madeOn: _, ...row } = existing;
+    return { ...row, rev, syncedRev: rev };
+  }
   // A newer edit, made on what was just accepted: still to be sent.
-  return unsent(existing) && !existing.forked && baseRevFor(existing) === (sent.clientRev ?? 0)
-    ? { ...existing, syncedRev: rev }
-    : undefined;
+  return unsent(existing) ? rebased(existing, sent.data, rev) : undefined;
 }
 
 export interface Refusal {
@@ -123,16 +99,17 @@ export function refusedDeck(
 ): Refusal {
   const base = baseRevFor(existing);
   const pending = unsent(existing);
-  const ours = wasSent(theirs.id, theirs.data) || same(sent?.data, theirs.data);
-  store(theirs.id, []);
-  if (ours && pending && !existing.forked && !same(existing.data, theirs.data)) {
-    return { write: { ...existing, syncedRev: theirs.rev }, resend: true };
+  // The server already holds what was sent: an answer that never arrived.
+  const landed = same(sent?.data, theirs.data);
+  if (pending && !same(existing.data, theirs.data)) {
+    const moved = rebased(existing, theirs.data, theirs.rev);
+    if (moved) return { write: moved, resend: true };
   }
   // Nothing newer to adopt: an edit made on the server's copy is kept.
   const write = base < theirs.rev || (!pending && base === theirs.rev) ? theirs : undefined;
   // Deleted here meanwhile: the delete goes next, and there is nothing to ask.
-  if ((ours && !existing?.forked) || !existing) return { write };
+  if (!existing) return { write };
   // The row is the latest edit, unless it is no longer the one behind the clash.
-  const mine = pending && base < theirs.rev ? existing.data : sent?.data;
+  const mine = pending && base < theirs.rev ? existing.data : landed ? undefined : sent?.data;
   return same(mine, theirs.data) ? { write } : { write, mine };
 }

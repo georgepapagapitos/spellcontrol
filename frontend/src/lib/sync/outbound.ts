@@ -4,7 +4,6 @@
  */
 import type { SyncCardGroupCheck, SyncDeletion, SyncUpsert } from '@/lib/account/auth-api';
 import { baseRevFor, cardGroupIdentity, cardGroupKeyStr } from './card-rows';
-import { noteSent } from './deck-base';
 import * as estore from './entity-store';
 import type { EntityKind } from './entity-store';
 import type * as queue from './mutation-queue';
@@ -133,7 +132,6 @@ export async function buildOutbound(
           const rev = baseRevFor(row);
           if (rev > 0) upsert.clientRev = rev;
         }
-        noteSent(m.id, upsert.data);
       }
       if (m.kind === 'card' && m.cardGroup) {
         candidateGroups.set(cardGroupKeyStr(m.cardGroup), m.cardGroup);
