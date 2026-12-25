@@ -255,6 +255,15 @@ export function clearHeld(): void {
 }
 
 const queues = new Map<EntityKind, Promise<void>>();
+let turns = 0;
+
+/** Settles once no save, started before or during the wait, is still writing. */
+export async function savesSettled(): Promise<void> {
+  for (let seen = -1; seen !== turns;) {
+    seen = turns;
+    await Promise.all(queues.values());
+  }
+}
 
 /**
  * One save of a kind reads and writes IndexedDB at a time, in the order made:
@@ -265,6 +274,7 @@ const queues = new Map<EntityKind, Promise<void>>();
 export async function takeSaveTurn(kind: EntityKind): Promise<() => void> {
   const before = queues.get(kind);
   let done = () => {};
+  turns++;
   queues.set(kind, new Promise<void>((resolve) => (done = resolve)));
   await before;
   return done;
