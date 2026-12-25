@@ -146,6 +146,8 @@ export function makesMana(card: ScryfallCard): boolean {
   if (isLand(r)) return false;
   const text = r.all;
   if (MANA_ABILITY.test(text) || MANA_TRIGGER.test(text)) return true;
+  if (/\bsacrifice a land\b/.test(text) && /\bsearch your library for a land card\b/.test(text))
+    return false;
   if (/\b(?:instant|sorcery)\b/.test(r.type) && MANA_SPELL.test(text)) return true;
   for (const s of sentences(text)) {
     if (/\bwould create\b/.test(s)) continue;
@@ -303,9 +305,11 @@ export function answersOf(card: ScryfallCard): Answers {
     for (const m of s.matchAll(
       /\breturns? (?:(?:up to )?(?:one|two|three|four|five|six|x) )?(?:up to \w+ )?(?:another )?(?:other )?(target|all|each) ([^.;]*?) to (?:its|their) owners?'?s? hands?/g
     )) {
-      if (NOT_THEIRS.test(m[2])) continue;
+      const object = m[2].replace(/^spell or /, '');
+      if (object !== m[2]) single.add('stack');
+      if (NOT_THEIRS.test(object)) continue;
       const many = m[1] !== 'target' || overload;
-      add(many ? mass : single, typesIn(m[2]));
+      add(many ? mass : single, typesIn(object));
     }
     // Taking it for good.
     const steal = /\bgains? control of (?:up to \w+ )?target ([^.;]*)/.exec(s);
@@ -512,7 +516,7 @@ export const takesExtraTurn = (card: ScryfallCard): boolean =>
 /** Anything that might take lands from the table: "no mass land denial" is not
  *  said over one of these. */
 export const mightDenyLands = (card: ScryfallCard): boolean =>
-  /\b(?:destroys?|exiles?|returns?|sacrifices?)\b[^.]*?\b(?:all|each|every|half)\b[^.]*?\blands?\b|\blands?\b[^.]*?\b(?:don't|can't|doesn't) untap\b|\bnonbasic lands are\b|\b(?:each|all) lands?\b[^.]*?\b(?:is|are|becomes?)\b/.test(
+  /\b(?:destroys?|exiles?|returns?|sacrifices?)\b[^.]*?\b(?:all|each|every|half)\b[^.]*?\blands?\b|\blands?\b[^.]*?\b(?:don't|can't|doesn't) untap\b|\bnonbasic lands are\b|\b(?:each|all) lands?\b[^.]*?\b(?:is|are|becomes?)\b(?![^.]*\bin addition to\b)/.test(
     read(card).all
   );
 
