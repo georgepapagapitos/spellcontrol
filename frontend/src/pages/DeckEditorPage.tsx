@@ -490,6 +490,7 @@ function DeckEditor({ deck }: { deck: Deck }) {
           stated: statedBracket(deck),
           estimate: estimatedBracket(deck),
           missesCombos: bracketAnalysis.missesCombos,
+          restating: bracketAnalysis.combosStale,
         });
   // Power + Coach are Commander-only (deckViewTabs says why).
   const viewTabs = deckViewTabs(hasCommanderFormat);
@@ -510,7 +511,7 @@ function DeckEditor({ deck }: { deck: Deck }) {
         art={heroArt}
         formatConfig={formatConfig}
         heroTotals={heroTotals}
-        bracketValue={bracketValue}
+        bracketValue={heroBracket && bracketValue}
         heroBracket={heroBracket}
         commanderColorIdentity={commanderColorIdentity}
         renaming={renaming}

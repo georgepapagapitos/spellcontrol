@@ -569,6 +569,12 @@
   padding-top: var(--space-2);
 }
 
+/* The odds note and the other small lines wrap; the list view clips them. */
+.deck-combos-line-body .deck-combos-row-meta {
+  white-space: normal;
+  overflow: visible;
+}
+
 .deck-combos-line .deck-combos-add {
   align-self: flex-start;
 }

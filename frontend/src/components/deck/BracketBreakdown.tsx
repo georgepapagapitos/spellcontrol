@@ -298,7 +298,7 @@ function judgmentFor(
           bracket: 3,
           // Sol Ring is exempt from fast mana (a precon staple), but a player
           // who sees it in the list would read "no fast mana" as a mistake.
-          why: `The list has ${counted(breakdown.tutorCount, 'tutor', 'no tutors')} and ${counted(
+          why: `The estimate counts ${counted(breakdown.tutorCount, 'tutor', 'no tutors')} and ${counted(
             breakdown.fastManaCount,
             'mana accelerant',
             'no mana acceleration'
@@ -377,6 +377,8 @@ export function BracketBreakdown({
   hideNotice?: boolean;
 }): JSX.Element {
   const { breakdown, hardFloors, bracket } = estimation;
+  // Sol Ring is left out of the estimate's fast mana (a precon staple): say so.
+  const besidesSolRing = deckCardsByName?.has('Sol Ring') ? ' besides Sol Ring' : '';
 
   // Bracket 2 when nothing fires: the estimator never infers Exhibition.
   const floor = floorOf(hardFloors);
@@ -564,33 +566,25 @@ export function BracketBreakdown({
       <div className="bracket-breakdown-section">
         <h4 className="bracket-breakdown-heading">What else it looks at</h4>
         <ul className="list-stack list-stack--tight bracket-breakdown-signals">
+          {/* The estimate's own two lists, named as such: its tutor rule is
+              narrower than the Tutors count above, so no second number. */}
           <li>
             <span className="bracket-breakdown-signal-name">
-              {counted(breakdown.fastManaCount, 'fast mana card', 'No fast mana')}
+              {breakdown.fastManaCount === 0
+                ? `No fast mana${besidesSolRing}`
+                : `Fast mana${besidesSolRing}`}
             </span>
             <CardChips names={breakdown.fastManaNames} deckCardsByName={deckCardsByName} />
           </li>
-          <li>
-            <span className="bracket-breakdown-signal-name">
-              {counted(breakdown.tutorCount, 'tutor', 'No tutors')}
-            </span>
-            <CardChips names={breakdown.tutorNames} deckCardsByName={deckCardsByName} />
-          </li>
+          {breakdown.tutorNames.length > 0 && (
+            <li>
+              <span className="bracket-breakdown-signal-name">Tutors the estimate counts</span>
+              <CardChips names={breakdown.tutorNames} deckCardsByName={deckCardsByName} />
+            </li>
+          )}
           <li>
             <span className="bracket-breakdown-signal-name">
               Average mana value {breakdown.averageCmc.toFixed(2)}
-            </span>
-          </li>
-          <li>
-            <span className="bracket-breakdown-signal-name">
-              {counted(
-                breakdown.interactionCount,
-                'removal spell, counterspell or board wipe',
-                'No removal, counterspells or board wipes'
-              ).replace(
-                'spell, counterspell or board wipes',
-                'spells, counterspells and board wipes'
-              )}
             </span>
           </li>
         </ul>

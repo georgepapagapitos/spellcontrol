@@ -2,7 +2,7 @@ import { useMemo, type JSX } from 'react';
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { WinConditionAnalysis } from '@/deck-builder/services/winConditions/types';
 import { getCardImageUrl } from '@/deck-builder/services/scryfall/client';
-import { howItWins, type Voice } from '@/lib/deck-analysis/power-words';
+import { howItWins, type Gear } from '@/lib/deck-analysis/power-words';
 import { gluePhrases } from '@/lib/util/glue-phrases';
 import { CardThumb } from '@/components/card/CardThumb';
 import { useCardCarousel } from './useCardCarousel';
@@ -16,13 +16,13 @@ export function PowerPlays({
   win,
   name,
   cardsByName,
-  voice,
+  gear,
 }: {
   win: WinConditionAnalysis | undefined;
   /** A name only where the cards support one ("Elves"), else null. */
   name: string | null;
   cardsByName: ReadonlyMap<string, ScryfallCard>;
-  voice: Voice;
+  gear: Gear;
 }): JSX.Element | null {
   const carousel = useCardCarousel('How it plays');
   const evidence = useMemo(() => {
@@ -30,7 +30,7 @@ export function PowerPlays({
     const names = win.primary ? win.primary.evidence : win.secondary.flatMap((w) => w.evidence);
     return [...new Set(names)].filter((n) => cardsByName.has(n)).slice(0, 8);
   }, [win, cardsByName]);
-  const sentence = howItWins(win, voice);
+  const sentence = howItWins(win, gear);
   if (!sentence) return null;
   const entries = evidence.map((n) => ({
     name: n,

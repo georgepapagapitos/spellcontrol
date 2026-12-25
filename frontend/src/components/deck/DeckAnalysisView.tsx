@@ -26,7 +26,6 @@ import { DeckTypeBreakdown } from './DeckTypeBreakdown';
 import { SaltiestPanel } from './SaltiestPanel';
 import { DeckIdentityCard } from './DeckIdentityCard';
 import { PowerTab } from './PowerTab';
-import type { SynergyAxisView } from '@/deck-builder/services/synergy/analysis';
 import type { WinConditionAnalysis } from '@/deck-builder/services/winConditions/types';
 import { type DeckManaData } from '@/lib/deck-analysis/deck-mana-types';
 import type { AnalysisTabId } from '@/lib/deck-analysis/deck-view';
@@ -55,17 +54,14 @@ export function DeckAnalysisView({
   speedPath,
   archetypeOverride,
   onSetArchetypeOverride,
-  roleCounts,
   buildReport,
   averageSalt,
   saltiestCards,
   edhrecNumDecks,
   combosSlot,
   coachFeedSlot,
-  engineSlot,
   winConditionSlot,
   winConditions,
-  engineAxes,
   statedBeforeUpdate,
   combosError,
   onRetryCombos,
@@ -137,11 +133,9 @@ export function DeckAnalysisView({
   combosSlot?: React.ReactNode;
   /** CoachFeed slot — replaces improveSlot/nextBestMoveSlot/costSlot/bracketFitSlot. */
   coachFeedSlot?: React.ReactNode;
-  engineSlot?: React.ReactNode;
   winConditionSlot?: React.ReactNode;
   /** The detector's paths and the synergy axes, for the Power tab's own words. */
   winConditions?: WinConditionAnalysis;
-  engineAxes?: readonly SynergyAxisView[];
   statedBeforeUpdate?: boolean;
   combosError?: string | null;
   onRetryCombos?: () => void;
@@ -239,6 +233,7 @@ export function DeckAnalysisView({
             className={`deck-analysis-slot ${panelCascadeClass(0, cascade.animating) ?? ''}`.trim()}
           >
             <DeckIdentityCard
+              identity={identity}
               commander={commander ?? null}
               partnerCommander={partnerCommander}
               format={format}
@@ -246,7 +241,6 @@ export function DeckAnalysisView({
               winCategory={winCategory}
               validation={validation}
               edhrecNumDecks={edhrecNumDecks ?? null}
-              identity={identity}
               archetypeOverride={archetypeOverride}
               onSetArchetypeOverride={onSetArchetypeOverride}
               onNavigate={onNavigateToTune}
@@ -347,7 +341,6 @@ export function DeckAnalysisView({
           cards={supportCards}
           deckCardsByName={deckCardsByName ?? NO_CARDS}
           colorIdentity={supportIdentity}
-          identity={identity}
           analysisState={analysisState}
           onRetryAnalysis={onRetryAnalysis}
           onChooseCommander={onChooseCommander}
@@ -367,10 +360,7 @@ export function DeckAnalysisView({
           tableReadSummary={tableReadSummary}
           winConditions={winConditions}
           winConditionSlot={winConditionSlot}
-          engineAxes={engineAxes}
-          engineSlot={engineSlot}
           combosSlot={combosSlot}
-          roleCounts={roleCounts}
           archetypeOverride={archetypeOverride}
           buildReport={buildReport}
         />

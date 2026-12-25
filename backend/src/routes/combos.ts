@@ -3,7 +3,7 @@ import { errorMessage } from '../error-utils';
 import { createHash } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import { testAwareLimiter } from '../route-utils';
-import { asc, desc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import { requireAuth, requireAdmin } from '../auth';
 import { getDb } from '../db';
 import { combos, comboCards, comboIngestRuns } from '../db/schema';
@@ -179,9 +179,11 @@ export async function loadRelevantCombos(oracleIds: string[]): Promise<ComboInpu
  * not downloaded the dataset, so most answers are exact and must read that way).
  */
 export async function loadRelevantCombosWithMeta(
-  oracleIds: string[]
+  oracleIds: string[],
+  /** Also seed one-named-card combos from these (owned cards, not in the deck). */
+  oneCardIds: string[] = []
 ): Promise<{ combos: ComboInput[]; truncated: boolean }> {
-  if (oracleIds.length === 0) return { combos: [], truncated: false };
+  if (oracleIds.length === 0 && oneCardIds.length === 0) return { combos: [], truncated: false };
   const db = getDb();
 
   // Hops 1 and 2 in ONE statement: the candidate combo ids stay a subquery, never
@@ -202,6 +204,21 @@ export async function loadRelevantCombosWithMeta(
     .limit(MAX_CANDIDATE_COMBOS + 1);
   const truncated = fetched.length > MAX_CANDIDATE_COMBOS;
   const comboRows = truncated ? fetched.slice(0, MAX_CANDIDATE_COMBOS) : fetched;
+  // Fetched apart, so they can never push the deck's own combos past the cap.
+  if (oneCardIds.length > 0) {
+    const owned = db
+      .select({ comboId: comboCards.comboId })
+      .from(comboCards)
+      .where(inArray(comboCards.oracleId, oneCardIds));
+    const have = new Set(comboRows.map((r) => r.id));
+    const extra = await db
+      .select()
+      .from(combos)
+      .where(and(eq(combos.cardCount, 1), inArray(combos.id, owned)))
+      .orderBy(desc(combos.popularity), asc(combos.id))
+      .limit(MAX_CANDIDATE_COMBOS);
+    comboRows.push(...extra.filter((r) => !have.has(r.id)));
+  }
   if (comboRows.length === 0) return { combos: [], truncated: false };
   const ids = comboRows.map((r) => r.id);
 
@@ -278,9 +295,14 @@ combosRouter.post('/match', matchLimiter, async (req: Request, res: Response) =>
   // With a deck, `matchCombos` buckets on the deck alone, so only its cards
   // seed the candidates: seeding the collection too let other combos push the
   // deck's own past the cap. Without one, the collection is the subject.
+  // One exception: a combo naming a single card (the rest a kind of card) is
+  // one card away when that card is only owned.
   const seedIds = deckOracleIds ?? ownedOracleIds;
 
-  const { combos: relevant, truncated } = await loadRelevantCombosWithMeta(seedIds);
+  const { combos: relevant, truncated } = await loadRelevantCombosWithMeta(
+    seedIds,
+    deckOracleIds ? ownedOracleIds : []
+  );
   // An empty dataset (never ingested) is not "no combos": say so, and don't
   // cache it. A 200, so a fresh install logs no failed request.
   if (relevant.length === 0 && seedIds.length > 0 && !(await hasComboData())) {

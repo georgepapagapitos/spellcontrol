@@ -267,9 +267,6 @@ vi.mock('../components/deck/CoachFeed', () => ({
 vi.mock('../components/deck/DeckSizePrompt', () => ({
   DeckSizePrompt: () => <div />,
 }));
-vi.mock('../components/deck/EnginePanel', () => ({
-  EnginePanel: () => <div />,
-}));
 vi.mock('../components/deck/WinConditionPanel', () => ({
   WinConditionPanel: () => <div />,
 }));

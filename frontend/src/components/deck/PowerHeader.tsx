@@ -1,4 +1,4 @@
-import { Fragment, useState, type JSX } from 'react';
+import { Fragment, useMemo, useState, type JSX } from 'react';
 import { Share2 } from 'lucide-react';
 import {
   bracketBorderline,
@@ -11,6 +11,7 @@ import {
   bracketPodParts,
   type PodCombo,
   type PodFact,
+  readWide,
 } from '@/lib/deck-analysis/bracket-pod-line';
 import { formatBracketLabel, readsAsFloor } from '@/lib/deck-analysis/format-bracket-label';
 import { borderlineSentence, raisedBecause, type Voice } from '@/lib/deck-analysis/power-words';
@@ -168,6 +169,10 @@ export function PowerHeader({
   voice,
   unfinished,
 }: PowerHeaderProps): JSX.Element | null {
+  const read = useMemo(
+    () => estimation && readWide(estimation, deckCardsByName.values()),
+    [estimation, deckCardsByName]
+  );
   const shown = stated ?? estimation?.bracket ?? null;
   if (shown == null && !pending) return null;
 
@@ -223,9 +228,9 @@ export function PowerHeader({
           Set before the December 2026 update. Bracket{'\u00A0'}4 then is Bracket{'\u00A0'}5 now.
         </p>
       )}
-      {estimation && (
+      {read && (
         <PodFacts
-          estimation={estimation}
+          estimation={read}
           combos={floorOnly ? undefined : podCombos}
           unchecked={floorOnly}
           cardsByName={deckCardsByName}
@@ -255,7 +260,7 @@ export function PowerHeader({
               onClick={() =>
                 void share(
                   bracketPodLine(
-                    estimation,
+                    read!,
                     stated,
                     borderline ? bracketBorderline(estimation) : null,
                     floorOnly ? undefined : podCombos,

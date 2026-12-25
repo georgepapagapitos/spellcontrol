@@ -69,34 +69,11 @@ describe('touch targets do not overlap each other', () => {
     for (const f of [
       'components/home/HomeCard.css',
       'pages/HomePage.css',
-      'components/deck/EnginePanel.css',
       'styles/collection.css',
     ]) {
       expect(read(f).length, `${f} read empty`).toBeGreaterThan(200);
     }
   });
-
-  // ── The negative-margin idiom, per fixed rule ────────────────────────────
-  const stackedRows: [string, string][] = [['components/deck/EnginePanel.css', '.engine-axis-btn']];
-
-  for (const [file, selector] of stackedRows) {
-    it(`${selector} bleeds over its container on the inline axis only`, () => {
-      const body = ruleBody(read(file), selector);
-      expect(body, `${selector} not found in ${file}`).toBeTruthy();
-      expect(
-        body!,
-        `${selector} is a stacked row. A negative margin on the BLOCK axis ` +
-          'overlaps the row above and below, the row painted later wins the ' +
-          'strip, and the tap opens the wrong item — measured, not inferred.'
-      ).toMatch(/margin-inline:/);
-      const shorthand = body!.match(/(?:^|\n)\s*margin:\s*([^;]+);/);
-      expect(
-        shorthand && /-/.test(shorthand[1]),
-        `${selector} declares a negative \`margin\` shorthand again: ` +
-          `"${shorthand?.[1]}". Use margin-inline.`
-      ).toBeFalsy();
-    });
-  }
 
   it('no other stacked row grows the same idiom', () => {
     // The two rails were written from each other, so the third copy is the

@@ -43,8 +43,19 @@ vi.mock('@/deck-builder/services/tagger/client', () => ({
   getCardDrawSubtype: () => null,
 }));
 
+const TEXT: Record<string, string> = {
+  Cultivate:
+    'Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.',
+  'Mulldrifter Stand-in': 'Flying\nWhen this creature enters, draw two cards.',
+  'Swords to Plowshares': 'Exile target creature. Its controller gains life equal to its power.',
+  'Evolving Wilds':
+    '{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.',
+  'Path to Exile': 'Exile target creature.',
+};
+
 function card(name: string, type_line: string): ScryfallCard {
   return {
+    oracle_text: TEXT[name],
     id: `id-${name}`,
     oracle_id: `oracle-${name}`,
     name,
@@ -104,7 +115,7 @@ describe('DeckDisplay role counts: one number per role', () => {
     localStorage.setItem('mtg-decks-view-mode', 'list');
   });
 
-  it('chips count the mainboard once per card: no lands, no sideboard, no second role', () => {
+  it('chips count the mainboard by each role rule: no sideboard, no fetch land as draw', () => {
     const { container } = renderDeck();
     expect(chipCounts(container)).toEqual({ Ramp: '1', Removal: '1', 'Card advantage': '1' });
   });
@@ -146,7 +157,7 @@ describe('DeckDisplay role counts: one number per role', () => {
     const lit = deckRows
       .filter((r) => !r.classList.contains('is-role-dimmed'))
       .map((r) => r.getAttribute('data-peek-name'));
-    // The multi-role card is counted under draw, so it stays dimmed here.
+    // The card that only draws stays dimmed here.
     expect(lit).toEqual(['Swords to Plowshares']);
     // The chip counts the deck, so the lens leaves "Not in the deck" alone:
     // the sideboard's Path to Exile is neither counted nor dimmed.

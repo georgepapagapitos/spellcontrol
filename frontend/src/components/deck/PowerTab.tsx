@@ -1,22 +1,17 @@
 import './PowerTab.css';
-import { cloneElement, isValidElement, useMemo, type JSX, type ReactNode } from 'react';
+import { useMemo, type JSX, type ReactNode } from 'react';
 import type { Archetype, DeckFormat, ScryfallCard } from '@/deck-builder/types';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import type { BracketEstimation } from '@/deck-builder/services/deckBuilder/bracketEstimator';
-import {
-  resolveAutoArchetype,
-  type DeckIdentity,
-} from '@/deck-builder/services/deckBuilder/deckIdentity';
+import { resolveAutoArchetype } from '@/deck-builder/services/deckBuilder/deckIdentity';
 import { archetypeWord } from '@/deck-builder/services/deckBuilder/archetypeChecks';
-import { countedRoleOf } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
-import type { SynergyAxisView } from '@/deck-builder/services/synergy/analysis';
+import { drawsCards, makesMana, removesOne, wipesBoard } from '@/lib/deck-analysis/card-jobs';
 import type { WinConditionAnalysis } from '@/deck-builder/services/winConditions/types';
 import type { BuildReport } from '@/deck-builder/types';
 import type { PodCombo } from '@/lib/deck-analysis/bracket-pod-line';
 import { sharedCreatureType } from '@/lib/deck-analysis/shared-creature-type';
-import { howItWins, plainAxisLabel, type Voice } from '@/lib/deck-analysis/power-words';
+import type { Voice } from '@/lib/deck-analysis/power-words';
 import { formatChance, roleOdds, type OddsRole } from '@/lib/deck-analysis/role-odds';
-import { ARCHETYPE_LABEL } from '@/deck-builder/services/deckBuilder/strategyVocabulary';
 import type { ClockCard } from '@/lib/mana-sim/opening-hand-sim';
 import type { SpeedPath } from '@/lib/mana-sim/speed-path';
 import { EmptyState } from '@/components/shared/EmptyState';
@@ -40,13 +35,6 @@ const ODDS_LABEL: Record<OddsRole, string> = {
   boardwipe: 'Board wipes',
 };
 
-/** Names that say nothing about a plan, or that a creature type says better. */
-const UNNAMED = new Set([
-  ARCHETYPE_LABEL.tribal,
-  ARCHETYPE_LABEL.goodstuff,
-  ARCHETYPE_LABEL.midrange,
-]);
-
 export interface PowerTabProps {
   format: string;
   readOnly: boolean;
@@ -55,7 +43,6 @@ export interface PowerTabProps {
   cards: readonly ScryfallCard[];
   deckCardsByName: ReadonlyMap<string, ScryfallCard>;
   colorIdentity: readonly string[];
-  identity: DeckIdentity | null;
   analysisState: 'pending' | 'ready' | 'error';
   onRetryAnalysis?: () => void;
   onChooseCommander?: () => void;
@@ -75,10 +62,7 @@ export interface PowerTabProps {
   tableReadSummary?: ReactNode;
   winConditions?: WinConditionAnalysis;
   winConditionSlot?: ReactNode;
-  engineAxes?: readonly SynergyAxisView[];
-  engineSlot?: ReactNode;
   combosSlot?: ReactNode;
-  roleCounts?: Record<string, number>;
   archetypeOverride?: Archetype | null;
   buildReport?: BuildReport;
 }
@@ -96,23 +80,24 @@ export function PowerTab(props: PowerTabProps): JSX.Element {
     cards,
     deckCardsByName,
     colorIdentity,
-    identity,
     analysisState,
     bracketEstimation,
     bracketOverride = null,
-    roleCounts,
     winConditions,
-    engineAxes,
   } = props;
   const voice: Voice = readOnly ? 'reader' : 'owner';
   const config = DECK_FORMAT_CONFIGS[format as DeckFormat];
   const noCommander = !!config?.hasCommander && commandZone.length === 0;
 
   const tribe = useMemo(() => sharedCreatureType(commandZone, cards), [commandZone, cards]);
-  const label = identity?.archetypeLabel;
-  const name = tribe ?? (label && !UNNAMED.has(label) ? label : null);
-  // The name heads "How it plays", which is there only with something to say.
-  const heading = howItWins(winConditions, voice) ? name : null;
+  const gear = useMemo(() => {
+    const of = (sub: RegExp) =>
+      cards.filter((c) => sub.test((c.type_line ?? '').split(' // ')[0])).length;
+    return { equipment: of(/\bEquipment\b/), auras: of(/\bAura\b/) };
+  }, [cards]);
+  // Only what can be checked: the shared creature type, or the plain word for
+  // a way to win already stated (deck-building archetype labels are guesses).
+  const name = tribe ?? (winConditions?.primary?.category === 'aristocrats' ? 'Sacrifice' : null);
 
   const archetype = useMemo(
     () =>
@@ -127,28 +112,19 @@ export function PowerTab(props: PowerTabProps): JSX.Element {
   const checks = useArchetypeChecks(cards, commandZone, archetype);
 
   const odds = useMemo(() => {
-    const cheapRamp = cards.filter((c) => countedRoleOf(c) === 'ramp' && (c.cmc ?? 0) <= 2).length;
+    const n = (test: (c: ScryfallCard) => boolean) => cards.filter(test).length;
+    // The same rules as the counts above.
     const rows: Array<[OddsRole, number]> = [
-      ['ramp', cheapRamp],
-      ['removal', roleCounts?.removal ?? roleCounts?.singleRemoval ?? 0],
-      ['cardDraw', roleCounts?.cardDraw ?? roleCounts?.cardAdvantage ?? 0],
-      ['boardwipe', roleCounts?.boardwipe ?? roleCounts?.boardWipes ?? 0],
+      ['ramp', n((c) => makesMana(c) && (c.cmc ?? 0) <= 2)],
+      ['removal', n(removesOne)],
+      ['cardDraw', n(drawsCards)],
+      ['boardwipe', n(wipesBoard)],
     ];
-    return rows.flatMap(([role, n]) => {
-      const o = roleOdds(role, n, cards.length);
+    return rows.flatMap(([role, count]) => {
+      const o = roleOdds(role, count, cards.length);
       return o ? [{ role, ...o }] : [];
     });
-  }, [cards, roleCounts]);
-
-  // Every theme but the one the heading already names.
-  const otherThemes = (engineAxes ?? [])
-    .filter((a) => a.producers + a.payoffs > 0)
-    .map((a) => plainAxisLabel(a, tribe))
-    .filter((l) => l !== heading);
-  const themeSummary =
-    otherThemes.length > 2
-      ? `${otherThemes.slice(0, 2).join(', ')}, ${otherThemes.length - 2} more`
-      : otherThemes.join(', ');
+  }, [cards]);
 
   if (cards.length === 0) {
     return (
@@ -210,7 +186,7 @@ export function PowerTab(props: PowerTabProps): JSX.Element {
             unfinished={unfinished}
           />
         )}
-        <PowerPlays win={winConditions} name={name} cardsByName={deckCardsByName} voice={voice} />
+        <PowerPlays win={winConditions} name={name} cardsByName={deckCardsByName} gear={gear} />
       </div>
 
       {props.combosSlot && (
@@ -222,12 +198,7 @@ export function PowerTab(props: PowerTabProps): JSX.Element {
         </section>
       )}
 
-      <PowerCounts
-        cards={cards}
-        colorIdentity={colorIdentity}
-        roleCounts={roleCounts}
-        readOnly={readOnly}
-      />
+      <PowerCounts cards={cards} colorIdentity={colorIdentity} readOnly={readOnly} />
 
       <div className="power-folds">
         {bracketEstimation && (
@@ -265,11 +236,6 @@ export function PowerTab(props: PowerTabProps): JSX.Element {
         )}
         {props.winConditionSlot && (
           <PowerFold title="Ways to win">{props.winConditionSlot}</PowerFold>
-        )}
-        {otherThemes.length > 0 && isValidElement(props.engineSlot) && (
-          <PowerFold title="Other themes in the deck" summary={themeSummary}>
-            {cloneElement(props.engineSlot, { tribe, omit: heading } as object)}
-          </PowerFold>
         )}
         {checks.length > 0 && archetype && (
           <PowerFold title={`${archetypeWord(archetype)} checks`}>

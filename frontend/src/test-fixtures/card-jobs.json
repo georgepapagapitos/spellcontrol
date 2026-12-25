@@ -1,0 +1,583 @@
+{
+  "Goblin Recruiter": {
+    "name": "Goblin Recruiter",
+    "type_line": "Creature — Goblin",
+    "oracle_text": "When this creature enters, search your library for any number of Goblin cards, reveal them, then shuffle and put those cards on top in any order.",
+    "keywords": [],
+    "cmc": 2
+  },
+  "Finale of Devastation": {
+    "name": "Finale of Devastation",
+    "type_line": "Sorcery",
+    "oracle_text": "Search your library and/or graveyard for a creature card with mana value X or less and put it onto the battlefield. If you search your library this way, shuffle. If X is 10 or more, creatures you control get +X/+X and gain haste until end of turn.",
+    "keywords": [],
+    "cmc": 2
+  },
+  "Enlightened Tutor": {
+    "name": "Enlightened Tutor",
+    "type_line": "Instant",
+    "oracle_text": "Search your library for an artifact or enchantment card, reveal it, then shuffle and put that card on top.",
+    "keywords": [],
+    "cmc": 1
+  },
+  "Chord of Calling": {
+    "name": "Chord of Calling",
+    "type_line": "Instant",
+    "oracle_text": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nSearch your library for a creature card with mana value X or less, put it onto the battlefield, then shuffle.",
+    "keywords": ["Convoke"],
+    "cmc": 3
+  },
+  "Crop Rotation": {
+    "name": "Crop Rotation",
+    "type_line": "Instant",
+    "oracle_text": "As an additional cost to cast this spell, sacrifice a land.\nSearch your library for a land card, put that card onto the battlefield, then shuffle.",
+    "keywords": [],
+    "cmc": 1
+  },
+  "Green Sun's Zenith": {
+    "name": "Green Sun's Zenith",
+    "type_line": "Sorcery",
+    "oracle_text": "Search your library for a green creature card with mana value X or less, put it onto the battlefield, then shuffle. Shuffle Green Sun's Zenith into its owner's library.",
+    "keywords": [],
+    "cmc": 1
+  },
+  "Worldly Tutor": {
+    "name": "Worldly Tutor",
+    "type_line": "Instant",
+    "oracle_text": "Search your library for a creature card, reveal it, then shuffle and put the card on top.",
+    "keywords": [],
+    "cmc": 1
+  },
+  "Thassa's Oracle": {
+    "name": "Thassa's Oracle",
+    "type_line": "Creature — Merfolk Wizard",
+    "oracle_text": "When this creature enters, look at the top X cards of your library, where X is your devotion to blue. Put up to one of them on top of your library and the rest on the bottom of your library in a random order. If X is greater than or equal to the number of cards in your library, you win the game. (Each {U} in the mana costs of permanents you control counts toward your devotion to blue.)",
+    "keywords": [],
+    "cmc": 2
+  },
+  "Neoform": {
+    "name": "Neoform",
+    "type_line": "Sorcery",
+    "oracle_text": "As an additional cost to cast this spell, sacrifice a creature.\nSearch your library for a creature card with mana value equal to 1 plus the sacrificed creature's mana value, put that card onto the battlefield with an additional +1/+1 counter on it, then shuffle.",
+    "keywords": [],
+    "cmc": 2
+  },
+  "Entomb": {
+    "name": "Entomb",
+    "type_line": "Instant",
+    "oracle_text": "Search your library for a card, put that card into your graveyard, then shuffle.",
+    "keywords": [],
+    "cmc": 1
+  },
+  "Buried Alive": {
+    "name": "Buried Alive",
+    "type_line": "Sorcery",
+    "oracle_text": "Search your library for up to three creature cards, put them into your graveyard, then shuffle.",
+    "keywords": [],
+    "cmc": 3
+  },
+  "Scapeshift": {
+    "name": "Scapeshift",
+    "type_line": "Sorcery",
+    "oracle_text": "Sacrifice any number of lands. Search your library for up to that many land cards, put them onto the battlefield tapped, then shuffle.",
+    "keywords": [],
+    "cmc": 4
+  },
+  "Demonic Consultation": {
+    "name": "Demonic Consultation",
+    "type_line": "Instant",
+    "oracle_text": "Choose a card name. Exile the top six cards of your library, then reveal cards from the top of your library until you reveal a card with the chosen name. Put that card into your hand and exile all other cards revealed this way.",
+    "keywords": [],
+    "cmc": 1
+  },
+  "Tainted Pact": {
+    "name": "Tainted Pact",
+    "type_line": "Instant",
+    "oracle_text": "Exile the top card of your library. You may put that card into your hand unless it has the same name as another card exiled this way. Repeat this process until you put a card into your hand or you exile two cards with the same name, whichever comes first.",
+    "keywords": [],
+    "cmc": 2
+  },
+  "Cultivate": {
+    "name": "Cultivate",
+    "type_line": "Sorcery",
+    "oracle_text": "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.",
+    "keywords": [],
+    "cmc": 3
+  },
+  "Farseek": {
+    "name": "Farseek",
+    "type_line": "Sorcery",
+    "oracle_text": "Search your library for a Plains, Island, Swamp, or Mountain card, put it onto the battlefield tapped, then shuffle.",
+    "keywords": [],
+    "cmc": 2
+  },
+  "Night's Whisper": {
+    "name": "Night's Whisper",
+    "type_line": "Sorcery",
+    "oracle_text": "You draw two cards and lose 2 life.",
+    "keywords": [],
+    "cmc": 2
+  },
+  "Secret Rendezvous": {
+    "name": "Secret Rendezvous",
+    "type_line": "Sorcery",
+    "oracle_text": "You and target opponent each draw three cards.",
+    "keywords": [],
+    "cmc": 3
+  },
+  "Cache Grab": {
+    "name": "Cache Grab",
+    "type_line": "Instant",
+    "oracle_text": "Mill four cards. You may put a permanent card from among the cards milled this way into your hand. If you control a Squirrel or returned a Squirrel card to your hand this way, create a Food token. (To mill four cards, put the top four cards of your library into your graveyard. A Food token is an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")",
+    "keywords": ["Food", "Mill"],
+    "cmc": 2
+  },
+  "Howling Mine": {
+    "name": "Howling Mine",
+    "type_line": "Artifact",
+    "oracle_text": "At the beginning of each player's draw step, if this artifact is untapped, that player draws an additional card.",
+    "keywords": [],
+    "cmc": 2
+  },
+  "Sylvan Library": {
+    "name": "Sylvan Library",
+    "type_line": "Enchantment",
+    "oracle_text": "At the beginning of your draw step, you may draw two additional cards. If you do, choose two cards in your hand drawn this turn. For each of those cards, pay 4 life or put the card on top of your library.",
+    "keywords": [],
+    "cmc": 2
+  },
+  "Arcane Signet": {
+    "name": "Arcane Signet",
+    "type_line": "Artifact",
+    "oracle_text": "{T}: Add one mana of any color in your commander's color identity.",
+    "keywords": [],
+    "cmc": 2
+  },
+  "Deadly Dispute": {
+    "name": "Deadly Dispute",
+    "type_line": "Instant",
+    "oracle_text": "As an additional cost to cast this spell, sacrifice an artifact or creature.\nDraw two cards and create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+    "keywords": ["Treasure"],
+    "cmc": 2
+  },
+  "Academy Manufactor": {
+    "name": "Academy Manufactor",
+    "type_line": "Artifact Creature — Assembly-Worker",
+    "oracle_text": "If you would create a Clue, Food, or Treasure token, instead create one of each.",
+    "keywords": ["Treasure", "Food"],
+    "cmc": 3
+  },
+  "Swords to Plowshares": {
+    "name": "Swords to Plowshares",
+    "type_line": "Instant",
+    "oracle_text": "Exile target creature. Its controller gains life equal to its power.",
+    "keywords": [],
+    "cmc": 1
+  },
+  "Raid Bombardment": {
+    "name": "Raid Bombardment",
+    "type_line": "Enchantment",
+    "oracle_text": "Whenever a creature you control with power 2 or less attacks, this enchantment deals 1 damage to the player or planeswalker that creature is attacking.",
+    "keywords": [],
+    "cmc": 3
+  },
+  "Animate Dead": {
+    "name": "Animate Dead",
+    "type_line": "Enchantment — Aura",
+    "oracle_text": "Enchant creature card in a graveyard\nWhen this Aura enters, if it's on the battlefield, it loses \"enchant creature card in a graveyard\" and gains \"enchant creature put onto the battlefield with this Aura.\" Return enchanted creature card to the battlefield under your control and attach this Aura to it. When this Aura leaves the battlefield, that creature's controller sacrifices it.\nEnchanted creature gets -1/-0.",
+    "keywords": ["Enchant"],
+    "cmc": 2
+  },
+  "Victimize": {
+    "name": "Victimize",
+    "type_line": "Sorcery",
+    "oracle_text": "Choose two target creature cards in your graveyard. Sacrifice a creature. If you do, return the chosen cards to the battlefield tapped.",
+    "keywords": [],
+    "cmc": 3
+  },
+  "Flayer of Loyalties": {
+    "name": "Flayer of Loyalties",
+    "type_line": "Creature — Eldrazi",
+    "oracle_text": "When you cast this spell, gain control of target creature until end of turn. Untap that creature. Until end of turn, it has base power and toughness 10/10 and gains trample, annihilator 2, and haste.\nAnnihilator 2 (Whenever this creature attacks, defending player sacrifices two permanents of their choice.)\nTrample",
+    "keywords": ["Annihilator", "Trample"],
+    "cmc": 10
+  },
+  "Darksteel Mutation": {
+    "name": "Darksteel Mutation",
+    "type_line": "Enchantment — Aura",
+    "oracle_text": "Enchant creature\nEnchanted creature is an Insect artifact creature with base power and toughness 0/1 and has indestructible, and it loses all other abilities, card types, and creature types.",
+    "keywords": ["Enchant"],
+    "cmc": 2
+  },
+  "Hex": {
+    "name": "Hex",
+    "type_line": "Sorcery",
+    "oracle_text": "Destroy six target creatures.",
+    "keywords": [],
+    "cmc": 6
+  },
+  "Curse of the Swine": {
+    "name": "Curse of the Swine",
+    "type_line": "Sorcery",
+    "oracle_text": "Exile X target creatures. For each creature exiled this way, its controller creates a 2/2 green Boar creature token.",
+    "keywords": [],
+    "cmc": 2
+  },
+  "Make an Example": {
+    "name": "Make an Example",
+    "type_line": "Sorcery",
+    "oracle_text": "Each opponent separates the creatures they control into two piles. For each opponent, you choose one of their piles. Each opponent sacrifices the creatures in their chosen pile. (Piles can be empty.)",
+    "keywords": [],
+    "cmc": 4
+  },
+  "Endurance": {
+    "name": "Endurance",
+    "type_line": "Creature — Elemental Incarnation",
+    "oracle_text": "Flash\nReach\nWhen this creature enters, up to one target player puts all the cards from their graveyard on the bottom of their library in a random order.\nEvoke—Exile a green card from your hand.",
+    "keywords": ["Reach", "Evoke", "Flash"],
+    "cmc": 3
+  },
+  "Jötun Grunt": {
+    "name": "Jötun Grunt",
+    "type_line": "Creature — Giant Soldier",
+    "oracle_text": "Cumulative upkeep—Put two cards from a single graveyard on the bottom of their owner's library. (At the beginning of your upkeep, put an age counter on this permanent, then sacrifice it unless you pay its upkeep cost for each age counter on it.)",
+    "keywords": ["Cumulative upkeep"],
+    "cmc": 2
+  },
+  "Teferi, Master of Time": {
+    "name": "Teferi, Master of Time",
+    "type_line": "Legendary Planeswalker — Teferi",
+    "oracle_text": "You may activate loyalty abilities of Teferi on any player's turn any time you could cast an instant.\n+1: Draw a card, then discard a card.\n−3: Target creature you don't control phases out. (Treat it and anything attached to it as though they don't exist until its controller's next turn.)\n−10: Take two extra turns after this one.",
+    "keywords": [],
+    "cmc": 4
+  },
+  "Scrap Trawler": {
+    "name": "Scrap Trawler",
+    "type_line": "Artifact Creature — Construct",
+    "oracle_text": "Whenever this creature dies or another artifact you control is put into a graveyard from the battlefield, return to your hand target artifact card in your graveyard with lesser mana value.",
+    "keywords": [],
+    "cmc": 3
+  },
+  "Skyclave Shade": {
+    "name": "Skyclave Shade",
+    "type_line": "Creature — Shade",
+    "oracle_text": "Kicker {2}{B}\nThis creature can't block.\nIf this creature was kicked, it enters with two +1/+1 counters on it.\nLandfall — Whenever a land you control enters, if this card is in your graveyard and it's your turn, you may cast it from your graveyard this turn.",
+    "keywords": ["Kicker", "Landfall"],
+    "cmc": 2
+  },
+  "Sun Titan": {
+    "name": "Sun Titan",
+    "type_line": "Creature — Giant",
+    "oracle_text": "Vigilance\nWhenever this creature enters or attacks, you may return target permanent card with mana value 3 or less from your graveyard to the battlefield.",
+    "keywords": ["Vigilance"],
+    "cmc": 6
+  },
+  "Swiftfoot Boots": {
+    "name": "Swiftfoot Boots",
+    "type_line": "Artifact — Equipment",
+    "oracle_text": "Equipped creature has hexproof and haste. (It can't be the target of spells or abilities your opponents control. It can attack and {T} no matter when it came under your control.)\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+    "keywords": ["Equip"],
+    "cmc": 2
+  },
+  "Toski, Bearer of Secrets": {
+    "name": "Toski, Bearer of Secrets",
+    "type_line": "Legendary Creature — Squirrel",
+    "oracle_text": "This spell can't be countered.\nIndestructible\nToski attacks each combat if able.\nWhenever a creature you control deals combat damage to a player, draw a card.",
+    "keywords": ["Indestructible"],
+    "cmc": 4
+  },
+  "Armageddon": {
+    "name": "Armageddon",
+    "type_line": "Sorcery",
+    "oracle_text": "Destroy all lands.",
+    "keywords": [],
+    "cmc": 4
+  },
+  "Magus of the Balance": {
+    "name": "Magus of the Balance",
+    "type_line": "Creature — Human Wizard",
+    "oracle_text": "{4}{W}, {T}, Sacrifice this creature: Each player chooses a number of lands they control equal to the number of lands controlled by the player who controls the fewest, then sacrifices the rest. Players discard cards and sacrifice creatures the same way.",
+    "keywords": [],
+    "cmc": 2
+  },
+  "Deadbridge Chant": {
+    "name": "Deadbridge Chant",
+    "type_line": "Enchantment",
+    "oracle_text": "When this enchantment enters, mill ten cards.\nAt the beginning of your upkeep, choose a card at random in your graveyard. If it's a creature card, put it onto the battlefield. Otherwise, put it into your hand.",
+    "keywords": ["Mill"],
+    "cmc": 6
+  },
+  "Necron Deathmark": {
+    "name": "Necron Deathmark",
+    "type_line": "Artifact Creature — Necron",
+    "oracle_text": "Flash\nSynaptic Disintegrator — When this creature enters, destroy up to one target creature and target player mills three cards.",
+    "keywords": ["Synaptic Disintegrator", "Flash", "Mill"],
+    "cmc": 5
+  },
+  "Primaris Eliminator": {
+    "name": "Primaris Eliminator",
+    "type_line": "Creature — Astartes Warrior",
+    "oracle_text": "When this creature enters, choose one —\n• Executioner Round — Destroy target creature.\n• Hyperfrag Round — Creatures target player controls get -2/-2 until end of turn.",
+    "keywords": ["Executioner Round", "Hyperfrag Round"],
+    "cmc": 5
+  },
+  "Path to Exile": {
+    "name": "Path to Exile",
+    "type_line": "Instant",
+    "oracle_text": "Exile target creature. Its controller may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+    "keywords": [],
+    "cmc": 1
+  },
+  "Flickerwisp": {
+    "name": "Flickerwisp",
+    "type_line": "Creature — Elemental",
+    "oracle_text": "Flying\nWhen this creature enters, exile another target permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step.",
+    "keywords": ["Flying"],
+    "cmc": 3
+  },
+  "Iron Monger, Sadistic Tycoon": {
+    "name": "Iron Monger, Sadistic Tycoon",
+    "type_line": "Legendary Artifact Creature — Human Villain",
+    "oracle_text": "Flying\nWhenever a creature you control connives, put a +1/+1 counter on each Villain you control.",
+    "keywords": ["Flying", "Connive"],
+    "cmc": 3
+  },
+  "Counterspell": {
+    "name": "Counterspell",
+    "type_line": "Instant",
+    "oracle_text": "Counter target spell.",
+    "keywords": [],
+    "cmc": 2
+  },
+  "Sol Ring": {
+    "name": "Sol Ring",
+    "type_line": "Artifact",
+    "oracle_text": "{T}: Add {C}{C}.",
+    "keywords": [],
+    "cmc": 1
+  },
+  "Liberated Livestock": {
+    "name": "Liberated Livestock",
+    "type_line": "Creature — Cat Bird Ox",
+    "oracle_text": "When this creature dies, create a 1/1 white Cat creature token with lifelink, a 1/1 white Bird creature token with flying, and a 2/4 white Ox creature token. For each of those tokens, you may put an Aura card from your hand and/or graveyard onto the battlefield attached to it.",
+    "keywords": [],
+    "cmc": 6
+  },
+  "Arbor Elf": {
+    "name": "Arbor Elf",
+    "type_line": "Creature — Elf Druid",
+    "oracle_text": "{T}: Untap target Forest.",
+    "keywords": [],
+    "cmc": 1
+  },
+  "Radagast, Wizard of Wilds": {
+    "name": "Radagast, Wizard of Wilds",
+    "type_line": "Legendary Creature — Avatar Wizard",
+    "oracle_text": "Ward {1}\nBeasts and Birds you control have ward {1}.\nWhenever you cast a spell with mana value 5 or greater, choose one —\n• Create a 3/3 green Beast creature token.\n• Create a 2/2 blue Bird creature token with flying.",
+    "keywords": ["Ward"],
+    "cmc": 4
+  },
+  "Sail into the West": {
+    "name": "Sail into the West",
+    "type_line": "Instant",
+    "oracle_text": "Will of the council — Starting with you, each player votes for return or embark. If return gets more votes, each player returns up to two cards from their graveyard to their hand, then you exile Sail into the West. If embark gets more votes or the vote is tied, each player may discard their hand and draw seven cards.",
+    "keywords": ["Will of the council"],
+    "cmc": 4
+  },
+  "Duneblast": {
+    "name": "Duneblast",
+    "type_line": "Sorcery",
+    "oracle_text": "Choose up to one creature. Destroy the rest.",
+    "keywords": [],
+    "cmc": 7
+  },
+  "Rienne, Angel of Rebirth": {
+    "name": "Rienne, Angel of Rebirth",
+    "type_line": "Legendary Creature — Angel",
+    "oracle_text": "Flying\nOther multicolored creatures you control get +1/+0.\nWhenever another multicolored creature you control dies, return it to its owner's hand at the beginning of the next end step.",
+    "keywords": ["Flying"],
+    "cmc": 5
+  },
+  "Shuri's Fabricator": {
+    "name": "Shuri's Fabricator",
+    "type_line": "Artifact",
+    "oracle_text": "When this artifact enters, create two tapped Vibranium tokens. (They're artifacts with indestructible and \"{T}: Add {C}. This mana can't be spent to cast a nonartifact spell.\")\n{6}, {T}: Return target artifact card from your graveyard to the battlefield with a finality counter on it. Activate only as a sorcery. (If a permanent with a finality counter on it would be put into a graveyard, exile it instead.)",
+    "keywords": [],
+    "cmc": 4
+  },
+  "Heart-Shaped Herb": {
+    "name": "Heart-Shaped Herb",
+    "type_line": "Artifact",
+    "oracle_text": "If a source an opponent controls would deal damage to you, prevent 1 of that damage.\n{2}, {T}, Sacrifice this artifact: You may sacrifice a creature. If you do, return that card to the battlefield under its owner's control with three +1/+1 counters on it and you become the monarch.",
+    "keywords": [],
+    "cmc": 4
+  },
+  "Scourglass": {
+    "name": "Scourglass",
+    "type_line": "Artifact",
+    "oracle_text": "{T}, Sacrifice this artifact: Destroy all permanents except for artifacts and lands. Activate only during your upkeep.",
+    "keywords": [],
+    "cmc": 5
+  },
+  "Aether Gale": {
+    "name": "Aether Gale",
+    "type_line": "Sorcery",
+    "oracle_text": "Return six target nonland permanents to their owners' hands.",
+    "keywords": [],
+    "cmc": 5
+  },
+  "Vessel of Endless Rest": {
+    "name": "Vessel of Endless Rest",
+    "type_line": "Artifact",
+    "oracle_text": "When this artifact enters, put target card from a graveyard on the bottom of its owner's library.\n{T}: Add one mana of any color.",
+    "keywords": [],
+    "cmc": 3
+  },
+  "Endless Detour": {
+    "name": "Endless Detour",
+    "type_line": "Instant",
+    "oracle_text": "The owner of target spell, nonland permanent, or card in a graveyard puts it on their choice of the top or bottom of their library.",
+    "keywords": [],
+    "cmc": 3
+  },
+  "Summon: Valefor": {
+    "name": "Summon: Valefor",
+    "type_line": "Enchantment Creature — Saga Drake",
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — Sonic Wings — Each opponent chooses a creature with the greatest mana value among creatures they control. Return those creatures to their owners' hands.\nII, III, IV — Tap up to one target creature and put a stun counter on it.\nFlying",
+    "keywords": ["Flying"],
+    "cmc": 5
+  },
+  "Luminous Broodmoth": {
+    "name": "Luminous Broodmoth",
+    "type_line": "Creature — Insect",
+    "oracle_text": "Flying\nWhenever a creature you control without flying dies, return it to the battlefield under its owner's control with a flying counter on it.",
+    "keywords": ["Flying"],
+    "cmc": 4
+  },
+  "Risen Reef": {
+    "name": "Risen Reef",
+    "type_line": "Creature — Elemental",
+    "oracle_text": "Whenever this creature or another Elemental you control enters, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand.",
+    "keywords": [],
+    "cmc": 3
+  },
+  "Elvish Rejuvenator": {
+    "name": "Elvish Rejuvenator",
+    "type_line": "Creature — Elf Druid",
+    "oracle_text": "When this creature enters, look at the top five cards of your library. You may put a land card from among them onto the battlefield tapped. Put the rest on the bottom of your library in a random order.",
+    "keywords": [],
+    "cmc": 3
+  },
+  "Soul Snare": {
+    "name": "Soul Snare",
+    "type_line": "Enchantment",
+    "oracle_text": "{W}, Sacrifice this enchantment: Exile target creature that's attacking you or a planeswalker you control.",
+    "keywords": [],
+    "cmc": 1
+  },
+  "Comet Storm": {
+    "name": "Comet Storm",
+    "type_line": "Instant",
+    "oracle_text": "Multikicker {1} (You may pay an additional {1} any number of times as you cast this spell.)\nChoose any target, then choose another target for each time this spell was kicked. Comet Storm deals X damage to each of them.",
+    "keywords": ["Multikicker"],
+    "cmc": 2
+  },
+  "Tariel, Reckoner of Souls": {
+    "name": "Tariel, Reckoner of Souls",
+    "type_line": "Legendary Creature — Angel",
+    "oracle_text": "Flying, vigilance\n{T}: Choose a creature card at random from target opponent's graveyard. Put that card onto the battlefield under your control.",
+    "keywords": ["Flying", "Vigilance"],
+    "cmc": 7
+  },
+  "Diluvian Primordial": {
+    "name": "Diluvian Primordial",
+    "type_line": "Creature — Avatar",
+    "oracle_text": "Flying\nWhen this creature enters, for each opponent, you may cast up to one target instant or sorcery card from that player's graveyard without paying its mana cost. If a spell cast this way would be put into a graveyard, exile it instead.",
+    "keywords": ["Flying"],
+    "cmc": 7
+  },
+  "Druid of Purification": {
+    "name": "Druid of Purification",
+    "type_line": "Creature — Human Druid",
+    "oracle_text": "When this creature enters, starting with you, each player may choose an artifact or enchantment you don't control. Destroy each permanent chosen this way.",
+    "keywords": [],
+    "cmc": 4
+  },
+  "Vish Kal, Blood Arbiter": {
+    "name": "Vish Kal, Blood Arbiter",
+    "type_line": "Legendary Creature — Vampire",
+    "oracle_text": "Flying, lifelink\nSacrifice a creature: Put X +1/+1 counters on Vish Kal, where X is the sacrificed creature's power.\nRemove all +1/+1 counters from Vish Kal: Target creature gets -1/-1 until end of turn for each +1/+1 counter removed this way.",
+    "keywords": ["Flying", "Lifelink"],
+    "cmc": 7
+  },
+  "Doc Aurlock, Grizzled Genius": {
+    "name": "Doc Aurlock, Grizzled Genius",
+    "type_line": "Legendary Creature — Bear Druid",
+    "oracle_text": "Spells you cast from your graveyard or from exile cost {2} less to cast.\nPlotting cards from your hand costs {2} less.",
+    "keywords": [],
+    "cmc": 2
+  },
+  "Thraximundar": {
+    "name": "Thraximundar",
+    "type_line": "Legendary Creature — Zombie Assassin",
+    "oracle_text": "Haste\nWhenever Thraximundar attacks, defending player sacrifices a creature of their choice.\nWhenever a player sacrifices a creature, you may put a +1/+1 counter on Thraximundar.",
+    "keywords": ["Haste"],
+    "cmc": 7
+  },
+  "Carmen, Cruel Skymarcher": {
+    "name": "Carmen, Cruel Skymarcher",
+    "type_line": "Legendary Creature — Vampire Soldier",
+    "oracle_text": "Flying\nWhenever a player sacrifices a permanent, put a +1/+1 counter on Carmen and you gain 1 life.\nWhenever Carmen attacks, return up to one target permanent card with mana value less than or equal to Carmen's power from your graveyard to the battlefield.",
+    "keywords": ["Flying"],
+    "cmc": 5
+  },
+  "Winter Soldier, Reborn Avenger": {
+    "name": "Winter Soldier, Reborn Avenger",
+    "type_line": "Legendary Creature — Human Soldier Hero",
+    "oracle_text": "Whenever Winter Soldier attacks, return target creature card with mana value less than or equal to Winter Soldier's power from your graveyard to the battlefield. If a Hero enters this way, it enters with an additional +1/+1 counter on it.",
+    "keywords": [],
+    "cmc": 5
+  },
+  "Gift of Immortality": {
+    "name": "Gift of Immortality",
+    "type_line": "Enchantment — Aura",
+    "oracle_text": "Enchant creature\nWhen enchanted creature dies, return that card to the battlefield under its owner's control. Return this card to the battlefield attached to that creature at the beginning of the next end step.",
+    "keywords": ["Enchant"],
+    "cmc": 3
+  },
+  "Will of the Mardu": {
+    "name": "Will of the Mardu",
+    "type_line": "Instant",
+    "oracle_text": "Choose one. If you control a commander as you cast this spell, you may choose both instead.\n• Create a number of 1/1 red Warrior creature tokens equal to the number of creatures target player controls.\n• Will of the Mardu deals damage to target creature equal to the number of creatures you control.",
+    "keywords": [],
+    "cmc": 3
+  },
+  "Smirking Spelljacker": {
+    "name": "Smirking Spelljacker",
+    "type_line": "Creature — Djinn Wizard Rogue",
+    "oracle_text": "Flash\nFlying\nWhen this creature enters, exile target spell an opponent controls.\nWhenever this creature attacks, if a card is exiled with it, you may cast the exiled card without paying its mana cost.",
+    "keywords": ["Flying", "Flash"],
+    "cmc": 5
+  },
+  "Silver Shroud Costume": {
+    "name": "Silver Shroud Costume",
+    "type_line": "Artifact — Equipment",
+    "oracle_text": "Flash\nWhen this Equipment enters, attach it to target creature you control. That creature gains shroud until end of turn. (It can't be the target of spells or abilities.)\nEquipped creature can't be blocked.\nEquip {3}",
+    "keywords": ["Equip", "Flash"],
+    "cmc": 2
+  },
+  "The Wasp, Winsome Avenger": {
+    "name": "The Wasp, Winsome Avenger",
+    "type_line": "Legendary Creature — Human Hero",
+    "oracle_text": "Flash\nFlying\nWhen The Wasp enters, target Hero gains hexproof until end of turn.\nWhenever The Wasp attacks, tap target creature defending player controls.",
+    "keywords": ["Flying", "Flash"],
+    "cmc": 2
+  },
+  "Fertilid": {
+    "name": "Fertilid",
+    "type_line": "Creature — Elemental",
+    "oracle_text": "This creature enters with two +1/+1 counters on it.\n{1}{G}, Remove a +1/+1 counter from this creature: Target player searches their library for a basic land card, puts it onto the battlefield tapped, then shuffles.",
+    "keywords": [],
+    "cmc": 3
+  }
+}
