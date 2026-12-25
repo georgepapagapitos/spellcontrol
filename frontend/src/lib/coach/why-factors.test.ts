@@ -118,7 +118,7 @@ describe('buildSynergyPickFactors', () => {
   it('owns the off-meta framing when inclusion is unknown, play-rate when known', () => {
     const offMeta = buildSynergyPickFactors({ axisLabel: 'Blink', side: 'payoff' });
     const known = buildSynergyPickFactors({ axisLabel: 'Blink', side: 'payoff', inclusion: 9 });
-    expect(offMeta.some((x) => /off-meta pick/.test(x.text))).toBe(true);
+    expect(offMeta.some((x) => /lists no play rate/.test(x.text))).toBe(true);
     expect(known.some((x) => /9% of similar decks/.test(x.text))).toBe(true);
   });
 });

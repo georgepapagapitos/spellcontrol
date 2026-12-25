@@ -1,5 +1,7 @@
 import { type JSX, useMemo } from 'react';
-import { DeckCardRow } from './DeckCardRow';
+import { CoachRow } from './CoachRow';
+import { useCardCarousel } from './useCardCarousel';
+import { rowReason, type RowCopyContext } from '@/lib/coach/coach-row-copy';
 import { formatMoney } from '@/lib/collection/format-money';
 import { useCardPriceLookup } from './use-missing-prices';
 import { rankBuys } from '@/lib/coach/coach-buys';
@@ -19,7 +21,6 @@ export function CutsBuys({
   deckNames,
   commanderName,
   onAct,
-  onPreview,
   busy,
 }: {
   buys: BuyState;
@@ -27,7 +28,6 @@ export function CutsBuys({
   deckNames: ReadonlySet<string>;
   commanderName?: string;
   onAct: (change: Change) => void;
-  onPreview: (change: Change) => void;
   busy: (change: Change) => boolean;
 }): JSX.Element | null {
   const candidates = useMemo(
@@ -51,59 +51,83 @@ export function CutsBuys({
   const waiting = buys.status === 'loading' || (candidates.length > 0 && !loaded);
   if (waiting) {
     return (
-      <p className="coach-feed-buys-note" role="status">
+      <p className="coach-feed-note" role="status">
         Looking for buys worth the money.
       </p>
     );
   }
   const { ranked, unpriced } = ranking;
   return (
-    <section className="coach-feed-buys" aria-labelledby="coach-feed-buys-title">
-      <h3 id="coach-feed-buys-title" className="coach-feed-buys-title">
-        Best buys for these slots
-      </h3>
+    <>
       {ranked.length === 0 ? (
-        <p className="coach-feed-buys-note">
+        <p className="coach-feed-note">
           {unpriced > 0
             ? `${unpriced} card${unpriced === 1 ? '' : 's'} would help, but ${unpriced === 1 ? 'has' : 'have'} no price yet, so none is ranked.`
             : "Nothing you'd have to buy beats what you own for these slots."}
         </p>
       ) : (
         <>
-          <p className="coach-feed-buys-note">Ranked by how much the deck gains per dollar.</p>
-          <ul
-            className="list-stack list-stack--flush coach-feed-rows coach-feed-buys-list"
-            aria-label="Best buys"
-          >
-            {ranked.map((b, i) => {
-              const change: Change = { ...b.change, id: `buy:${b.change.id}` };
-              return (
-                <li key={change.id}>
-                  <DeckCardRow
-                    as="div"
-                    change={change}
-                    commanderName={commanderName}
-                    peekName={change.name}
-                    artThumb
-                    onPreview={() => onPreview(change)}
-                    onAct={onAct}
-                    acting={busy(change)}
-                  />
-                  <p className="coach-feed-buys-basis">
-                    Costs {formatMoney(b.price)} · {BASIS[i] ?? 'Gain per dollar'}
-                  </p>
-                </li>
-              );
-            })}
-          </ul>
+          <p className="coach-feed-note">Ranked by how much the deck gains per dollar.</p>
+          <CoachBuyRows
+            rows={ranked}
+            ctx={{ commander: commanderName }}
+            onAct={onAct}
+            busy={busy}
+          />
           {unpriced > 0 && (
-            <p className="coach-feed-buys-note">
+            <p className="coach-feed-note">
               {unpriced} more {unpriced === 1 ? 'has' : 'have'} no price yet and{' '}
               {unpriced === 1 ? "isn't" : "aren't"} ranked.
             </p>
           )}
         </>
       )}
-    </section>
+    </>
+  );
+}
+
+/** The ranked buys as Coach rows, each stating its price and why it ranks there. */
+function CoachBuyRows({
+  rows,
+  ctx,
+  onAct,
+  busy,
+}: {
+  rows: ReturnType<typeof rankBuys>['ranked'];
+  ctx: RowCopyContext;
+  onAct: (change: Change) => void;
+  busy: (change: Change) => boolean;
+}): JSX.Element {
+  const carousel = useCardCarousel('Coach');
+  const entries = rows.map((b) => ({ name: b.change.name, label: 'Worth buying' }));
+  return (
+    <>
+      <ul className="coach-rows" aria-label="Best buys">
+        {rows.map((b, i) => {
+          const change: Change = { ...b.change, id: `buy:${b.change.id}` };
+          const verb = change.type === 'add' ? 'Add' : 'Swap';
+          return (
+            <CoachRow
+              key={change.id}
+              changeId={change.id}
+              name={change.name}
+              imageUrl={change.imageUrl}
+              reason={rowReason(change, ctx)}
+              facts={[
+                { text: `Costs ${formatMoney(b.price)}` },
+                { text: BASIS[i] ?? 'Gain per dollar' },
+              ]}
+              actionLabel={verb}
+              actionName={`${verb} ${change.name}`}
+              primary={change.type === 'add'}
+              acting={busy(change)}
+              onAct={() => onAct(change)}
+              onOpen={() => carousel.open(entries, change.name)}
+            />
+          );
+        })}
+      </ul>
+      {carousel.preview}
+    </>
   );
 }

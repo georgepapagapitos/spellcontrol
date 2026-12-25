@@ -221,7 +221,7 @@ export function buildSynergyPickFactors(s: SynergyPickSignals): WhyFactor[] {
     typeof s.inclusion === 'number' && s.inclusion > 0
       ? { text: `Under the radar: ${pct(s.inclusion)} of similar decks run it`, tone: 'neutral' }
       : {
-          text: 'An off-meta pick with no play-rate data.',
+          text: 'EDHREC lists no play rate for it with this commander.',
           tone: 'neutral',
         }
   );

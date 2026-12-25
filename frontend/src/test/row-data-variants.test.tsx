@@ -48,6 +48,8 @@ import { TradeOfferCardTile } from '@/components/trade/TradeOfferCardTile';
 import { DiffCardRow, type Tone } from '@/components/deck/DiffCardRow';
 import { SetProgressRow } from '@/pages/sets/SetProgressRow';
 import { DeckCardRow } from '@/components/deck/DeckCardRow';
+import { CoachRow } from '@/components/deck/CoachRow';
+import { rowFacts } from '@/lib/coach/coach-row-copy';
 import type { Change, ChangeOwnership } from '@/lib/coach/deck-change';
 import type { CardDelta } from '@/lib/deck/deck-diff';
 import { readdirSync } from 'node:fs';
@@ -261,6 +263,39 @@ const RENDERERS: Record<(typeof COVERED)[number], () => Case[]> = {
         ),
       };
     }),
+  'components/deck/CoachRow.tsx#CoachRow': () =>
+    CARD_VARIANTS.map((v, i) => ({
+      variant: v.id,
+      subject: v.card.name,
+      ui: (
+        <ul>
+          <CoachRow
+            changeId={v.id}
+            name={v.card.name}
+            reason={v.caption ? `${LONG_BINDER_NAME} needs this.` : 'Adds ramp.'}
+            facts={rowFacts(
+              {
+                id: v.id,
+                type: 'add',
+                lane: 'fill-gaps',
+                name: v.card.name,
+                inclusion: [undefined, 0, 87, 100][i % 4],
+                deltaPrice: i % 2 ? undefined : v.card.purchasePrice,
+                ownership: OWNERSHIPS[i % OWNERSHIPS.length],
+                isGameChanger: i % 3 === 0,
+              },
+              { commander: i % 2 ? LONG_BINDER_NAME : 'Atraxa' }
+            )}
+            aiAgrees={i % 4 === 0}
+            actionLabel="Add"
+            actionName={`Add ${v.card.name}`}
+            primary
+            onAct={noop}
+            onOpen={noop}
+          />
+        </ul>
+      ),
+    })),
   'components/trade/RadarCardTile.tsx#RadarCardTile': () =>
     CARD_VARIANTS.map((v, i) => ({
       variant: v.id,

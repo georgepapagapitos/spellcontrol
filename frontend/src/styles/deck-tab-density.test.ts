@@ -67,44 +67,30 @@ describe('Deck tab, phone top', () => {
   });
 });
 
-describe('Coach suggestions', () => {
-  const css = read('../components/deck/CoachFeed.css');
+// The Coach tab is hairline rows of one anatomy (CoachRow), two-up when wide.
+describe('Coach rows', () => {
+  const css = read('../components/deck/CoachRow.css');
 
-  it('are hairline rows, not bordered cards in the panel', () => {
-    const row = rule(css, '.coach-feed-rows > li > .deck-card-row');
-    expect(row).toMatch(/border:\s*0/);
+  it('are hairline rows, not bordered cards', () => {
+    const row = rule(css, '.coach-row');
     expect(row).toMatch(/border-bottom:\s*0\.5px solid var\(--border\)/);
-    expect(row).toMatch(/background:\s*none/);
+    expect(row).not.toMatch(/(^|[^-])border:|background:|border-radius:/);
   });
 
-  it('become a table from a 48rem feed', () => {
-    const wide = lastBlock(css, /@container coach-feed \(min-width: 48rem\)/).replace(/^\s+/gm, '');
-    expect(wide).toMatch(/grid-template-columns:\s*var\(--coach-art-col\)/);
-    // A swap's out -> in thumbs overflowed a 52px column into the name.
-    expect(rule(css, '.coach-feed-panel:has(.deck-card-row-swap-art)')).toMatch(
-      /--coach-art-col:\s*7rem/
-    );
-    expect(rule(wide, '.coach-feed-rows > li > .deck-card-row > .deck-card-row-body')).toMatch(
-      /display:\s*contents/
-    );
-    expect(rule(wide, '.coach-feed-rows > li > .deck-card-row .deck-card-row-incl-meter')).toMatch(
-      /display:\s*block/
-    );
+  it('put the picture, the words and one button in a line, and go two-up when wide', () => {
+    expect(rule(css, '.coach-row')).toMatch(/grid-template-areas:\s*'art text act'/);
+    const wide = lastBlock(css, /@container coach-feed \(min-width: 52rem\)/);
+    expect(wide).toMatch(/repeat\(2, minmax\(0, 1fr\)\)/);
   });
 });
 
 describe('Next best move', () => {
   const css = read('../components/deck/NextBestMove.css');
 
-  it('lists its steps as hairline rows, not boxes inside the panel', () => {
+  it('is a plain row, not a box', () => {
     const row = rule(css, '.next-best-move-row');
     expect(row).toMatch(/border-bottom:\s*0\.5px solid var\(--border\)/);
     expect(row).not.toMatch(/(^|[^-])border:|background:|border-radius:/);
-    const primary = rule(css, '.next-best-move-row.is-primary');
-    expect(primary).toBe('');
-    expect(rule(css, '.next-best-move-row.is-primary .next-best-move-rank')).toMatch(
-      /background:\s*var\(--tier-color\)/
-    );
   });
 });
 

@@ -3,33 +3,22 @@ import './CoachFeed.css';
 import type { EdhrecGap } from '@/deck-builder/services/edhrec/missing';
 import { type JSX, useMemo, useState, useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown } from 'lucide-react';
-import { DeckCardRow } from './DeckCardRow';
-import { SubstituteOptions } from './SubstituteOptions';
 import { DeckHoverPeek } from './DeckHoverPeek';
-import { NextBestMove as NextBestMoveComponent } from './NextBestMove';
+import { NextBestMove as NextBestMoveRows, isActionable } from './NextBestMove';
 import { UpgradePlanSheet } from './UpgradePlanSheet';
 import type { UpgradePlanTools } from '@/lib/coach/upgrade-plan-tools';
 import type { PlanStep } from '@/lib/coach/apply-upgrade-plan';
 import { DeckAnalysisSkeleton } from './DeckAnalysisSkeleton';
-import {
-  BracketFitStrip,
-  BudgetConfidenceStrip,
-  CutsLaneStatus,
-  EmptyFilterNote,
-  UpgradePlanEntry,
-} from './CoachFeedStrips';
-import { VerdictBadge } from './VerdictBadge';
+import { BracketFitStrip, CutsLaneStatus, PlanBox } from './CoachFeedStrips';
 import { Button } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { Disclosure, SwitchRow } from '@/components/shared/form';
 import { LoadError } from '@/components/shared/LoadError';
-import { Surface } from '@/components/shared/Surface';
+import { SectionHeader } from '@/components/shared/SectionHeader';
 import { isPartialAnalysis } from '@/lib/deck-analysis/partial-analysis';
 import { useDeckHoverPeek } from './use-deck-hover-peek';
 import { useTouchPeek } from '@/lib/overlays/use-touch-peek';
-import { useCardCarousel, type CarouselEntry } from './useCardCarousel';
 import { useOwnedCardThumb } from '@/lib/cards/owned-printing';
-import { classifyInclusion } from '@/lib/deck-analysis/inclusion-label';
 import { buildCoachChanges, deckGuards } from '@/lib/coach/coach-changes';
 import type { Hold } from '@/lib/coach/contention';
 import { CutsBuys } from './CutsBuys';
@@ -40,15 +29,17 @@ import {
   dedupeRankedAdds,
   diversifyRankedMoves,
 } from '@/lib/coach/coach-rank';
-import { cutLane, isPairedCut } from '@/lib/coach/coach-cut-swaps';
+import { cutLane } from '@/lib/coach/coach-cut-swaps';
 import { useCutSwaps, type CutSwapSources } from '@/lib/coach/use-cut-swaps';
 import { usePlanJudge } from '@/lib/coach/use-plan-judge';
 import { useBoundedWait } from '@/lib/coach/use-bounded-wait';
+import { deriveLeanThemes, leanRank } from '@/lib/coach/lean-into';
+import { shortName } from '@/lib/coach/coach-row-copy';
 import { feedSkeletonStatus, useSettledFeed } from './use-settled-feed';
 import { useRowLeave } from './use-row-leave';
 import { usePlanFeed } from './use-plan-feed';
-import { useFilterCycle } from './use-filter-cycle';
 import { useCoachFeedLabels } from './use-coach-feed-labels';
+import { CoachSection, type CoachRowHandlers } from './CoachSection';
 import { HiddenSuggestions } from './HiddenSuggestions';
 import { useDismissedSuggestions, withoutDismissed } from '@/lib/coach/dismissed-suggestions';
 import type { GapAnalysisCard } from '@/deck-builder/types';
@@ -59,7 +50,7 @@ import type { CostPlan } from '@/deck-builder/services/deckBuilder/costAnalyzer'
 import type { BracketFitPlan } from '@/deck-builder/services/deckBuilder/bracketFit';
 import type { LandUpgradeMove } from '@/deck-builder/services/deckBuilder/landUpgrades';
 import type { ComboMatch } from '@/types/combos';
-import { CoachLeanStrip, useLeanInto, type LeanProfile } from './CoachLeanStrip';
+import type { CommanderProfile } from '@/deck-builder/services/deckBuilder/commanderProfile';
 import type { CrossDeckMove } from '@/lib/coach/cross-deck-moves';
 import type { PlanScore } from '@/deck-builder/services/deckBuilder/planScore';
 import type { MisfitSummary } from '@/deck-builder/services/deckBuilder/cardFit';
@@ -68,16 +59,9 @@ import type {
   NextBestMoveFocus,
 } from '@/deck-builder/services/deckBuilder/nextBestMove';
 import type { DeckView } from '@/lib/deck-analysis/deck-view';
-import { Chip } from '@/components/shared/Chip';
 import type { SettingsBreak } from '@/lib/coach/deck-settings-fit';
 import type { DeckIntent } from '@/lib/coach/deck-intent';
-import {
-  FILTER_LABELS,
-  FOCUS_TO_FILTER,
-  ROW_CAP,
-  settingsEmptyHint,
-  type FilterId,
-} from './coach-feed-filters';
+import { FOCUS_TARGET, settingsEmptyHint } from './coach-feed-filters';
 
 // ── Props ──────────────────────────────────────────────────────────────────
 
@@ -161,7 +145,7 @@ export interface CoachFeedProps {
   onNbmApply?: (cardName: string) => void;
   /** Open "Fill the rest" (under-size Commander deck). */
   onNbmFill?: () => void;
-  /** "Owned only" toggle — controlled by the parent so the Next-best-move hero
+  /** "Only cards I own" switch — controlled by the parent so the Next-best-move hero
    *  (built upstream) respects the same filter as the feed. */
   ownedOnly: boolean;
   onOwnedOnlyChange: (ownedOnly: boolean) => void;
@@ -172,7 +156,7 @@ export interface CoachFeedProps {
    * sees, so it costs nothing (see `hashRefineInput`).
    */
   aiAgrees?: ReadonlyMap<string, string>;
-  commanderProfile?: LeanProfile; // E260: source of the free "Lean into" themes
+  commanderProfile?: CommanderProfile | null; // E260: source of the free theme folds
   /** The saved setting a move breaks, or null (lib/coach/deck-settings-fit.ts). A
    *  move that breaks one is not shown; the empty state names the setting. */
   settingsBreak?: (change: Change) => SettingsBreak | null;
@@ -213,15 +197,25 @@ export interface CoachFeedProps {
 const INPUTS_WAIT_MS = 5_000;
 /** One object, so the plan sheet reads "no roles yet" as unchanged. */
 const NO_ROLES: Record<string, number> = {};
+const NO_CHANGES: Change[] = [];
 
 // ── Component ──────────────────────────────────────────────────────────────
 
+/** The folds at the bottom, in order, each a view of the ranked list. */
+const LANE_FOLDS: Array<{ lane: Change['lane']; title: string }> = [
+  { lane: 'budget', title: 'Cheaper versions' },
+  { lane: 'collection', title: 'Cards you own that stand in' },
+  { lane: 'decks', title: 'From your other decks' },
+  { lane: 'combos', title: 'Finishes a combo' },
+  { lane: 'bracket-fit', title: 'Fit your bracket' },
+];
+
+const count = (n: number): string => `${n} card${n === 1 ? '' : 's'}`;
+
 /**
- * The unified Coach tab feed. Consolidates every prescriptive suggestion
- * surface — fill gaps, upgrades, budget swaps, owned substitutes, bracket-fit
- * moves, and combo completions — into one ranked, filterable list. Replaces
- * the three separate collapsible lanes (ImproveLane + CostPanel +
- * BracketFitLane).
+ * The Coach tab: the one fact-based move, "Cards to try", "Better lands",
+ * "Cards you could cut", the upgrade plan, and everything else folded below
+ * (STYLE_GUIDE decks appendix, "Suggestion feeds").
  */
 export function CoachFeed({
   gaps,
@@ -278,68 +272,41 @@ export function CoachFeed({
   const busy = busyNames ?? new Set<string>();
   // "Not for this deck" (E580): what the player hid never reaches the feed.
   const hidden = useDismissedSuggestions();
-  // "In 71% of Sram decks": the rows read the commander by its short name, so
-  // the played-in line holds one line in the table's column.
-  const commanderShort = commanderName?.split(',')[0].trim();
-  const carousel = useCardCarousel('Coach');
+  // "34% of Sram decks": the rows read the commander by its short name.
+  const commanderShort = commanderName ? shortName(commanderName) : undefined;
   // Cursor-anchored hover-peek — floats card art beside the pointer on
-  // hover-capable viewports. Touch devices keep the tap→carousel flow.
+  // hover-capable viewports. Touch devices keep the tap→preview flow.
   const hoverPeek = useDeckHoverPeek();
   // Full-size peek art resolved via CDN (cached + batched, never the
   // rate-limited API image host).
   const peekUrl = useOwnedCardThumb(hoverPeek.peek?.name, 'normal');
-  // Touch parity (E129): long-press a row for the same glance. Covers every
-  // `DeckCardRow` nested inside `.coach-feed` (including `SubstituteOptions`
-  // a few components down) via one delegated container gesture — see
-  // `useTouchPeek`'s coexistence contract.
+  // Touch parity (E129): long-press a picture for the same glance.
   const touchPeek = useTouchPeek();
   const touchPeekUrl = useOwnedCardThumb(touchPeek.peek?.name, 'normal');
 
-  // Derive the active filter chip from the deep-link prop (tuneFocusLane).
-  // The lazy initializer covers the mount case (arriving from another tab),
-  // so the first render already shows the right chip. The effect covers the
-  // mounted case — an NBM preset clicked while already on the Coach tab sets
-  // the prop on a live feed, so it must also setActiveFilter. The parent
-  // clears the prop via onFilterHandled; the ref resets on that clear so the
-  // SAME preset can re-fire later.
-  const [activeFilter, setActiveFilter] = useState<FilterId>(() =>
-    initialFilter ? (FOCUS_TO_FILTER[initialFilter] ?? 'all') : 'all'
+  // Where a `tuneFocusLane` deep link lands: a section scrolls into view, a fold
+  // opens first. The lazy initializer covers arriving from another tab; the
+  // effect covers a move pressed while already here. The ref resets when the
+  // parent clears the prop, so the same link can fire again.
+  const [focus, setFocus] = useState<{ target: string; nonce: number } | null>(() =>
+    initialFilter && FOCUS_TARGET[initialFilter]
+      ? { target: FOCUS_TARGET[initialFilter], nonce: 0 }
+      : null
   );
-
-  // E64: cross-lane "Off-meta" toggle — spicy, off-the-beaten-path picks are
-  // scattered across whichever lane produced them (lands, upgrades, gap
-  // fills, …), not one lane, so this narrows alongside `activeFilter` rather
-  // than being another entry in it. Local/unpersisted: purely a display
-  // filter (unlike `ownedOnly`, it feeds no analysis context upstream), so it
-  // doesn't need the parent-lifted state that prop gets.
-  const [offMetaOnly, setOffMetaOnly] = useState(false);
-
-  // Progressive disclosure: the feed shows one bounded page and the user asks
-  // for the rest ("Show all N"). An unbounded "All" lane rendered 30–60 rows
-  // and buried everything below it (the browse catalog, the AI panels). Reset
-  // whenever the visible slice changes meaning — each lane/toggle starts back
-  // at its first page. Render-phase adjustment (react.dev "storing information
-  // from previous renders"), same pattern as departedIds below.
-  const [showAllRows, setShowAllRows] = useState(false);
-  const sliceKey = `${activeFilter}|${ownedOnly}|${offMetaOnly}`;
-  const [prevSliceKey, setPrevSliceKey] = useState(sliceKey);
-  if (prevSliceKey !== sliceKey) {
-    setPrevSliceKey(sliceKey);
-    if (showAllRows) setShowAllRows(false);
-  }
-
-  const ackedFilterRef = useRef<string | undefined>(undefined);
+  const ackedFocusRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!initialFilter) {
-      ackedFilterRef.current = undefined;
+      ackedFocusRef.current = undefined;
       return;
     }
-    if (ackedFilterRef.current === initialFilter) return;
-    ackedFilterRef.current = initialFilter;
-    setActiveFilter(FOCUS_TO_FILTER[initialFilter] ?? 'all');
+    if (ackedFocusRef.current === initialFilter) return;
+    ackedFocusRef.current = initialFilter;
+    const target = FOCUS_TARGET[initialFilter];
+    if (target) setFocus((prev) => ({ target, nonce: (prev?.nonce ?? 0) + 1 }));
     onFilterHandled?.();
   }, [initialFilter, onFilterHandled]);
 
+  const rootRef = useRef<HTMLDivElement>(null);
   const {
     leavingIds,
     departedIds,
@@ -444,7 +411,7 @@ export function CoachFeed({
   const { ranked, holding } = useSettledFeed({
     fresh: rankedFresh,
     deckNames,
-    epochExtra: `${sliceKey}#${targetBracket ?? ''}`,
+    epochExtra: `${ownedOnly}#${targetBracket ?? ''}`,
     analysisBlocked: skeletonStatus !== null,
     combosLoading: !!combosLoading,
   });
@@ -463,7 +430,10 @@ export function CoachFeed({
   }
 
   const addsAndSwaps = useMemo(
-    () => ranked.filter((r) => r.change.type !== 'cut' && !departedIds.has(r.change.id)),
+    () =>
+      ranked
+        .filter((r) => r.change.type !== 'cut' && !departedIds.has(r.change.id))
+        .map((r) => r.change),
     [ranked, departedIds]
   );
   const cuts = useMemo(
@@ -471,7 +441,7 @@ export function CoachFeed({
     [ranked, departedIds]
   );
 
-  // ── The Cuts lane: each cut with its best replacement ────────────────────
+  // ── Cards you could cut: each cut with its best replacement ──────────────
   // Legacy order stays; the pairing adds the replacement (verdicts land in one batch).
   const cutChanges = useMemo(() => cuts.map((r) => r.change), [cuts]);
   const env = { resolveOwnership, settingsBreak, holds: holdsFor };
@@ -495,167 +465,83 @@ export function CoachFeed({
       ),
     [cuts, cutPairing.state, deckNames, hidden.inNames]
   );
+  const cutRows = useMemo(
+    () => (cutsLoading ? [] : lane.rows.map((r) => r.change)),
+    [cutsLoading, lane]
+  );
 
-  // ── Filter ───────────────────────────────────────────────────────────────
-
-  const filteredRows = useMemo(() => {
-    // Cuts are a pseudo-lane keyed on change.type, not change.lane (a cut's
-    // lane is its source engine, e.g. bracket-fit). They stay out of "All" —
-    // trimming is a different intent than improving — and `ownedOnly` never
-    // applies: every cut is a card already in the deck.
-    if (activeFilter === 'cuts') return cutsLoading ? [] : lane.rows;
-    let list = addsAndSwaps;
-    if (ownedOnly) {
-      list = list.filter((r) => r.change.ownership === 'owned');
-    }
-    if (activeFilter !== 'all') {
-      list = list.filter((r) => r.change.lane === activeFilter);
-    }
-    if (offMetaOnly) {
-      list = list.filter((r) => isOffMetaChange(r.change));
-    }
-    return list;
-  }, [addsAndSwaps, lane, cutsLoading, activeFilter, ownedOnly, offMetaOnly]);
-  const lean = useLeanInto(filteredRows, activeFilter === 'cuts', commanderProfile);
-
-  // E64: global off-meta count — independent of `activeFilter` (a lane
-  // switch shouldn't make the differentiator's own count flicker), but
-  // respecting `ownedOnly` like every other chip's "shown" number so it
-  // never promises more spicy picks than are actually visible.
-  const offMetaCount = useMemo(
-    () =>
-      addsAndSwaps.filter(
-        (r) => (!ownedOnly || r.change.ownership === 'owned') && isOffMetaChange(r.change)
-      ).length,
+  // ── Views of the ranked list ─────────────────────────────────────────────
+  const visible = useMemo(
+    () => (ownedOnly ? addsAndSwaps.filter((c) => c.ownership === 'owned') : addsAndSwaps),
     [addsAndSwaps, ownedOnly]
   );
-
-  // ── Chip counts ──────────────────────────────────────────────────────────
-  //
-  // Two count maps per lane:
-  //  • shown  — rows that survive the current `ownedOnly` filter. This is the
-  //    badge number, so it always matches the body (the chip is a faceted-search
-  //    preview of what clicking yields — never a count that disagrees with the
-  //    list, which is the bug this replaced).
-  //  • total  — rows ignoring `ownedOnly`. Drives chip *visibility* and the
-  //    "all N are unowned" empty-state hint, so a lane the toggle emptied stays
-  //    reachable instead of silently vanishing.
-  const { shownCounts, totalCounts } = useMemo(() => {
-    const make = (): Record<FilterId, number> => ({
-      all: 0,
-      'fill-gaps': 0,
-      upgrade: 0,
-      budget: 0,
-      collection: 0,
-      decks: 0,
-      'bracket-fit': 0,
-      combos: 0,
-      lands: 0,
-      cuts: 0,
+  const toTry = useMemo(() => visible.filter((c) => c.lane !== 'lands'), [visible]);
+  const lands = useMemo(() => visible.filter((c) => c.lane === 'lands'), [visible]);
+  const allLands = addsAndSwaps.filter((c) => c.lane === 'lands').length;
+  const offMeta = useMemo(() => visible.filter(isOffMetaChange), [visible]);
+  // E260: themes the rows serve. A view only: it never reaches the AI refine pool,
+  // whose names feed hashRefineInput, so it spends no reading.
+  const themes = useMemo(() => {
+    const rows = visible.map((change) => ({ change }));
+    return deriveLeanThemes(visible, commanderProfile).map((t) => {
+      const { notes } = leanRank(rows, t.id, visible, commanderProfile);
+      return {
+        ...t,
+        title: `Cards for ${t.label.replace(/ synergy$/i, '').toLowerCase()}`,
+        rows: visible.flatMap((c) => {
+          const leanNote = notes.get(c.id);
+          return leanNote ? [{ ...c, leanNote }] : [];
+        }),
+      };
     });
-    const shown = make();
-    const total = make();
-    for (const r of addsAndSwaps) {
-      const lane = r.change.lane as FilterId;
-      const visible = !ownedOnly || r.change.ownership === 'owned';
-      if (lane in total) {
-        total[lane]++;
-        if (visible) shown[lane]++;
-      }
-      total.all++;
-      if (visible) shown.all++;
-    }
-    // Cuts pseudo-lane: in-deck cards, so `ownedOnly` never hides them and
-    // they don't count toward "All" (adds/swaps only).
-    // While the pairing runs the chip shows no number (the lane is about to lose
-    // the cuts that have no replacement); once it lands the number is the lane's.
-    shown.cuts = total.cuts = cutsLoading ? cuts.length : lane.rows.length;
-    return { shownCounts: shown, totalCounts: total };
-  }, [addsAndSwaps, cuts, lane, cutsLoading, ownedOnly]);
+  }, [visible, commanderProfile]);
 
-  // Body empty purely because `ownedOnly` hid every match in this lane — drives
-  // the context-aware empty state (explain + one-tap relax) rather than a bare
-  // "nothing here", which reads as a dead-end.
-  const hiddenByOwned = totalCounts[activeFilter] - shownCounts[activeFilter];
-  const isOwnedEmpty = ownedOnly && filteredRows.length === 0 && hiddenByOwned > 0;
-
-  // E64: same instinct as isOwnedEmpty — when the Off-meta toggle is what
-  // emptied the current lane (rows exist here, just none of them off-meta),
-  // name that specifically instead of a generic "no suggestions" dead end.
-  // Checked only once ownedOnly's own explanation doesn't already apply.
-  // Cuts never carry the toggle (filteredRows returns `cuts` before the
-  // off-meta filter ever runs), so it can't be the reason a cuts view is empty.
-  const isOffMetaEmpty = useMemo(() => {
-    if (!offMetaOnly || filteredRows.length !== 0 || isOwnedEmpty || activeFilter === 'cuts') {
-      return false;
-    }
-    return addsAndSwaps.some(
-      (r) =>
-        (!ownedOnly || r.change.ownership === 'owned') &&
-        (activeFilter === 'all' || r.change.lane === activeFilter)
+  // ── Apply ────────────────────────────────────────────────────────────────
+  const planLabels = useCoachFeedLabels('plan', NO_CHANGES, true);
+  // The buys under the cuts: labelled as cuts, and applied at once (their rows
+  // have no leave animation to wait on).
+  const buyLabels = useCoachFeedLabels('cuts', NO_CHANGES, true);
+  const applyBuy = (change: Change) => {
+    buyLabels.accept(change);
+    void onApplyMove(change);
+  };
+  // The preview applies too: a row off screen (past "Show more") has no
+  // animation to wait for, so it applies at once.
+  const apply = (change: Change) => {
+    const onScreen = [...(rootRef.current?.querySelectorAll('[data-change-id]') ?? [])].some(
+      (el) => el.getAttribute('data-change-id') === change.id
     );
-  }, [offMetaOnly, filteredRows, isOwnedEmpty, activeFilter, addsAndSwaps, ownedOnly]);
-
-  // ── `f` key cycle + suggestion labels ────────────────────────────────────
-  const cyclableList = useMemo<FilterId[]>(
-    () =>
-      (Object.keys(FILTER_LABELS) as FilterId[]).filter((f) => f === 'all' || totalCounts[f] > 0),
-    [totalCounts]
-  );
-  useFilterCycle(cyclableList, setActiveFilter);
-  const labelRows = useMemo(() => filteredRows.map((r) => r.change), [filteredRows]);
-  const labels = useCoachFeedLabels(activeFilter, labelRows, cutsLoading);
-  const act = (c: Change) => {
-    labels.accept(c);
-    handleApplyWithLeave(c);
+    if (onScreen) handleApplyWithLeave(change);
+    else void onApplyMove(change);
+  };
+  const withAi = (c: Change): Change => {
+    const aiWhy = c.type === 'cut' || c.pairedCut ? undefined : aiAgrees?.get(c.name);
+    return aiWhy ? { ...c, aiWhy } : c;
+  };
+  const handlers: CoachRowHandlers = {
+    ctx: { commander: commanderShort, targetBracket },
+    leavingIds,
+    onLeft: handleLeavingAnimationEnd,
+    apply,
+    busy: (c) => busy.has(c.name) || (c.inName ? busy.has(c.inName) : false),
+    onPreviewFit,
+    canDismiss: hidden.canDismiss,
   };
 
-  // ── Drop-in budget changes for "Apply all" ───────────────────────────────
-
-  const dropInChanges = useMemo(
-    () =>
-      addsAndSwaps.filter(
-        (r) => r.change.lane === 'budget' && r.change.confidence === 'drop-in' && r.change.inName
-      ),
-    [addsAndSwaps]
+  // Swap-only bulk applies keep the deck at its legal size; pure cuts and
+  // upshift adds keep their per-row apply and its size-aware prompt.
+  const dropIns = visible.filter(
+    (c) => c.lane === 'budget' && c.confidence === 'drop-in' && c.inName
   );
-
-  // Size-safe subset of the bracket-fit plan for "Converge to target": only the
-  // net-neutral swap moves (a downshift cut paired with a pool replacement, or an
-  // upshift game-changer swap). Pure cuts / upshift adds are excluded — they
-  // change the deck size and keep their per-row apply + size-aware prompt.
-  const bracketSwaps = useMemo(
-    () =>
-      addsAndSwaps.filter(
-        (r) => r.change.lane === 'bracket-fit' && r.change.type === 'swap' && r.change.inName
-      ),
-    [addsAndSwaps]
+  const bracketSwaps = visible.filter(
+    (c) => c.lane === 'bracket-fit' && c.type === 'swap' && c.inName
   );
+  const swapsOf = (changes: Change[]) =>
+    changes.map((c) => ({ removeName: c.inName!, addName: c.name }));
 
-  // ── Carousel entries (all previewable changes for swipe support) ─────────
-
-  const entryFor = (change: Change): CarouselEntry => ({
-    name: change.name,
-    // A move carries no play-rate; it'd read "Off-meta" (see isOffMetaChange).
-    label: change.lane === 'decks' ? 'From your decks' : classifyInclusion(change.inclusion).label,
-  });
-  const previewEntries = useMemo<CarouselEntry[]>(
-    () =>
-      // Nested owned-substitute alternatives are previewable too, so the carousel
-      // can swipe to them from their row.
-      [...addsAndSwaps, ...lane.rows].flatMap(({ change }) => [
-        entryFor(change),
-        ...(change.alternatives ?? []).map(entryFor),
-      ]),
-    [addsAndSwaps, lane]
-  );
-
-  // E458: one row that opens the plan, and the plan itself. Both render in
-  // the skeleton branch too, so a deep link opened while the analysis runs
-  // shows the plan loading instead of nothing.
-  const planEntry = upgradePlan && (
-    <UpgradePlanEntry onOpen={() => upgradePlan.onOpenChange(true)} />
-  );
+  // E458: the plan box and the plan itself. Both render while the analysis runs,
+  // so a deep link opened then shows the plan loading instead of nothing.
+  const planBox = upgradePlan && <PlanBox onOpen={() => upgradePlan.onOpenChange(true)} />;
   const planSheet = upgradePlan?.open && upgradePlan.tools && (
     <UpgradePlanSheet
       deckId={upgradePlan.deckId}
@@ -684,375 +570,294 @@ export function CoachFeed({
         // Labelled once the plan has landed: an apply that failed or that the
         // user walked away from accepted nothing.
         const landed = await upgradePlan.onApply(steps, toCopy, signal);
-        if (landed > 0) labels.acceptPlan(steps);
+        if (landed > 0) planLabels.acceptPlan(steps);
       }}
       onClose={() => upgradePlan.onOpenChange(false)}
     />
   );
 
-  if (holding || (skeletonStatus && allChanges.length === 0)) {
+  const actionable = nextBestMoves.filter((m) => isActionable(m, 'tune'));
+  const moveProps = {
+    onNavigate: onNbmNavigate,
+    onApply: onNbmApply,
+    onFill: onNbmFill,
+    busyNames: busy,
+    currentView: 'tune' as DeckView,
+  };
+  const topMove = <NextBestMoveRows moves={actionable.slice(0, 1)} {...moveProps} />;
+
+  // Scroll to where a deep link points, once it is on screen.
+  const ready = !holding && !(skeletonStatus && allChanges.length === 0);
+  useEffect(() => {
+    if (!focus || !ready) return;
+    rootRef.current
+      ?.querySelector(`[data-coach-focus="${focus.target}"]`)
+      ?.scrollIntoView?.({ block: 'start' });
+  }, [focus, ready]);
+
+  if (!ready) {
     return (
       <div className="coach-feed">
-        {planEntry}
-        {planSheet}
-        {(nextBestMoves.length > 0 || combosLoading) && (
-          <NextBestMoveComponent
-            moves={nextBestMoves}
-            onNavigate={onNbmNavigate}
-            onApply={onNbmApply}
-            onFill={onNbmFill}
-            busyNames={busy}
-            combosLoading={combosLoading}
-            currentView="tune"
-          />
-        )}
+        {topMove}
         <DeckAnalysisSkeleton
           status={skeletonStatus ?? 'pending'}
           onRetry={onRetryAnalysis}
           pair={pair}
         />
+        {planBox}
+        {planSheet}
       </div>
     );
   }
 
-  // ── Empty state (tuned deck, no changes at all) ───────────────────────────
-
   const isPending = analysisState === 'pending';
+  const none = !isPending && allChanges.length === 0;
 
-  // EDHREC theme browser — rendered right under the header when the feed has
-  // rows (below the fold it was never discovered), or after the empty state.
-  const browserSection = browser && (
-    <details className="coach-feed-browser-section">
-      <summary>
-        <ChevronDown width={14} height={14} strokeWidth={1.8} aria-hidden />
-        Browse all EDHREC suggestions
-      </summary>
-      <div className="coach-feed-browser">{browser}</div>
-    </details>
+  /** What a section says when it has no rows. */
+  const emptyNote = (ofAll: number) => {
+    if (ownedOnly && ofAll > 0) {
+      return (
+        <div className="coach-feed-note">
+          <p>
+            {ofAll === 1
+              ? "The only suggestion is a card you don't own yet."
+              : `All ${ofAll} suggestions are cards you don't own yet.`}
+          </p>
+          <Button variant="link" onClick={() => onOwnedOnlyChange(false)}>
+            Show cards I don't own
+          </Button>
+        </div>
+      );
+    }
+    if (unfinished) {
+      return (
+        <LoadError
+          tone="partial"
+          message="Some card lookups didn't finish, so this list may be short."
+          onRetry={onRetryAnalysis}
+          retrying={retryingAnalysis}
+        />
+      );
+    }
+    return <p className="coach-feed-note">No cards to add right now.</p>;
+  };
+
+  const section = (id: string, title: string, headerExtra: ReactNode, children: ReactNode) => (
+    <section className="coach-section" aria-labelledby={`coach-${id}`} data-coach-focus={id}>
+      <SectionHeader
+        className="coach-section-head"
+        titleClassName="coach-section-title"
+        id={`coach-${id}`}
+        title={title}
+        tools={headerExtra}
+      />
+      {children}
+    </section>
   );
 
-  // The plan sheet is portaled, but React events still bubble to this div,
-  // and its rows peek on their own layer above the sheet. While it's open the
-  // feed's peeks stand down, or both would fire (the feed's behind the modal).
+  const fold = (id: string, title: string, summary: string, children: ReactNode) => (
+    <div data-coach-focus={id} key={`${id}:${focus?.target === id ? focus.nonce : ''}`}>
+      <Disclosure title={title} summary={summary} defaultOpen={focus?.target === id}>
+        {children}
+      </Disclosure>
+    </div>
+  );
+
+  // The plan sheet is portaled, but React events still bubble to this div, and
+  // its rows peek on their own layer above the sheet: the feed's stand down.
   const feedPeekHandlers = upgradePlan?.open
     ? {}
     : { ...hoverPeek.listHandlers, ...touchPeek.listHandlers };
 
   return (
-    <div className="coach-feed" {...feedPeekHandlers}>
-      {planEntry}
-      {planSheet}
-      {/* Next best move headline — always at top when data is available */}
-      {(nextBestMoves.length > 0 || combosLoading) && (
-        <NextBestMoveComponent
-          moves={nextBestMoves}
-          onNavigate={onNbmNavigate}
-          onApply={onNbmApply}
-          onFill={onNbmFill}
-          busyNames={busy}
-          combosLoading={combosLoading}
-          currentView="tune"
-        />
+    <div className="coach-feed" ref={rootRef} {...feedPeekHandlers}>
+      {topMove}
+
+      {none ? (
+        unfinished ? (
+          <LoadError
+            tone="partial"
+            message="Some card lookups didn't finish, so Coach hasn't checked everything."
+            onRetry={onRetryAnalysis}
+            retrying={retryingAnalysis}
+          />
+        ) : hiddenBy.length > 0 ? (
+          <EmptyState
+            tagline="Nothing to coach within this deck's settings."
+            hint={settingsEmptyHint(hiddenBy)}
+          />
+        ) : unfiltered.length > 0 && hidden.list.length > 0 ? (
+          <EmptyState
+            tagline="You hid every suggestion for this deck."
+            hint="Show them again under Hidden for this deck."
+          />
+        ) : (
+          <EmptyState
+            tagline="Nothing to coach. This deck looks tuned."
+            hint="Try another power bracket, or browse themes."
+          />
+        )
+      ) : (
+        <>
+          {section(
+            'try',
+            'Cards to try',
+            <span className="coach-owned">
+              <SwitchRow
+                label="Only cards I own"
+                checked={ownedOnly}
+                onChange={onOwnedOnlyChange}
+              />
+            </span>,
+            <CoachSection
+              key={`all:${ownedOnly}`}
+              surface="all"
+              rows={toTry.map(withAi)}
+              listLabel="Cards to try"
+              handlers={handlers}
+            >
+              {toTry.length === 0 && emptyNote(addsAndSwaps.length - allLands)}
+            </CoachSection>
+          )}
+          {allLands > 0 &&
+            section(
+              'lands',
+              'Better lands',
+              null,
+              <CoachSection
+                key={`lands:${ownedOnly}`}
+                surface="lands"
+                rows={lands.map(withAi)}
+                listLabel="Better lands"
+                handlers={handlers}
+              >
+                {lands.length === 0 && emptyNote(allLands)}
+              </CoachSection>
+            )}
+          {(cutsLoading || lane.rows.length > 0 || lane.withheld > 0) &&
+            section(
+              'cuts',
+              'Cards you could cut',
+              null,
+              <>
+                <CoachSection
+                  surface="cuts"
+                  loading={cutsLoading}
+                  rows={cutRows}
+                  listLabel="Cards you could cut"
+                  handlers={handlers}
+                >
+                  <CutsLaneStatus
+                    lane={lane}
+                    loading={cutsLoading}
+                    rows={cutRows.length}
+                    onRetry={cutPairing.retry}
+                  />
+                </CoachSection>
+                {!cutsLoading &&
+                  cutPairing.buys.status !== 'idle' &&
+                  cutPairing.buys.status !== 'error' && (
+                    <Disclosure title="Cards worth buying for these slots" summary="You don't own">
+                      <CutsBuys
+                        buys={cutPairing.buys}
+                        deckNames={deckNames}
+                        commanderName={commanderShort}
+                        onAct={applyBuy}
+                        busy={handlers.busy}
+                      />
+                    </Disclosure>
+                  )}
+              </>
+            )}
+        </>
       )}
 
-      {/* The suggestions zone wears the same panel chrome + title vocabulary as
-          every other analysis panel (NBM above, the AI panels below) — bare
-          chips-and-rows on the bento read as an unstructured wall and left the
-          tab's core content its only unlabeled region. */}
-      <Surface
-        as="section"
-        variant="framed"
-        className="deck-stats-panel deck-stats-panel--wide coach-feed-panel"
-        aria-labelledby="coach-feed-panel-title"
-      >
-        <h4 id="coach-feed-panel-title" className="deck-stats-panel-title">
-          Suggestions
-        </h4>
-        {!isPending && allChanges.length === 0 ? (
-          unfinished ? (
-            <LoadError
-              tone="partial"
-              message="Some card lookups didn't finish, so Coach hasn't checked everything."
-              onRetry={onRetryAnalysis}
-              retrying={retryingAnalysis}
-            />
-          ) : hiddenBy.length > 0 ? (
-            <EmptyState
-              tagline="Nothing to coach within this deck's settings."
-              hint={settingsEmptyHint(hiddenBy)}
-            />
-          ) : (
-            <EmptyState
-              tagline="Nothing to coach. This deck looks tuned."
-              hint="Try another power bracket, or browse themes."
+      {planBox}
+      {planSheet}
+
+      <div className="coach-folds">
+        {offMeta.length > 0 &&
+          fold(
+            'less-common',
+            'Less common picks',
+            count(offMeta.length),
+            <CoachSection
+              surface="all"
+              rows={offMeta.map(withAi)}
+              listLabel="Less common picks"
+              handlers={handlers}
+            >
+              <p className="coach-feed-note">EDHREC lists no play rate for these cards.</p>
+            </CoachSection>
+          )}
+        {themes.map((t) =>
+          fold(
+            t.id,
+            t.title,
+            count(t.rows.length),
+            <CoachSection
+              surface="all"
+              rows={t.rows.map(withAi)}
+              listLabel={t.title}
+              handlers={handlers}
             />
           )
-        ) : (
-          <>
-            {/* Filter chips */}
-            <div className="coach-feed-header">
-              <div className="coach-feed-filters" role="group" aria-label="Filter suggestions">
-                {(Object.keys(FILTER_LABELS) as FilterId[]).map((f) => {
-                  const shown = shownCounts[f];
-                  const total = totalCounts[f];
-                  // Visible when the lane has any match at all (owned or not), so a
-                  // lane `ownedOnly` has emptied stays reachable — clicking it lands
-                  // on the "all N are unowned" empty state rather than disappearing.
-                  if (f !== 'all' && total === 0 && !(f === 'cuts' && activeFilter === 'cuts')) {
-                    return null;
-                  }
-                  const ownedEmpty = f !== 'all' && shown === 0 && total > 0;
-                  return (
-                    <Chip
-                      key={f}
-                      className={
-                        'filter-chip' + (ownedEmpty ? ' coach-feed-filter-chip--owned-empty' : '')
-                      }
-                      pressed={activeFilter === f}
-                      onClick={() => setActiveFilter(f)}
-                      trailing={
-                        shown > 0 &&
-                        f !== 'all' &&
-                        !(f === 'cuts' && cutsLoading) && (
-                          <span className="coach-feed-chip-count">{shown}</span>
-                        )
-                      }
-                    >
-                      {FILTER_LABELS[f]}
-                    </Chip>
-                  );
-                })}
-                {/* E64: spicy-pick discoverability. A cross-lane toggle, not
-                  another lane — off-meta rows can land in any lane above, so
-                  this narrows whichever lane is active rather than competing
-                  with it. Renders nothing when the deck has no off-meta
-                  picks at all (insight-surface "zero visible → render
-                  nothing" rule), same as every other zero-count chip here. */}
-                {offMetaCount > 0 && (
-                  <Chip
-                    className="filter-chip"
-                    pressed={offMetaOnly}
-                    aria-label={`Off-meta picks, ${offMetaCount}. Spicy, low-EDHREC-play picks for this lane.`}
-                    onClick={() => setOffMetaOnly((v) => !v)}
-                    trailing={<span className="coach-feed-chip-count">{offMetaCount}</span>}
-                  >
-                    Off-meta
-                  </Chip>
-                )}
-                <label className="coach-feed-owned-toggle">
-                  <input
-                    type="checkbox"
-                    className="field-checkbox"
-                    checked={ownedOnly}
-                    onChange={(e) => onOwnedOnlyChange(e.target.checked)}
-                  />
-                  Owned only
-                </label>
-              </div>
-
-              <CoachLeanStrip {...lean.strip} />
-              {/* Apply all drop-ins — budget filter only */}
-              {activeFilter === 'budget' && dropInChanges.length > 0 && (
-                <Button
-                  variant="primary"
-                  icon={<Check width={14} height={14} strokeWidth={1.8} />}
-                  onClick={() => {
-                    labels.acceptAll(dropInChanges.map((r) => r.change));
-                    void onApplyAllDropIns(
-                      dropInChanges
-                        .filter((r) => r.change.inName)
-                        .map((r) => ({
-                          removeName: r.change.inName!,
-                          addName: r.change.name,
-                        }))
-                    );
-                  }}
-                >
-                  Apply all {dropInChanges.length} drop-in{dropInChanges.length > 1 ? 's' : ''}
-                </Button>
-              )}
-
-              {/* Converge to target — bracket-fit filter, swap moves only */}
-              {activeFilter === 'bracket-fit' && bracketSwaps.length > 0 && (
-                <Button
-                  variant="primary"
-                  icon={<Check width={14} height={14} strokeWidth={1.8} />}
-                  onClick={() => {
-                    labels.acceptAll(bracketSwaps.map((r) => r.change));
-                    void onConvergeBracket(
-                      bracketSwaps.map((r) => ({
-                        removeName: r.change.inName!,
-                        addName: r.change.name,
-                      }))
-                    );
-                  }}
-                >
-                  Apply all {bracketSwaps.length} swap{bracketSwaps.length > 1 ? 's' : ''}
-                </Button>
-              )}
-            </div>
-
-            {activeFilter === 'budget' && filteredRows.length > 0 && <BudgetConfidenceStrip />}
-            {activeFilter === 'bracket-fit' && bracketFit && bracketFit.direction !== 'aligned' && (
-              <BracketFitStrip plan={bracketFit} />
-            )}
-
-            {/* Stand-ins strip — collection filter only */}
-            {activeFilter === 'collection' && filteredRows.length > 0 && (
-              <div className="coach-feed-collection-strip">
-                <span className="coach-feed-collection-summary">
-                  Cards you already own that cover staples this deck is missing.
-                </span>
-              </div>
-            )}
-
-            {activeFilter === 'cuts' && (
-              <CutsLaneStatus
-                lane={lane}
-                loading={cutsLoading}
-                rows={filteredRows.length}
-                onRetry={cutPairing.retry}
-              />
-            )}
-
-            {/* Feed rows — first page only until "Show all" is pressed. */}
-            {/* Column names for the table layout (CoachFeed.css shows them
-                from a 48rem feed); the list itself stays a list. */}
-            {filteredRows.length > 0 && !cutsLoading && (
-              <div className="coach-feed-rows-head" aria-hidden>
-                <span>Card</span>
-                <span>Why</span>
-                <span>Played in</span>
-              </div>
-            )}
-            {filteredRows.length > 0 && (
-              <ul
-                className="list-stack list-stack--flush coach-feed-rows"
-                aria-label="Deck suggestions"
-              >
-                {(showAllRows ? lean.rows : lean.rows.slice(0, ROW_CAP)).map(({ change }) => {
-                  const isLeaving = leavingIds.has(change.id);
-                  // A move row's apply carries the donor's patch; the Fit audition
-                  // adds through the plain path, so it would leave that out.
-                  const paired = isPairedCut(change);
-                  const showFit =
-                    onPreviewFit && change.type !== 'cut' && change.lane !== 'decks' && !paired;
-                  const aiWhy =
-                    change.type === 'cut' || paired ? undefined : aiAgrees?.get(change.name);
-                  return (
-                    <li
-                      key={change.id}
-                      className={isLeaving ? 'coach-feed-row-leaving' : undefined}
-                      onAnimationEnd={
-                        isLeaving ? (e) => handleLeavingAnimationEnd(change.id, e) : undefined
-                      }
-                    >
-                      <DeckCardRow
-                        as="div"
-                        change={aiWhy ? { ...change, aiWhy } : change}
-                        commanderName={commanderShort}
-                        peekName={change.name}
-                        artThumb
-                        onPreview={() => carousel.open(previewEntries, change.name)}
-                        onPreviewOut={(c) =>
-                          // The card being cut opens as a two-card trade: cut → incoming,
-                          // so a swipe compares exactly what the swap exchanges.
-                          carousel.open(
-                            [{ name: c.inName!, label: `Cut for ${c.name}` }, entryFor(c)],
-                            c.inName!
-                          )
-                        }
-                        onAct={act}
-                        onDismiss={hidden.canDismiss ? labels.dismiss : undefined}
-                        actLabel={change.lane === 'decks' ? 'Move in' : undefined}
-                        acting={
-                          busy.has(change.name) || (change.inName ? busy.has(change.inName) : false)
-                        }
-                        secondaryAction={
-                          showFit
-                            ? {
-                                label: 'Fit & cut',
-                                ariaLabel: `Will ${change.name} fit this deck, and what would it replace?`,
-                                onClick: () => onPreviewFit(change),
-                              }
-                            : undefined
-                        }
-                      />
-                      {change.alternatives && change.alternatives.length > 0 && (
-                        <SubstituteOptions
-                          alternatives={change.alternatives}
-                          commanderName={commanderShort}
-                          onPreview={(name) => carousel.open(previewEntries, name)}
-                          onAct={act}
-                          acting={(name) => busy.has(name)}
-                        />
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            {activeFilter === 'cuts' && !cutsLoading && (
-              <CutsBuys
-                buys={cutPairing.buys}
-                deckNames={deckNames}
-                commanderName={commanderShort}
-                onAct={act}
-                onPreview={(c) => carousel.open([entryFor(c)], c.name)}
-                busy={(c) => busy.has(c.name) || (c.inName ? busy.has(c.inName) : false)}
-              />
-            )}
-            {filteredRows.length > ROW_CAP && (
-              <button
-                type="button"
-                className="coach-feed-show-all"
-                aria-expanded={showAllRows}
-                onClick={() => setShowAllRows((v) => !v)}
-              >
-                <ChevronDown width={14} height={14} strokeWidth={1.8} aria-hidden />
-                {showAllRows
-                  ? 'Show fewer'
-                  : `Show all ${filteredRows.length} suggestion${filteredRows.length === 1 ? '' : 's'}`}
-              </button>
-            )}
-            {filteredRows.length === 0 &&
-              !isPending &&
-              !cutsLoading &&
-              !(activeFilter === 'cuts' && lane.withheld > 0) &&
-              (unfinished && !isOwnedEmpty && !isOffMetaEmpty && activeFilter !== 'cuts' ? (
-                <LoadError
-                  tone="partial"
-                  message="Some card lookups didn't finish, so this list may be short."
-                  onRetry={onRetryAnalysis}
-                  retrying={retryingAnalysis}
-                />
-              ) : (
-                <EmptyFilterNote
-                  filter={activeFilter}
-                  kind={isOwnedEmpty ? 'owned' : isOffMetaEmpty ? 'off-meta' : 'none'}
-                  hiddenByOwned={hiddenByOwned}
-                  onShowUnowned={() => onOwnedOnlyChange(false)}
-                  onShowAll={() => setOffMetaOnly(false)}
-                />
-              ))}
-
-            {/* Aligned bracket state */}
-            {activeFilter === 'bracket-fit' && bracketFit?.direction === 'aligned' && (
-              <div className="coach-feed-bracket-aligned">
-                <VerdictBadge tone="success" label="Aligned" />
-              </div>
-            )}
-          </>
         )}
-      </Surface>
-
-      {/* EDHREC theme browser — the catalog sits AFTER the curated feed. It
-          used to sit between the filter chips and the rows they filter, where
-          its all-caps summary read as a heading for the feed below it. The
-          bounded first page above keeps it discoverable near the fold. */}
-      <HiddenSuggestions />
-
-      {browserSection}
+        {LANE_FOLDS.map(({ lane: laneId, title }) => {
+          const rows = visible.filter((c) => c.lane === laneId);
+          if (rows.length === 0) return null;
+          const bulk =
+            laneId === 'budget'
+              ? {
+                  label: `Apply all ${dropIns.length} drop-in${dropIns.length === 1 ? '' : 's'}`,
+                  changes: dropIns,
+                  onApply: () => void onApplyAllDropIns(swapsOf(dropIns)),
+                }
+              : laneId === 'bracket-fit'
+                ? {
+                    label: `Apply all ${bracketSwaps.length} swap${bracketSwaps.length === 1 ? '' : 's'}`,
+                    changes: bracketSwaps,
+                    onApply: () => void onConvergeBracket(swapsOf(bracketSwaps)),
+                  }
+                : undefined;
+          return fold(
+            laneId,
+            title,
+            count(rows.length),
+            <CoachSection
+              surface={laneId}
+              rows={rows.map(withAi)}
+              listLabel={title}
+              handlers={handlers}
+              bulk={bulk}
+            >
+              {laneId === 'bracket-fit' && bracketFit && bracketFit.direction !== 'aligned' && (
+                <BracketFitStrip plan={bracketFit} />
+              )}
+              {laneId === 'collection' && (
+                <p className="coach-feed-note">
+                  Cards you already own that cover staples this deck is missing.
+                </p>
+              )}
+            </CoachSection>
+          );
+        })}
+        {actionable.length > 1 &&
+          fold(
+            'moves',
+            'Also worth doing',
+            `${actionable.length - 1} more`,
+            <NextBestMoveRows moves={actionable.slice(1)} {...moveProps} />
+          )}
+        {browser &&
+          fold(
+            'edhrec',
+            `Everything EDHREC lists${commanderShort ? ` for ${commanderShort}` : ''}`,
+            'Browse by theme',
+            <div className="coach-feed-browser">{browser}</div>
+          )}
+        <HiddenSuggestions />
+      </div>
 
       {/* Desktop hover-peek — portaled to <body> so it escapes any
           container-type ancestor (e.g. .deck-bento--tune) that would
@@ -1085,9 +890,6 @@ export function CoachFeed({
           />,
           document.body
         )}
-
-      {/* Card carousel — tap-to-preview on touch */}
-      {carousel.preview}
     </div>
   );
 }

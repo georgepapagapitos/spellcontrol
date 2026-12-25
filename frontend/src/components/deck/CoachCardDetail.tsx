@@ -1,0 +1,68 @@
+import type { JSX } from 'react';
+import './CoachCardDetail.css';
+import { AiMarker } from './AiMarker';
+import { SubstituteOptions } from './SubstituteOptions';
+import { priceText, rowFacts, rowReason, type RowCopyContext } from '@/lib/coach/coach-row-copy';
+import type { Change } from '@/lib/coach/deck-change';
+
+/**
+ * What a Coach row no longer shows, as the preview's lead section: why in full,
+ * what it replaces, the price, the other owned options. The preview's action bar
+ * carries Add / Swap / Cut, Fit & cut and Not for this deck.
+ */
+export function CoachCardDetail({
+  change,
+  ctx,
+  onPreview,
+  onAct,
+  acting,
+}: {
+  change: Change;
+  ctx: RowCopyContext;
+  onPreview: (name: string) => void;
+  onAct: (change: Change) => void;
+  acting: (name: string) => boolean;
+}): JSX.Element {
+  const out = change.type === 'swap' ? change.inName : undefined;
+  const price = priceText(change);
+  const reason = rowReason(change, ctx);
+  const facts = rowFacts(change, ctx).map((f) => f.text);
+  return (
+    <div className="coach-detail">
+      {reason && <p className="coach-detail-reason">{reason}</p>}
+      {/* The engine's own sentence, where the short reason paraphrases it (a combo
+          lists every piece; a bracket move names the rule). */}
+      {(change.lane === 'combos' || change.lane === 'bracket-fit') && change.reason && (
+        <p className="coach-detail-line">{change.reason}</p>
+      )}
+      {change.whyFactors && change.whyFactors.length > 0 && (
+        <ul className="coach-detail-factors">
+          {change.whyFactors.map((f) => (
+            <li key={f.text} className={`is-${f.tone}`}>
+              {f.text}
+            </li>
+          ))}
+        </ul>
+      )}
+      {out && <p className="coach-detail-line">Replaces {out}.</p>}
+      {facts.length > 0 && <p className="coach-detail-line">{facts.join('. ')}.</p>}
+      {change.ownership === 'owned' && price && <p className="coach-detail-line">Price: {price}</p>}
+      {change.contention && <p className="coach-detail-line">{change.contention}</p>}
+      {change.leanNote && <p className="coach-detail-line">{change.leanNote}</p>}
+      {change.aiWhy && (
+        <p className="coach-detail-line">
+          <AiMarker label="AI agrees" /> {change.aiWhy}
+        </p>
+      )}
+      {change.alternatives && change.alternatives.length > 0 && (
+        <SubstituteOptions
+          alternatives={change.alternatives}
+          commanderName={ctx.commander}
+          onPreview={onPreview}
+          onAct={onAct}
+          acting={acting}
+        />
+      )}
+    </div>
+  );
+}
