@@ -158,13 +158,13 @@ describe('a derived save whose IndexedDB read predates the page write', () => {
       return rows;
     });
     let pulled = false;
-    vi.spyOn(tab.estore, 'putMany').mockImplementation(async (kind, rows) => {
+    vi.spyOn(tab.estore, 'putMany').mockImplementation(async (kind, rows, keep) => {
       if (armed && !pulled && kind === 'cube' && rows[0].rev > 0) {
         pulled = true;
         pullWriting();
         for (let i = 0; i < 60; i++) await new Promise((r) => setTimeout(r, 2));
       }
-      return putMany(kind, rows);
+      return putMany(kind, rows, keep);
     });
     server.before.set(server.served + 1, async () => {
       armed = true;

@@ -84,8 +84,8 @@ async function pullWithin(tab: Tab, theirs: Row, act: () => unknown) {
   put(kindUnderTest, 'x', theirs);
   const putMany = tab.estore.putMany;
   let done = false;
-  const spy = vi.spyOn(tab.estore, 'putMany').mockImplementation(async (kind, rows) => {
-    await putMany(kind, rows);
+  const spy = vi.spyOn(tab.estore, 'putMany').mockImplementation(async (kind, rows, keep) => {
+    await putMany(kind, rows, keep);
     if (!done && kind === kindUnderTest && rows[0].rev > 0) {
       done = true;
       await act();

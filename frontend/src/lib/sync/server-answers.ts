@@ -13,12 +13,17 @@ import { recordDeckConflict } from './conflict-metrics';
 import { ackedDeck, pulledDeck, refusedDeck } from './deck-base';
 import * as estore from './entity-store';
 import type { EntityKind } from './entity-store';
-import { setHeldRev } from './held-rows';
+import { sameStoredRow, setHeldRev } from './held-rows';
 import type * as queue from './mutation-queue';
 import { noteAcked, upsertMutation } from './outbound';
 import { unhydratedIds } from './partial-pull';
 import type { storeRows } from './store-rows';
 import { isStale } from './wipe-epoch';
+
+/** Whether the device still holds what was sent. The first test is the cheap one. */
+const unchanged = (kind: EntityKind, now: unknown, sent: unknown): boolean =>
+  JSON.stringify(now) === JSON.stringify(sent) ||
+  (!!now && sameStoredRow(kind, now as object, sent as object));
 
 /** What applying an answer asks of the driver that received it. */
 export interface Driver {
@@ -46,52 +51,45 @@ export async function applyServerRows(
   const hold = (key: string) => {
     if (!unhydratedIds.has(key)) unhydratedIds.set(key, heldNow.get(key));
   };
-  // Batch by kind so we can write all upserts / all deletes in one IDB tx per kind.
-  const upsertsByKind = new Map<EntityKind, estore.StoredRow[]>();
-  const deletionsByKind = new Map<EntityKind, { id: string; rev: number; deletedAt: number }[]>();
+  // Batch by kind so each is decided and written in one IDB tx. A deletion is
+  // written as a tombstone row (data: null) rather than removed, so one
+  // re-delivered on a lagging cursor stays deleted.
+  const byKind = new Map<EntityKind, estore.StoredRow[]>();
   for (const r of rows) {
-    if (r.deletedAt != null) {
-      const arr = deletionsByKind.get(r.kind) ?? [];
-      arr.push({ id: r.id, rev: r.rev, deletedAt: r.deletedAt });
-      deletionsByKind.set(r.kind, arr);
-    } else {
-      const arr = upsertsByKind.get(r.kind) ?? [];
-      arr.push({
-        id: r.id,
-        data: r.data,
-        rev: r.rev,
-        syncedRev: r.rev,
-        deletedAt: null,
-        ...(r.kind === 'card' ? { importId: r.importId ?? '' } : {}),
-      });
-      upsertsByKind.set(r.kind, arr);
-    }
+    const arr = byKind.get(r.kind) ?? [];
+    arr.push(
+      r.deletedAt != null
+        ? { id: r.id, data: null, rev: r.rev, deletedAt: r.deletedAt }
+        : {
+            id: r.id,
+            data: r.data,
+            rev: r.rev,
+            syncedRev: r.rev,
+            deletedAt: null,
+            ...(r.kind === 'card' ? { importId: r.importId ?? '' } : {}),
+          }
+    );
+    byKind.set(r.kind, arr);
   }
-  // Decks go on their own: each is decided and written in one transaction, as
-  // an edit still to be sent is not the server's to overwrite (E1240).
-  const decks = new Map<string, estore.StoredRow>(
-    (upsertsByKind.get('deck') ?? []).map((r) => [r.id, r])
-  );
-  for (const d of deletionsByKind.get('deck') ?? []) decks.set(d.id, { ...d, data: null });
-  upsertsByKind.delete('deck');
-  deletionsByKind.delete('deck');
+  // Decks have their own rules: an edit still to be sent is not the server's to
+  // overwrite (E1240).
+  const decks = new Map((byKind.get('deck') ?? []).map((r) => [r.id, r]));
+  byKind.delete('deck');
   /** Decks the server's copy has replaced. */
   const changedDeckIds = new Set<string>();
+  // A pull can bring back the copy an unsent edit was made on (this device's own
+  // earlier send), and must not write over it. A refusal is the server's answer
+  // to that edit, so it does.
+  const pulled = deckRule === pulledDeck;
 
-  for (const [kind, rows] of upsertsByKind) {
+  for (const [kind, list] of byKind) {
     if (isStale(epoch)) return;
-    for (const r of rows) hold(`${kind}:${r.id}`);
-    await estore.putMany(kind, rows);
-  }
-  // Write a tombstone row (data: null, deletedAt set) rather than hard-removing
-  // the key, so a re-delivered tombstone on a lagging cursor stays deleted
-  // instead of resurrecting as a live row. getAllLive filters these out.
-  // Batched (one tx per kind) — a delta carrying thousands of tombstones must
-  // not open thousands of IDB transactions.
-  for (const [kind, dels] of deletionsByKind) {
-    if (isStale(epoch)) return;
-    for (const d of dels) hold(`${kind}:${d.id}`);
-    await estore.putTombstones(kind, dels);
+    for (const r of list) hold(`${kind}:${r.id}`);
+    await estore.putMany(
+      kind,
+      list,
+      pulled ? (unsent, next) => next.rev <= baseRevFor(unsent) : undefined
+    );
   }
   if (isStale(epoch)) return;
 
@@ -172,6 +170,7 @@ export async function applyPushResult(
   let hint = 0;
   if (isStale(epoch)) return hint;
   const sentDecks = new Map(sent.filter((u) => u.kind === 'deck').map((u) => [u.id, u]));
+  const sentData = new Map(sent.map((u) => [`${u.kind}:${u.id}`, u.data]));
   if (result.conflicts && result.conflicts.length > 0) {
     const panelable: DeckConflict[] = [];
     const toastable = result.conflicts.filter((c) => c.kind === 'card');
@@ -226,7 +225,7 @@ export async function applyPushResult(
   // exists in IDB with rev=0 — replace its rev so a subsequent pull doesn't
   // re-deliver it. For deletions / cascades, the local row is already gone (the
   // mutator removed it) so there's nothing to update.
-  const byKind: Record<string, estore.StoredRow[]> = {};
+  const revsByKind = new Map<EntityKind, Map<string, number>>();
   const deckRevs = new Map<string, number>();
   noteAcked(result.applied);
   for (const a of result.applied) {
@@ -236,14 +235,26 @@ export async function applyPushResult(
       deckRevs.set(a.id, a.rev);
       continue;
     }
-    const existing = await estore.getById(a.kind, a.id);
-    if (existing) {
-      (byKind[a.kind] ??= []).push({ ...existing, rev: a.rev, syncedRev: a.rev });
-    }
+    const revs = revsByKind.get(a.kind) ?? new Map<string, number>();
+    revsByKind.set(a.kind, revs.set(a.id, a.rev));
   }
-  for (const [kind, rows] of Object.entries(byKind)) {
+  for (const [kind, revs] of revsByKind) {
     if (isStale(epoch)) return hint;
-    await estore.putMany(kind as EntityKind, rows);
+    await estore.rewriteMany(
+      kind,
+      [...revs.keys()],
+      (id, existing) => {
+        if (!existing) return undefined;
+        const rev = revs.get(id)!;
+        // Edited since it was sent: still to be sent, on top of what was taken.
+        // Marked saved, it would never be sent again if its own send failed.
+        const data = sentData.get(`${kind}:${id}`);
+        const newer =
+          estore.isLocalOnly(existing) && !!data && !unchanged(kind, existing.data, data);
+        return newer ? { ...existing, syncedRev: rev } : { ...existing, rev, syncedRev: rev };
+      },
+      true
+    );
   }
   if (deckRevs.size > 0) {
     if (isStale(epoch)) return hint;

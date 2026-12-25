@@ -7,6 +7,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { card, openTab, put, resetFake, server, type Tab } from '@/test/fake-sync-server';
+import { pending } from '@/test/pending';
 
 vi.mock('@/lib/account/auth-api', async () => (await import('@/test/fake-sync-server')).authApi);
 vi.mock('@/lib/cards/refresh-image-versions', () => ({
@@ -124,6 +125,53 @@ describe('a change made after a cut-off sign-in upload', () => {
   it('a removed card does not come back', async () => {
     await drop('a');
     await expectAfterReload(['b=', 'c=']);
+  });
+
+  it('a removal that fails to send leaves the queued copy to go out', async () => {
+    server.pushFails = true;
+    await drop('a');
+    expect(seen(cards())).toEqual(['a=', 'b=', 'c=']);
+    server.pushFails = false;
+    // No reload: the queue is all that still knows these were never sent.
+    window.dispatchEvent(new Event('online'));
+    await tab.settle();
+    expect(onServer()).toEqual(['a=', 'b=', 'c=']);
+  });
+
+  /** A removal made while the queued batch is out and unanswered. */
+  async function removedBehindTheQueue(answer: 'never' | 'fails') {
+    let release = () => {};
+    const gate = Promise.race([new Promise<void>((r) => (release = r)), pending()]);
+    let sends = 0;
+    server.beforePush = async () => {
+      if (++sends === 1) return gate;
+      if (answer === 'fails') throw new Error('network');
+    };
+    window.dispatchEvent(new Event('online'));
+    await vi.waitFor(() => expect(sends).toBe(1));
+    void col().replaceAllCards(cards().filter((c) => c.copyId !== 'a') as never);
+    const q = await queue();
+    await vi.waitFor(async () =>
+      expect((await q.peekBatch(100)).map((b) => b.m.op)).toContain('delete')
+    );
+    return () => release();
+  }
+
+  it('a removal waiting behind the queue survives the tab closing', async () => {
+    await removedBehindTheQueue('never');
+    server.beforePush = undefined;
+    await open();
+    await signIn();
+    expect(onServer()).toEqual(['b=', 'c=']);
+    expect(seen(cards())).toEqual(['b=', 'c=']);
+  });
+
+  it('a removal that waited and then failed is not sent from the queue', async () => {
+    const release = await removedBehindTheQueue('fails');
+    release();
+    await tab.settle();
+    server.beforePush = undefined;
+    await expectAfterReload(['a=', 'b=', 'c=']);
   });
 
   it('the Undo of a removal is kept', async () => {

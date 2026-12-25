@@ -223,7 +223,7 @@ describe('restoring is about the version the panel showed', () => {
     remove('deck', 'd1');
     const rev = server.rows.get('deck:d1')!.rev;
     // The pull's page is on the device; the stores still hold the deck.
-    await tab.estore.putTombstones('deck', [{ id: 'd1', rev, deletedAt: Date.now() }]);
+    await tab.estore.putMany('deck', [{ id: 'd1', data: null, rev, deletedAt: Date.now() }]);
     await restoreShown(tab, {
       id: 'd1',
       localDeck,

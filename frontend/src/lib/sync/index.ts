@@ -61,6 +61,9 @@ import {
   removedFromSnapshot,
   replaceHeld,
 } from './held-rows';
+import { inDrainTurn, inWriteChain, inWriteTurn, writeThroughSettled } from './write-chain';
+
+export { inWriteChain, writeThroughSettled };
 import { applyPushResult, applyServerRows, type Driver } from './server-answers';
 import { listenToTabs, stopListeningToTabs, tellTabs, type TabMessage } from './tab-messages';
 import { storeRows } from './store-rows';
@@ -737,7 +740,7 @@ export async function flushSync(): Promise<void> {
   await push();
   // Web: let a detached (background) push finish, then retry anything it
   // left unsent — logout wipes IDB, so this is the last chance for those rows.
-  await webPushChain;
+  await writeThroughSettled();
   await pushUnsyncedRows();
 }
 
@@ -1286,37 +1289,12 @@ const answers: Driver = {
   resend: (muts, epoch) => void webPush(muts, new Map(), epoch),
 };
 
-/**
- * Serialize web write-throughs. Without the native durable queue's single-drain
- * lock, two rapid edits to the same deck would POST concurrently, both reading
- * the same pre-ack `syncedRev` → the second self-conflicts. Chaining them lets
- * each push's ack stamp the new `syncedRev` before the next reads it (see
- * buildOutbound). Errors are swallowed off the chain so one failure doesn't
- * wedge later writes; callers still await their own run for its own result.
- */
-let webPushChain: Promise<void> = Promise.resolve();
 function webPush(
   muts: queue.Mutation[],
   priors: Map<string, estore.StoredRow | undefined>,
   epoch: number
 ): Promise<void> {
-  return inWriteChain(() => webPushInner(muts, priors, epoch));
-}
-
-/** Run after the write-throughs already started, and before any started later. */
-export function inWriteChain<T>(run: () => Promise<T>): Promise<T> {
-  const result = webPushChain.then(run);
-  webPushChain = result.then(
-    () => {},
-    () => {}
-  );
-  return result;
-}
-
-/** Settles once the write-throughs already started have finished, ok or not.
- *  Sends nothing and re-sends nothing; a write started later is not awaited. */
-export function writeThroughSettled(): Promise<void> {
-  return webPushChain;
+  return inWriteTurn(muts, () => webPushInner(muts, priors, epoch));
 }
 
 /**
@@ -1424,6 +1402,9 @@ async function webPushInner(
     // Committed chunks keep their optimistic value (the server has them;
     // pull() reconciles the rev). Of the rest, upserts are kept locally and
     // marked unsynced; deletes are reverted.
+    // Put back below, so a queued copy of the removal must not go out later.
+    const failed = muts.slice(committed).filter((m) => m.op === 'delete');
+    await queue.dropRows(new Set(), new Set(failed.map((m) => `${m.kind}:${m.id}`)));
     const restoreByKind = new Map<EntityKind, estore.StoredRow[]>();
     let kept = 0;
     let reverted = 0;
@@ -1566,7 +1547,7 @@ async function push(): Promise<void> {
     };
     // An empty queue waits for nothing: a write-through in flight may take long.
     while ((await queue.size()) > 0) {
-      const step = await inWriteChain(sendBatch);
+      const step = await inDrainTurn(sendBatch);
       if (step === 'stale') return;
       if (step === 'empty') break;
     }
