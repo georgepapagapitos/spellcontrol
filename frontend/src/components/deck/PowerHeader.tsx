@@ -158,6 +158,7 @@ export function PowerHeader({
 
   const estimate = estimation?.bracket ?? null;
   const floorOnly = !!missesCombos && estimate != null;
+  const label = shown == null ? '' : formatBracketLabel(shown).replace(' · ', '\u00a0·\u00a0');
   // While combos are uncounted nothing is claimed about what the list lacks.
   const settled = estimation && !floorOnly ? estimation : null;
   const borderline = settled ? borderlineSentence(settled) : null;
@@ -181,9 +182,9 @@ export function PowerHeader({
       ) : (
         <h3 id="power-head-title" className="power-head-title">
           {floorOnly && stated == null ? 'At least ' : ''}
-          {/* Too long for one line, it breaks after the dot, never before it. */}
-          <KeepTogether>Bracket {shown} ·</KeepTogether>{' '}
-          <KeepTogether>{bracketLabel(shown)}</KeepTogether>
+          {/* The dot is glued on both sides: too long for one line, the label
+              breaks between words. */}
+          <KeepTogether>{label}</KeepTogether>
         </h3>
       )}
       {stated != null && estimate != null && estimate !== stated && (

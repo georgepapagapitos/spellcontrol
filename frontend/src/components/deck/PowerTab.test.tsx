@@ -150,7 +150,7 @@ beforeEach(() => localStorage.setItem(BRACKET_UPDATE_SEEN_KEY, '1'));
 describe('Power tab', () => {
   it('says the bracket once while the working is folded', () => {
     const { container } = tab();
-    expect(screen.getByRole('heading', { name: 'Bracket 2 · Battlecruiser' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /^Bracket 2\s·\sBattlecruiser$/ })).toBeTruthy();
     expect(container.textContent!.match(/Bracket 2/g)).toHaveLength(1);
     expect(
       screen.getByText(/No Game Changers, no infinite combos, no mass land denial, no extra turns/)
@@ -251,7 +251,7 @@ describe('Power tab', () => {
 
   it('shows the stated bracket in the heading and the estimate beside it', () => {
     tab({ bracketOverride: 3 });
-    expect(screen.getByRole('heading', { name: 'Bracket 3 · Clash' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /^Bracket 3\s·\sClash$/ })).toBeTruthy();
     expect(screen.getByText(/You set this\. The list plays/)).toBeTruthy();
   });
 
@@ -263,7 +263,7 @@ describe('Power tab', () => {
       onRetryCombos: retry,
     });
     expect(
-      screen.getByRole('heading', { name: 'At least Bracket 2 · Battlecruiser' })
+      screen.getByRole('heading', { name: /^At least Bracket 2\s·\sBattlecruiser$/ })
     ).toBeTruthy();
     expect(container.textContent).not.toContain('no extra turns');
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
