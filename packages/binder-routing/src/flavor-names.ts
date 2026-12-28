@@ -3,7 +3,7 @@
 /** Flavor name by `set:collector_number` (set lowercased). */
 export const FLAVOR_NAMES: Readonly<Record<string, string>> = {
   'fca:1': 'Hero of Light',
-  'fca:10': 'Golbez, Clad In Darkness',
+  'fca:10': 'Golbez, Clad in Darkness',
   'fca:11': 'The Emperor, Hell Tyrant',
   'fca:12': 'Dragon of Mount Gulg',
   'fca:13': 'Gilgamesh, Weapon Collector',
@@ -679,6 +679,8 @@ export const FLAVOR_NAMES: Readonly<Record<string, string>> = {
   'sld:7181': 'Charge of Eternia',
   'sld:7188': 'Krobus',
   'sld:7189': 'Junimo Farmhands',
+  'sld:7200': 'Humongous',
+  'sld:7201': 'Sir Lancelot',
   'sld:7211': 'Duncan Idaho, Desert Envoy',
   'sld:726': 'Post the Enchanter',
   'sld:736': 'Shovel of Decapitation',
