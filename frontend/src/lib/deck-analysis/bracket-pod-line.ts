@@ -51,7 +51,7 @@ const isInfinite = (c: PodCombo) => c.produces.some((r) => /infinite/i.test(r));
 const sameCards = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((n) => b.includes(n));
 
-type FactKind = 'gameChangers' | 'combos' | 'landDenial' | 'extraTurns' | 'stax';
+type FactKind = 'fastMana' | 'gameChangers' | 'combos' | 'landDenial' | 'extraTurns' | 'stax';
 
 /** One thing the deck runs: a lead, the cards it names (if any) and a period. */
 export interface PodFact {
@@ -65,7 +65,8 @@ export interface PodFact {
 }
 
 const FLOOR_KIND: ReadonlyArray<[RegExp, FactKind]> = [
-  [/game changer/i, 'gameChangers'],
+  [/fast mana/i, 'fastMana'],
+  [/^(?!.*fast mana).*game changer/i, 'gameChangers'],
   [/land denial/i, 'landDenial'],
   [/combo/i, 'combos'],
   [/extra turn/i, 'extraTurns'],
@@ -105,14 +106,28 @@ export function bracketPodParts(
   ) => facts.push({ kind, lead, names, joiner, title });
   const listed = (names: string[]) => (nameCards ? names : []);
 
-  if (b.gameChangerCount > 0) {
+  // Where a fast mana rule decides, its cards are named: the rule under the
+  // facts speaks of them, and a bare "Game Changers" list doesn't say which.
+  const fast = b.fastManaGameChangerNames ?? [];
+  const fastDecides = fast.length > 0 && decidingKinds(est).includes('fastMana');
+  const allFast = fastDecides && fast.length === b.gameChangerCount;
+  if (fastDecides) {
+    fact(
+      'fastMana',
+      `${count(fast.length, 'fast mana Game Changer')}: `,
+      fast,
+      'Fast mana Game Changers'
+    );
+  }
+  if (b.gameChangerCount === 0) absent.push('Game Changers');
+  else if (!allFast) {
     fact(
       'gameChangers',
       `${count(b.gameChangerCount, 'Game Changer')}: `,
       b.gameChangerNames,
       'Game Changers'
     );
-  } else absent.push('Game Changers');
+  }
 
   // "Infinite" is what a combo's own results say: a lock or a library draw is a
   // combo and no more, and without the list nothing is claimed either way.

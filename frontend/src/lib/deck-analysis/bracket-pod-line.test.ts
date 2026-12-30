@@ -173,3 +173,42 @@ describe('a pod line made without the combo check', () => {
     expect(line).not.toMatch(/at least|combo/i);
   });
 });
+
+describe('a fast mana rule', () => {
+  const floor = (bracket: 4 | 5, reason: string) => ({ bracket, reason });
+
+  it('names its cards with the count, once where they are the only Game Changers', () => {
+    const only = est(
+      {
+        gameChangerCount: 1,
+        gameChangerNames: ['Mana Vault'],
+        fastManaGameChangerNames: ['Mana Vault'],
+      },
+      [floor(4, 'A fast mana Game Changer (Mana Vault)')],
+      4
+    );
+    expect(bracketPodParts(only, []).facts.map((f) => f.lead + f.names.join(', '))).toEqual([
+      '1 fast mana Game Changer: Mana Vault',
+    ]);
+  });
+
+  it('puts them first, beside the other Game Changers', () => {
+    const fast = ['Chrome Mox', 'Grim Monolith', 'Mana Vault', 'Mox Diamond'];
+    const more = est(
+      {
+        gameChangerCount: 5,
+        gameChangerNames: [...fast, 'Rhystic Study'],
+        fastManaGameChangerNames: fast,
+      },
+      [
+        floor(5, `4 fast mana Game Changers (${fast.join(', ')})`),
+        floor(4, '5 Game Changer cards'),
+      ],
+      5
+    );
+    expect(bracketPodParts(more, []).facts.map((f) => f.lead)).toEqual([
+      '4 fast mana Game Changers: ',
+      '5 Game Changers: ',
+    ]);
+  });
+});
