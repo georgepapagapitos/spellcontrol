@@ -29,7 +29,8 @@ interface PregameCardProps {
 
 /**
  * The pregame card: what a pod wants to know about a deck before the first
- * shuffle, in one block that can be shared. Bracket, Game Changers, and how
+ * shuffle, in one block that can be shared. The page's header states the
+ * bracket, so the card adds Game Changers and how
  * often the win path comes together before the turn Wizards' October 2025
  * update says the bracket's games last to. The speed row is an estimate from a
  * goldfish simulation, so the sample size always rides with it.
@@ -95,10 +96,6 @@ export function PregameCard({
           </h2>
           {commander && <p className="pregame-card-commander">{commander}</p>}
           <dl className="pregame-card-facts" aria-busy={pending}>
-            <div className="pregame-card-fact">
-              <dt>Bracket</dt>
-              <dd>{bracketText.replace(/^Bracket\s+/, '')}</dd>
-            </div>
             {gameChangers !== null && (
               <div className="pregame-card-fact">
                 <dt>Game Changers</dt>

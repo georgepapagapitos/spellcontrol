@@ -36,7 +36,7 @@ import type { LegalityIssue } from '@/lib/deck/deck-validation';
 import { getRoleBadge, type RoleKey } from '@/lib/deck-analysis/role-badges';
 import { formatMoney } from '@/lib/collection/format-money';
 import { ManaCost } from '@/components/shared/ManaCost';
-import { countedRoleOf } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
+import { ROLE_RULE } from '@/lib/deck-analysis/card-jobs';
 import { FoilBadge } from '@/components/shared/FoilBadge';
 import { InfoTip } from '@/components/overlays/InfoTip';
 import { ToolbarPopover } from '../shared/ToolbarPopover';
@@ -570,7 +570,7 @@ function DeckCardRow({
 
   // Role-filter lens: non-matching rows dim in place (layout preserved) so the
   // matching cards pop and the eye can jump between them.
-  const roleDimmed = !!roleFilter && countedRoleOf(row.card) !== roleFilter;
+  const roleDimmed = !!roleFilter && !ROLE_RULE[roleFilter](row.card);
 
   // One action list for the ⋮ and the host's right-click menu (`menuCtx`);
   // a row with nothing to do (a read-only shared deck) gets no ⋮ at all.

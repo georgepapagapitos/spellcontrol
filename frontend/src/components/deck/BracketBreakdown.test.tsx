@@ -3,7 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { BracketEstimation } from '@/deck-builder/services/deckBuilder/bracketEstimator';
 import type { ScryfallCard } from '@/deck-builder/types';
-import { BracketBreakdown, BRACKET_UPDATE_SEEN_KEY } from './BracketBreakdown';
+import { BracketBreakdown } from './BracketBreakdown';
+import { BRACKET_UPDATE_SEEN_KEY } from './BracketUpdateNotice';
 import { toClockLibrary } from '@/lib/mana-sim/hand-classify';
 import { drawCard } from '@/lib/mana-sim/__fixtures__/draw-cards';
 
@@ -51,42 +52,11 @@ function makeEstimation(overrides: Partial<BracketEstimation> = {}): BracketEsti
 }
 
 describe('BracketBreakdown', () => {
-  it('lists the hard floors as rows and keeps the power-signal working as a table', () => {
+  it('lists the rules that raise it as rows', () => {
     render(<BracketBreakdown estimation={makeEstimation()} />);
-
-    // The floors sit under a "Settled" heading: what the rules fix.
-    expect(screen.getByRole('heading', { name: /Settled\s*Bracket 4/ })).toBeTruthy();
-    expect(screen.getByText('Power signal')).toBeTruthy();
-
-    // Hard floors are a list of rows, one per floor, not a two-column table.
-    const floors = screen.getByRole('list', { name: 'Hard floors' });
+    expect(screen.getByRole('heading', { name: 'What sets it' })).toBeTruthy();
+    const floors = screen.getByRole('list', { name: 'Rules that raise it' });
     expect(floors.querySelectorAll(':scope > li')).toHaveLength(3);
-    expect(screen.queryByRole('table', { name: 'Hard floors' })).toBeNull();
-    expect(screen.queryByRole('columnheader', { name: 'Floor' })).toBeNull();
-
-    // The working behind the score is still a labeled table.
-    expect(screen.getByRole('table', { name: 'Power signal' })).toBeTruthy();
-    expect(screen.getByRole('columnheader', { name: 'Signal' })).toBeTruthy();
-    expect(screen.getByRole('columnheader', { name: 'Detail' })).toBeTruthy();
-  });
-
-  it('shows the power signal on its 0 to 100 scale with the next threshold ticked', () => {
-    const { container } = render(
-      <BracketBreakdown
-        estimation={makeEstimation({
-          bracket: 3,
-          label: 'Upgraded',
-          softScore: 51,
-          hardFloors: [{ bracket: 3, reason: '2 Game Changer cards' }],
-        })}
-      />
-    );
-    const meter = container.querySelector('.bracket-breakdown-signal-meter');
-    expect(meter).toBeTruthy();
-    expect(
-      (meter?.querySelector('.meterbar-fill') as HTMLElement).style.getPropertyValue('--meter-pct')
-    ).toBe('51%');
-    expect((meter?.querySelector('.meterbar-tick') as HTMLElement).style.left).toBe('66%');
   });
 
   it('draws the cards that set a floor as their art, falling back to the name', () => {
@@ -107,14 +77,6 @@ describe('BracketBreakdown', () => {
     expect(tithe.querySelector('img')).toBeNull();
     expect(tithe.querySelector('.bracket-breakdown-art-img--none')).toBeTruthy();
     expect(container.querySelectorAll('.bracket-breakdown-art-name')).not.toHaveLength(0);
-  });
-
-  it('renders a soft-score total row', () => {
-    render(<BracketBreakdown estimation={makeEstimation()} />);
-
-    expect(screen.getByText('Total')).toBeTruthy();
-    // Total value 78/100 also appears in the summary line, so allow multiple.
-    expect(screen.getAllByText('78/100').length).toBeGreaterThan(0);
   });
 
   it('renders hard floor reasons and contributing card chips', () => {
@@ -138,56 +100,32 @@ describe('BracketBreakdown', () => {
     expect(screen.getByText(/1 two-card combo detected/)).toBeTruthy();
   });
 
-  it('renders soft-score components with contributing names', () => {
-    render(<BracketBreakdown estimation={makeEstimation()} />);
-
-    // '78/100' appears in both the soft-score total and the summary line.
-    expect(screen.getAllByText('78/100').length).toBeGreaterThan(0);
-    // E1153 (ruling D4): the soft fast mana row is "Mana acceleration", so it
-    // can't be read as the fast mana Game Changers that set a floor.
-    expect(screen.getByText('Mana acceleration')).toBeTruthy();
-    expect(screen.getByText('Tutors')).toBeTruthy();
-    expect(screen.getByText('Low curve')).toBeTruthy();
-    expect(screen.getByText('Interaction')).toBeTruthy();
-
-    // Fast mana + tutor chips
-    expect(screen.getByText('Mana Crypt')).toBeTruthy();
-    expect(screen.getByText('Demonic Tutor')).toBeTruthy();
-
-    // Fast mana points: 3 × 8 = 24 / 40
-    expect(screen.getByText('24/40')).toBeTruthy();
-    // Tutor points: 2 × 5 = 10 / 25
-    expect(screen.getByText('10/25')).toBeTruthy();
-
-    // Avg mana value detail
-    expect(screen.getByText(/Avg mana value 2\.80/)).toBeTruthy();
-  });
-
-  it('renders the calculation summary line (UX-315: power signal language)', () => {
+  it('names what else it looks at, with the cards and no points', () => {
     const { container } = render(<BracketBreakdown estimation={makeEstimation()} />);
-
-    // The summary is split across <strong> nodes, so assert on the
-    // normalized textContent of the line element.
-    const line = container.querySelector('.bracket-breakdown-summary-line');
-    expect(line?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      // E1153: Bracket 4 is High-Power under the December 2026 names.
-      'Floor Bracket 4 + power signal 78/100 → Bracket 4 · High-Power'
-    );
+    expect(screen.getByRole('heading', { name: 'What else it looks at' })).toBeTruthy();
+    expect(screen.getByText('Fast mana')).toBeTruthy();
+    expect(screen.getByText('Tutors the estimate counts')).toBeTruthy();
+    expect(screen.getByText('Average mana value 2.80')).toBeTruthy();
+    // Counts that would disagree with the tab's own tiles are not restated.
+    expect(container.textContent).not.toMatch(/removal spells|\d+ tutors/);
+    expect(screen.getByRole('button', { name: 'Preview Mana Crypt' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Preview Demonic Tutor' })).toBeTruthy();
+    expect(container.textContent).not.toMatch(/\/100|\bpts\b|points|score|power signal|floor/i);
   });
 
-  it('notes when a high soft score elevated the bracket above its floor', () => {
+  it('says when strength alone raised it, without a number', () => {
     const est = makeEstimation({
       bracket: 4,
-      label: 'Optimized',
-      softScore: 70,
+      softScore: 80,
       hardFloors: [{ bracket: 3, reason: '2 Game Changer cards' }],
     });
     render(<BracketBreakdown estimation={est} />);
-
-    expect(screen.getByText(/bumped the floor from Bracket 3 up to Bracket 4/)).toBeTruthy();
+    expect(
+      screen.getByText('No single rule does this: the strength of the cards raised it.')
+    ).toBeTruthy();
   });
 
-  it('shows the no-floor message when there are no hard floors', () => {
+  it('says so when no rule raises it', () => {
     // The estimator's floor with nothing firing is Core (2), never Exhibition;
     // this once read "Floor Bracket 1", which the estimator never produces.
     const est = makeEstimation({
@@ -201,17 +139,12 @@ describe('BracketBreakdown', () => {
     expect(
       container.querySelector('.bracket-breakdown-empty')?.textContent?.replace(/\s+/g, ' ')
       // E1153: Bracket 2 is Battlecruiser under the December 2026 names.
-    ).toBe('No hard floors, so the deck starts at Bracket 2 · Battlecruiser.');
-    const line = container.querySelector('.bracket-breakdown-summary-line');
-    // UX-315: summary uses "power signal" language
-    expect(line?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'Floor Bracket 2 + power signal 5/100 → Bracket 2 · Battlecruiser'
-    );
+    ).toBe('No rule raises it, so the deck starts at Bracket 2 · Battlecruiser.');
   });
 
   // The Ulamog deck that raised this: three Sensei's Divining Top loops, all
   // Spellbook Exhibition, read as "Infinite combo" elsewhere on the page.
-  it('names each loop that sets no floor and scores it as a combo engine', () => {
+  it('names each loop that raises nothing', () => {
     const top = "Sensei's Divining Top";
     const est = makeEstimation({
       bracket: 2,
@@ -236,16 +169,13 @@ describe('BracketBreakdown', () => {
     });
     const { container } = render(<BracketBreakdown estimation={est} />);
     expect(container.textContent).toContain(
-      'These 3 combos set no floor: Commander Spellbook rates them fine at Bracket 2, or they need more than two cards.'
+      "These 3 combos don't raise the bracket: Commander Spellbook rates them fine at Bracket 2, or they need more than two cards."
     );
     // E382: the rule limits intentional two-card infinite combos; it never said
     // "only combos that end the game".
     expect(container.textContent).not.toMatch(/only limit two-card combos that end the game/);
     expect(container.querySelectorAll('.bracket-breakdown-loop-list > li')).toHaveLength(3);
     expect(screen.getAllByRole('button', { name: `Preview ${top}` })).toHaveLength(3);
-    expect(
-      screen.getByText('1 engine × 10 pts (3 combos; combos through one card count once)')
-    ).toBeTruthy();
   });
 
   it('names the combo pieces on a combo floor, and notes combos that set no floor', () => {
@@ -269,138 +199,13 @@ describe('BracketBreakdown', () => {
   });
 });
 
-// E223 — the breakdown documented the elevation thresholds but never said how
-// far off you were. The two rules mirrored here are bracketEstimator.ts's:
-// floor >= 4 reaches Bracket 5 at 80, floor < 4 bumps one bracket at 66.
-describe('BracketBreakdown — distance to the next threshold', () => {
-  function distanceText(container: HTMLElement): string | undefined {
-    return container
-      .querySelector('.bracket-breakdown-distance')
-      ?.textContent?.replace(/\s+/g, ' ')
-      .trim();
-  }
-
-  it('counts the points to the +1 bracket bump below floor 4', () => {
-    const { container } = render(
-      <BracketBreakdown
-        estimation={makeEstimation({
-          bracket: 3,
-          label: 'Upgraded',
-          softScore: 58,
-          hardFloors: [{ bracket: 3, reason: '2 Game Changer cards' }],
-        })}
-      />
-    );
-    expect(distanceText(container)).toBe(
-      // E1153: tier name only; the bump threshold is unchanged.
-      '8 more power points (58 → 66) would move this to Bracket 4 · High-Power.'
-    );
-  });
-
-  it('counts the points to Bracket 5 at floor 4', () => {
-    const { container } = render(
-      <BracketBreakdown
-        estimation={makeEstimation({
-          bracket: 4,
-          softScore: 66,
-          // E1153: mass land denial floors at 5 now, so the floor-4 fixture
-          // is the Game Changer count instead.
-          hardFloors: [{ bracket: 4, reason: '4 Game Changers' }],
-          // Bracket 5 on power needs 4+ Game Changers; with them, points are what's left.
-          breakdown: { ...makeEstimation({}).breakdown, gameChangerCount: 4 },
-        })}
-      />
-    );
-    // E1153: the refit threshold is SOFT_SCORE.unlimitedAt (70, was cedhAt 80).
-    expect(distanceText(container)).toBe(
-      '4 more power points (66 → 70) would move this to Bracket 5 · Unlimited.'
-    );
-  });
-
-  it('says nothing toward 5 when contents already set the floor at 5', () => {
-    const { container } = render(
-      <BracketBreakdown
-        estimation={makeEstimation({
-          bracket: 5,
-          softScore: 30,
-          hardFloors: [{ bracket: 5, reason: 'Mass land denial (Armageddon)' }],
-        })}
-      />
-    );
-    expect(distanceText(container)).toBeUndefined();
-  });
-
-  it('says nothing once the deck has already crossed its threshold', () => {
-    // Bumped: floor 3 + 70 → bracket 4. No further score-driven move exists.
-    const bumped = render(
-      <BracketBreakdown
-        estimation={makeEstimation({
-          bracket: 4,
-          softScore: 70,
-          hardFloors: [{ bracket: 3, reason: '2 Game Changer cards' }],
-        })}
-      />
-    );
-    expect(distanceText(bumped.container)).toBeUndefined();
-    bumped.unmount();
-
-    // Already Bracket 5 — nothing above it.
-    const cedh = render(
-      <BracketBreakdown
-        estimation={makeEstimation({
-          bracket: 5,
-          label: 'Unlimited',
-          softScore: 84,
-          hardFloors: [{ bracket: 4, reason: '4 Game Changers' }],
-        })}
-      />
-    );
-    expect(distanceText(cedh.container)).toBeUndefined();
-  });
-
-  it('says Bracket 5 needs Game Changers instead of promising points will get there', () => {
-    const { container } = render(
-      <BracketBreakdown
-        estimation={makeEstimation({
-          bracket: 4,
-          label: 'High-Power',
-          softScore: 88,
-          hardFloors: [{ bracket: 4, reason: '1 fast two-card combo' }],
-          breakdown: { ...makeEstimation({}).breakdown, gameChangerCount: 2 },
-        })}
-      />
-    );
-    expect(distanceText(container)).toBe(
-      // E1153: the power route names Bracket 5 by its new name.
-      'Reaching Unlimited on power also needs at least 4 Game Changers; this deck runs 2.'
-    );
-  });
-
-  it('singularizes a one-point gap', () => {
-    const { container } = render(
-      <BracketBreakdown
-        estimation={makeEstimation({
-          bracket: 2,
-          label: 'Core',
-          softScore: 65,
-          hardFloors: [],
-        })}
-      />
-    );
-    // A no-floor Core deck gets the distance line too (it used to compare
-    // against a floor of 1 and drop it).
-    expect(distanceText(container)).toContain('1 more power point (65 → 66)');
-    expect(distanceText(container)).toContain('Bracket 3');
-  });
-});
-
 describe('BracketBreakdown before combos are counted', () => {
-  it('does not claim "no hard floors" while a combo could still set one', () => {
+  it('does not claim that no rule raises it while a combo still could', () => {
     const est = makeEstimation({ bracket: 2, label: 'Core', softScore: 5, hardFloors: [] });
     const { container } = render(<BracketBreakdown estimation={est} combosUncounted />);
     expect(
       container.querySelector('.bracket-breakdown-empty')?.textContent?.replace(/\s+/g, ' ')
-    ).toBe("No hard floors yet. Combos aren't counted, and a combo can set one.");
+    ).toBe("No rule raises it yet. Combos aren't counted, and a combo can.");
   });
 });
 
@@ -432,17 +237,16 @@ function ratingOnly(): BracketEstimation {
   });
 }
 
-describe('BracketBreakdown judgment call', () => {
+describe('BracketBreakdown close call', () => {
   it('settles the combo at 3 and argues 3 against 4, with ours marked', () => {
     render(<BracketBreakdown estimation={ratingOnly()} />);
-    expect(screen.getByRole('heading', { name: /Settled\s*At least Bracket 3/ })).toBeTruthy();
     expect(screen.getByText('Two-card infinite combos')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: /Judgment\s*Bracket 3 or 4/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Close call\s*Bracket 3 or 4/ })).toBeTruthy();
     expect(screen.getByText(/rates this combo Ruthless, its rating for combos/)).toBeTruthy();
     expect(
       screen.getByText(
         // E1153 (D4): the soft count is "mana acceleration".
-        'The list has no tutors and 1 mana accelerant, too few to call the combo fast.'
+        'The estimate counts no tutors and 1 mana accelerant, too few to call the combo fast.'
       )
     ).toBeTruthy();
     expect(screen.getByText('Our call').closest('.bracket-call-side')?.textContent).toMatch(
@@ -455,7 +259,7 @@ describe('BracketBreakdown judgment call', () => {
     render(<BracketBreakdown estimation={ratingOnly()} deckCardsByName={cards} />);
     expect(
       screen.getByText(
-        'The list has no tutors and 1 mana accelerant besides Sol Ring, too few to call the combo fast.'
+        'The estimate counts no tutors and 1 mana accelerant besides Sol Ring, too few to call the combo fast.'
       )
     ).toBeTruthy();
   });
@@ -488,22 +292,22 @@ describe('BracketBreakdown judgment call', () => {
         el.textContent?.includes('Reads as 3')
       );
       expect(side?.textContent).toMatch(
-        /In 1,000 goldfish games it's assembled by turn 6 in (under 1%|\d+%|none of them)( of them)?\./
+        /In 1,000 practice games it's assembled by turn 6 in (under 1%|\d+%|none of them)( of them)?\./
       );
     });
   });
 
   it('has no judgment when the rules settle the bracket', () => {
     render(<BracketBreakdown estimation={makeEstimation()} />);
-    expect(screen.queryByText('Judgment')).toBeNull();
+    expect(screen.queryByText('Close call')).toBeNull();
   });
 
   it('holds the judgment while combos are uncounted', () => {
     render(<BracketBreakdown estimation={ratingOnly()} combosUncounted />);
-    expect(screen.queryByText('Judgment')).toBeNull();
+    expect(screen.queryByText('Close call')).toBeNull();
   });
 
-  it('argues a power-signal borderline the same way', () => {
+  it('argues a card-strength borderline the same way, without a score', () => {
     render(
       <BracketBreakdown
         estimation={makeEstimation({
@@ -514,11 +318,11 @@ describe('BracketBreakdown judgment call', () => {
         })}
       />
     );
-    expect(screen.getByRole('heading', { name: /Judgment\s*Bracket 2 or 3/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Close call\s*Bracket 2 or 3/ })).toBeTruthy();
     expect(
-      screen.getByText('Power signal 62/100, 4 points under the Bracket 3 line.')
+      screen.getByText('The cards are strong enough to be near the line for Bracket 3.')
     ).toBeTruthy();
-    expect(screen.getByText('Nothing in the list sets a Bracket 3 floor.')).toBeTruthy();
+    expect(screen.getByText('The rules in the list stop at Bracket 2.')).toBeTruthy();
   });
 
   it("the owner's answer states the deck's Bracket", () => {
@@ -540,24 +344,6 @@ describe('BracketBreakdown judgment call', () => {
       (screen.getByRole('radio', { name: 'Bracket 3 · Clash' }) as HTMLInputElement).checked
     ).toBe(true);
     expect(screen.getByText("This deck's Bracket is now 3.")).toBeTruthy();
-  });
-});
-
-describe('BracketBreakdown pod line', () => {
-  it('is for the owner only', () => {
-    const { rerender } = render(<BracketBreakdown estimation={ratingOnly()} />);
-    expect(screen.queryByText('Tell your pod')).toBeNull();
-    rerender(<BracketBreakdown estimation={ratingOnly()} onSetBracketOverride={vi.fn()} />);
-    expect(screen.getByText('Tell your pod')).toBeTruthy();
-    expect(
-      // E1153: tier name only.
-      screen.getByText(/^Bracket 4 \(High-Power\), borderline 3\. 1 Game Changer: Rhystic Study\./)
-    ).toBeTruthy();
-  });
-
-  it('offers no Copy button: the line is read out or selected', () => {
-    render(<BracketBreakdown estimation={ratingOnly()} onSetBracketOverride={vi.fn()} />);
-    expect(screen.queryByRole('button', { name: /copy/i })).toBeNull();
   });
 });
 
@@ -592,7 +378,7 @@ describe('BracketBreakdown speed read', () => {
       'Before T9',
     ]);
     expect(container.querySelectorAll('.bracket-speed-step--here')).toHaveLength(1);
-    expect(screen.getByText(/Estimate from a goldfish simulation/)).toBeTruthy();
+    expect(screen.getByText(/Estimate from practice games/)).toBeTruthy();
   });
 
   it('reads Bracket 5 against turn 4 and says it sets no expectation', async () => {
@@ -670,7 +456,7 @@ describe('BracketBreakdown December 2026 rules (E1153)', () => {
         })}
       />
     );
-    const floors = screen.getByRole('list', { name: 'Hard floors' });
+    const floors = screen.getByRole('list', { name: 'Rules that raise it' });
     expect(floors.textContent).toContain('A fast mana Game Changer (Mana Vault)');
     // Its art tile, not the soft row's name chip (the fixture lists Mana Vault there too).
     expect(document.querySelector('.bracket-breakdown-floors')?.textContent).toContain(
@@ -683,7 +469,7 @@ describe('BracketBreakdown December 2026 rules (E1153)', () => {
     ).toEqual(['Mana Vault']);
   });
 
-  it('says a single extra-turn card sets no floor and that recursion is not checked (D6)', () => {
+  it('says a single extra-turn card raises nothing and that recursion is not checked (D6)', () => {
     render(
       <BracketBreakdown
         estimation={makeEstimation({
@@ -697,7 +483,7 @@ describe('BracketBreakdown December 2026 rules (E1153)', () => {
     );
     expect(
       screen.getByText(
-        "One extra-turn card sets no floor. If the deck can recur it, the rules count it as a plan to take several, which is Bracket 4. The estimate doesn't check for recursion."
+        "One extra-turn card doesn't raise the bracket. If the deck can recur it, the rules count it as a plan to take several, which is Bracket 4. The estimate doesn't check for recursion."
       )
     ).toBeTruthy();
   });

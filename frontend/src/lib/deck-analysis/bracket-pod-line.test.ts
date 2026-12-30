@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { BracketEstimation } from '@/deck-builder/services/deckBuilder/bracketEstimator';
-import { bracketPodLine } from './bracket-pod-line';
+import { bracketPodLine, bracketPodParts } from './bracket-pod-line';
 
 const scepter = ["Magistrate's Scepter", 'Ichormoon Gauntlet'];
 
@@ -88,7 +88,8 @@ describe('bracketPodLine', () => {
         combo(['A', 'B'], result),
       ]);
       expect(line).toContain('1 combo.');
-      expect(line).toMatch(/no infinite combos/i);
+      // A pod hearing "no infinite combos" beside a winning combo would relax.
+      expect(line).not.toMatch(/no infinite combos/i);
     }
   );
 
@@ -122,5 +123,105 @@ describe('bracketPodLine', () => {
     const stax = est({ staxPieceCount: 3 }, [{ bracket: 3, reason: '3 stax / lock pieces' }]);
     expect(bracketPodLine(stax, null, null)).toContain('3 stax pieces.');
     expect(bracketPodLine(est({ staxPieceCount: 1 }), null, null)).not.toContain('stax');
+  });
+});
+
+describe('bracketPodParts', () => {
+  it('puts what decides the bracket first', () => {
+    const moon = est(
+      {
+        gameChangerCount: 1,
+        gameChangerNames: ['Rhystic Study'],
+        massLandDenialCount: 1,
+        massLandDenialNames: ['Blood Moon'],
+      },
+      [
+        { bracket: 3, reason: '1 Game Changer card' },
+        { bracket: 5, reason: 'Mass land denial (Blood Moon)' },
+      ],
+      5
+    );
+    expect(bracketPodParts(moon, []).facts.map((f) => f.kind)).toEqual([
+      'landDenial',
+      'gameChangers',
+    ]);
+  });
+
+  it('names the two cards of a single combo, and claims nothing absent beside it', () => {
+    const { facts, absent } = bracketPodParts(
+      est({}),
+      [combo(["Thassa's Oracle", 'Demonic Consultation'], 'Win the game')],
+      true
+    );
+    expect(facts.map((f) => f.lead)).toEqual(["Combo: Thassa's Oracle + Demonic Consultation"]);
+    expect(absent).not.toMatch(/combo/);
+  });
+});
+
+describe('a pod line made without the combo check', () => {
+  const clean = est({}, [], 2);
+
+  it('says a floor, and nothing about combos', () => {
+    const line = bracketPodLine(clean, null, null, undefined, true);
+    expect(line).toMatch(/^At least Bracket 2 \(Battlecruiser\)\. /);
+    expect(line).not.toMatch(/combo/i);
+  });
+
+  it('never says "at least" of Bracket 5', () => {
+    const line = bracketPodLine(est({ twoCardComboCount: 1 }, [], 5), null, null, undefined, true);
+    expect(line).toMatch(/^Bracket 5 /);
+    expect(line).not.toMatch(/at least|combo/i);
+  });
+});
+
+describe('a fast mana rule', () => {
+  const floor = (bracket: 4 | 5, reason: string) => ({ bracket, reason });
+
+  it('names its cards with the count, once where they are the only Game Changers', () => {
+    const only = est(
+      {
+        gameChangerCount: 1,
+        gameChangerNames: ['Mana Vault'],
+        fastManaGameChangerNames: ['Mana Vault'],
+      },
+      [floor(4, 'A fast mana Game Changer (Mana Vault)')],
+      4
+    );
+    expect(bracketPodParts(only, []).facts.map((f) => f.lead + f.names.join(', '))).toEqual([
+      '1 fast mana Game Changer: Mana Vault',
+    ]);
+  });
+
+  it('puts them first, beside the other Game Changers', () => {
+    const fast = ['Chrome Mox', 'Grim Monolith', 'Mana Vault', 'Mox Diamond'];
+    const more = est(
+      {
+        gameChangerCount: 5,
+        gameChangerNames: [...fast, 'Rhystic Study'],
+        fastManaGameChangerNames: fast,
+      },
+      [
+        floor(5, `4 fast mana Game Changers (${fast.join(', ')})`),
+        floor(4, '5 Game Changer cards'),
+      ],
+      5
+    );
+    expect(bracketPodParts(more, []).facts.map((f) => f.lead)).toEqual([
+      '4 fast mana Game Changers: ',
+      '5 Game Changers: ',
+    ]);
+  });
+
+  it('lists them once when the Game Changer rule is the one said', () => {
+    const both = est(
+      {
+        gameChangerCount: 7,
+        gameChangerNames: ['A', 'B', 'C', 'D', 'E', 'F', 'G'],
+        fastManaGameChangerNames: ['A', 'B', 'C', 'D'],
+      },
+      [floor(5, '7 Game Changer cards'), floor(5, '4 fast mana Game Changers (A, B, C, D)')],
+      5
+    );
+    expect(bracketPodParts(both, []).facts.map((f) => f.lead)).toEqual(['7 Game Changers: ']);
   });
 });

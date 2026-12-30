@@ -110,6 +110,9 @@ describe('SharedDeckSurface', () => {
       })
     );
     expect(screen.getByRole('heading', { name: 'Before you sit down' })).toBeTruthy();
+    // The header states the bracket; the card does not say it a second time.
+    expect(document.querySelector('.pregame-card')!.textContent).not.toMatch(/Bracket\s*3/);
+    expect(document.querySelector('.deck-hero-bracket')!.textContent).toBe('Bracket 3');
     // PS-05: Copy summary and Copy link live in the Share menu, not beside it.
     expect(screen.getByRole('button', { name: 'Share this deck' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
@@ -426,7 +429,7 @@ describe('SharedDeckSurface', () => {
     expect(screen.getByRole('link', { name: /Edit this deck/i })).toBeTruthy();
   });
 
-  it('carries the estimate alongside a stated bracket that differs, in the hero and the Power hero (2026-09-24 ruling)', () => {
+  it('carries the estimate alongside a stated bracket that differs, in the hero and on the Power tab (2026-09-24 ruling)', () => {
     renderSurface(
       makeDeck({
         commander: { name: 'Atraxa, Praetors’ Voice', type_line: 'Legendary Creature' },
@@ -439,12 +442,11 @@ describe('SharedDeckSurface', () => {
     );
     const hero = document.querySelector('.deck-editor-hero')!;
     expect(hero.querySelector('.deck-hero-bracket')?.textContent).toContain('Bracket 2 · est. 4');
-    // PowerHero's own secondary line, same rule as the owner's deck page —
-    // only rendered once the Power tab is active. The label's dot is glued
-    // with no-break spaces (keep-together-dot-glue.test.ts).
+    // The Power tab's head, in the visitor's voice.
     fireEvent.click(screen.getByRole('tab', { name: 'Power' }));
-    expect(document.querySelector('.power-hero-bracket')?.textContent).toMatch(
-      /^Set to Bracket\s*2\s·\sBattlecruiser, but the list plays Bracket 4 · High-Power\./
+    expect(screen.getByRole('heading', { name: /^Bracket\s2\s·\sBattlecruiser$/ })).toBeTruthy();
+    expect(document.querySelector('.power-head')?.textContent).toMatch(
+      /Its owner set this\. The list plays Bracket 4 · High-Power\./
     );
   });
 
@@ -472,6 +474,11 @@ describe('SharedDeckSurface', () => {
       })
     );
     fireEvent.click(screen.getByRole('tab', { name: 'Power' }));
+    const fold = [...document.querySelectorAll('details')].find((d) =>
+      d.textContent?.startsWith('How the bracket is estimated')
+    )!;
+    fold.open = true;
+    fireEvent(fold, new Event('toggle'));
     for (const [name, slug] of [
       ["Jeska's Will", 'jeska'],
       ['Kinnan, Bonder Prodigy', 'kinnan'],
@@ -493,9 +500,7 @@ describe('SharedDeckSurface', () => {
     expect(hero.querySelector('.deck-hero-bracket')?.textContent).toContain('Bracket 3');
     expect(hero.querySelector('.deck-hero-bracket')?.textContent).not.toContain('est.');
     fireEvent.click(screen.getByRole('tab', { name: 'Power' }));
-    expect(document.querySelector('.power-hero-bracket')?.textContent).not.toContain(
-      'but the list'
-    );
+    expect(document.querySelector('.power-head')?.textContent).not.toContain('The list plays');
   });
 
   it("reads the viewer's owned cards as owned, not as missing", () => {
@@ -525,5 +530,33 @@ describe('SharedDeckSurface', () => {
     // The lens's missing count rides the stat strip and opens its sheet.
     fireEvent.click(screen.getByRole('button', { name: 'Show the 1 missing cards' }));
     expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('SharedDeckSurface, stored combo claims', () => {
+  it('repeats no stored combo the live match cannot vouch for', async () => {
+    const path = (category: string, evidence: string[]) => ({
+      category,
+      label: category,
+      summary: '',
+      evidence,
+      score: 1,
+    });
+    const deck = makeDeck({
+      commander: { name: 'Atraxa', type_line: 'Creature', cmc: 4 },
+      bracketEstimation: estimation(3),
+      winConditions: {
+        primary: null,
+        secondary: [path('infinite-combo', ['Sol Ring']), path('go-wide', ['Sol Ring'])],
+        noClearWinCondition: false,
+      } as unknown as PublicDeck['winConditions'],
+    });
+    render(
+      <MemoryRouter initialEntries={['/s/x?view=power']}>
+        <SharedDeckSurface data={deck} sourceKey="x" />
+      </MemoryRouter>
+    );
+    expect(await screen.findByText(/It can win by going wide with tokens\./)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/infinite combo or/);
   });
 });

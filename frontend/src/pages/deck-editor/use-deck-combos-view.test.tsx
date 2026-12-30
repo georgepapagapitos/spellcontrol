@@ -105,3 +105,20 @@ describe('combo template checks on the deck page', () => {
     expect(resolved).not.toHaveBeenCalled();
   });
 });
+
+describe('what the head may say about combos', () => {
+  const podCombos = async (answer: unknown) => {
+    data.current = { data: answer, loading: false, error: null, refetch: () => {} };
+    const { result } = view(deckOf([altar]), true);
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    return result.current.podCombos;
+  };
+  const none = { inDeck: [], oneAway: [], almostInCollection: [] };
+
+  it('says "none" only from a whole answer', async () => {
+    expect(await podCombos({ ...none, source: 'local' })).toEqual([]);
+    expect(await podCombos({ ...none, source: 'server', truncated: false })).toEqual([]);
+    expect(await podCombos({ ...none, source: 'server', truncated: true })).toBeUndefined();
+    expect(await podCombos(null)).toBeUndefined();
+  });
+});

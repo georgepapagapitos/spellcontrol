@@ -23,7 +23,8 @@ import { publicDeckToDeck } from '@/lib/social/public-deck-to-deck';
 import { formatIdentity } from '@/lib/social/display-name';
 import { formatCount } from '@/lib/util/format-count';
 import { renderMarkdownLite } from '@/lib/util/markdown-lite';
-import { buildWinConditionSummary, hasWinContent } from '@/lib/deck-analysis/win-condition-summary';
+import { hasWinContent } from '@/lib/deck-analysis/win-condition-summary';
+import { isWholeAnswer, winFromCombos } from '@/lib/deck-analysis/combo-answer';
 import { toClockLibrary } from '@/lib/mana-sim/hand-classify';
 import { formatMoney, unpricedNote } from '@/lib/collection/format-money';
 import { useCurrency } from '@/lib/collection/currency';
@@ -31,16 +32,13 @@ import { deckCoverArt } from '@/lib/deck/deck-cover';
 import { deckUnpriced, deckValue } from '@/lib/deck/deck-value';
 import { useDeckPrices } from '../deck/use-deck-prices';
 import { effectiveBracket } from '../../store/decks';
-import { bracketTextWithEstimate } from '@/lib/deck-analysis/format-bracket-label';
+import { heroBracketReadout } from '@/lib/deck-analysis/format-bracket-label';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
-import { analyzeDeckSynergy, namedEngine } from '@/deck-builder/services/synergy/deckSynergy';
 import { DeckDisplay } from '../deck/DeckDisplay';
 import { type DeckView } from '@/lib/deck-analysis/deck-view';
 import type { DeckDisplayProps } from '../deck/deck-display-types';
 import { DeckCombosPanel } from '../deck/DeckCombosPanel';
 import { useCompleteCombos } from '@/lib/deck-analysis/combo-complete';
-import { EnginePanel } from '../deck/EnginePanel';
-import { PowerHero } from '../deck/PowerHero';
 import { WinConditionPanel } from '../deck/WinConditionPanel';
 import { ForkedFromBadge } from '../deck/ForkedFromBadge';
 import { DeckHero } from '../deck/DeckHero';
@@ -140,14 +138,9 @@ export function SharedDeckSurface({
   const formatConfig = DECK_FORMAT_CONFIGS[deck.format];
   const hasCommander = !!formatConfig?.hasCommander;
 
-  // Mainboard cards for the engine panel's axis drill-through, and a
-  // per-physical-copy library for the win-condition assembly clock.
+  // Mainboard cards, and a per-physical-copy library for the win-condition assembly clock.
   const deckCards = useMemo(() => deck.cards.map((c) => c.card), [deck.cards]);
   const deckLibrary = useMemo(() => toClockLibrary(deckCards), [deckCards]);
-  const axisSummaries = useMemo(
-    () => (deck.synergyAnalysis ? analyzeDeckSynergy(deckCards).axes : undefined),
-    [deck.synergyAnalysis, deckCards]
-  );
 
   const deckOracleIds = useMemo(() => {
     const ids = new Set<string>();
@@ -188,7 +181,6 @@ export function SharedDeckSurface({
     for (const c of collectionCards) if (c.oracleId) ids.add(c.oracleId);
     return Array.from(ids);
   }, [collectionCards]);
-  const ownedOracleIdSet = useMemo(() => new Set(ownedOracleIds), [ownedOracleIds]);
 
   // Gated on having a commander, not on auth or ownership: the match endpoint
   // is public (E560), so a signed-out visitor sees combos too. Passing an empty
@@ -230,19 +222,38 @@ export function SharedDeckSurface({
   const combosPending = completeCombos.pending.length + oneAwaySplit.pending.length > 0;
   const combosUnchecked = completeCombos.unchecked.length + oneAwaySplit.unchecked.length;
 
-  // One-away combos whose missing piece the visitor already owns. Same
-  // `oneAway`-not-`almostInCollection` reasoning as the deck editor's copy
-  // (see match.ts:112 — the latter is empty for decks carrying oracle ids).
-  const comboOwnedMissingCount = useMemo(
+  // The Combos section shows only when there is one to show (or the check failed).
+  const hasCombos =
+    combosEnabled &&
+    (!!comboData.error ||
+      completeCombos.complete.length +
+        oneCardShort.length +
+        completeCombos.needsCard.length +
+        combosUnchecked +
+        partitionedCombos.mainboardComplete.length >
+        0);
+
+  // What the head may say about combos: only a finished answer.
+  const podCombos = useMemo(
     () =>
-      oneCardShort.filter((m) => {
-        const id = m.missingOracleIds[0];
-        return id && ownedOracleIdSet.has(id);
-      }).length,
-    [oneCardShort, ownedOracleIdSet]
+      comboData.data &&
+      isWholeAnswer(comboData.data) &&
+      deckOracleIds.length > 0 &&
+      !combosPending &&
+      combosUnchecked === 0
+        ? completeCombos.complete.map((m) => ({
+            cards: m.combo.cards.map((c) => c.cardName),
+            produces: m.combo.produces,
+          }))
+        : undefined,
+    [comboData.data, deckOracleIds, combosPending, combosUnchecked, completeCombos]
   );
 
-  const engine = namedEngine(deck.synergyAnalysis?.axes, deck.winConditions?.primary?.category);
+  // The stored win paths, less any combo the live match can't vouch for.
+  const winConditions = useMemo(
+    () => winFromCombos(deck.winConditions, podCombos),
+    [deck.winConditions, podCombos]
+  );
 
   // Bridge the share page's ownership lens into the shape DeckDisplay's rows
   // expect. Absent for a guest → no ownership chip renders anywhere.
@@ -317,9 +328,12 @@ export function SharedDeckSurface({
   const heroEstimate = estimatedBracket(deck);
   const bracketHeroText =
     bracketValue != null
-      ? deck.bracketOverride != null && heroEstimate != null && heroEstimate !== bracketValue
-        ? bracketTextWithEstimate(bracketValue, heroEstimate, data.bracketEstimateIsFloor)
-        : `Bracket ${bracketValue}${data.bracketEstimateIsFloor && deck.bracketOverride == null ? '+' : ''}`
+      ? heroBracketReadout({
+          bracket: bracketValue,
+          stated: deck.bracketOverride,
+          estimate: heroEstimate ?? undefined,
+          missesCombos: data.bracketEstimateIsFloor,
+        })!.text
       : null;
 
   // The pregame card carries the commander's art and name, so the header drops
@@ -552,56 +566,26 @@ export function SharedDeckSurface({
         cardDrawSubtypeCounts={deck.cardDrawSubtypeCounts}
         cardInclusionMap={deck.cardInclusionMap}
         edhrecNumDecks={deck.edhrecNumDecks}
-        winCategory={deck.winConditions?.primary?.category}
+        winCategory={winConditions?.primary?.category}
         averageSalt={deck.averageSalt}
         saltiestCards={deck.saltiestCards}
         buildReport={deck.buildReport}
         // ── Power tab panels, each read-only by handler omission ────────────
-        powerHeroSlot={
-          hasPowerContent ? (
-            <PowerHero
-              bracket={effectiveBracket(deck) ?? null}
-              bracketOverridden={deck.bracketOverride != null}
-              bracketEstimate={estimatedBracket(deck) ?? null}
-              statedBeforeUpdate={statedBeforeUpdate(deck)}
-              engineLabel={engine?.label}
-              engineProducers={engine?.producers}
-              enginePayoffs={engine?.payoffs}
-              comboInDeck={completeCombos.complete.length}
-              comboOneAway={oneCardShort.length + completeCombos.needsCard.length}
-              comboOwnedMissing={comboOwnedMissingCount}
-              comboUnchecked={combosUnchecked}
-              combosLoading={combosEnabled && (comboData.loading || combosPending)}
-              winConditionSummary={buildWinConditionSummary(deck.winConditions)}
-              bracketOverride={statedBracket(deck)}
-              // No onSetBracketOverride: the target is the owner's call, so the
-              // pillar renders as a read-only statement of where the deck sits.
-            />
-          ) : undefined
-        }
-        engineSlot={
-          deck.synergyAnalysis &&
-          (deck.synergyAnalysis.warnings.length > 0 || deck.synergyAnalysis.axes.length > 0) ? (
-            <EnginePanel
-              analysis={deck.synergyAnalysis}
-              winCategory={deck.winConditions?.primary?.category}
-              showSuggestions={false}
-              axisSummaries={axisSummaries}
-              allCards={deckCards}
-            />
-          ) : undefined
-        }
+        winConditions={winConditions}
+        statedBeforeUpdate={statedBeforeUpdate(deck)}
+        bracketMissesCombos={data.bracketEstimateIsFloor}
+        podCombos={podCombos}
         winConditionSlot={
-          deck.winConditions && hasWinContent(deck.winConditions, deck.winConTags) ? (
+          winConditions && hasWinContent(winConditions, deck.winConTags) ? (
             <WinConditionPanel
-              analysis={deck.winConditions}
+              analysis={winConditions}
               library={deckLibrary}
               winConTags={deck.winConTags}
             />
           ) : undefined
         }
         combosSlot={
-          combosEnabled ? (
+          hasCombos ? (
             <DeckCombosPanel
               deckId={deck.id}
               deckOracleIds={deckOracleIds}
