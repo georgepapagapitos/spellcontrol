@@ -334,6 +334,28 @@ describe('CoachFeed', () => {
     expect(document.activeElement).toBe(second.querySelector('.coach-row-name button'));
   });
 
+  it('brings keyboard focus back when the feed rebuilds after an apply', () => {
+    const gaps = [gap, { ...gap, name: 'Rampant Growth' }];
+    const { rerender } = render(<CoachFeed {...makeProps({ gaps })} />);
+    const button = screen
+      .getByRole('list', { name: 'Cards to try' })
+      .querySelector<HTMLButtonElement>('.coach-row-act')!;
+    button.focus();
+    fireEvent.click(button, { detail: 0 });
+    const next = document.activeElement?.textContent;
+    expect(next).toBeTruthy();
+    // The deck is read again: the whole feed gives way to the skeleton.
+    rerender(
+      <CoachFeed
+        {...makeProps({ gaps: [], costPlan: undefined, oneAwayCombos: [], synergy: [] })}
+        analysisState="pending"
+      />
+    );
+    expect(document.activeElement).toBe(document.body);
+    rerender(<CoachFeed {...makeProps({ gaps })} />);
+    expect(document.activeElement?.textContent).toBe(next);
+  });
+
   it('a swap row can be compared with the card it replaces from its preview', () => {
     render(
       <CoachFeed

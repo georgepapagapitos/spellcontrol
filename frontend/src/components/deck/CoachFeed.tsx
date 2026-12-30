@@ -36,6 +36,7 @@ import { useBoundedWait } from '@/lib/coach/use-bounded-wait';
 import { deriveLeanThemes, leanRank } from '@/lib/coach/lean-into';
 import { shortName, themeWord } from '@/lib/coach/coach-row-copy';
 import { useCardDraw } from './use-card-draw';
+import { useKeepFocus } from './use-keep-focus';
 import { drawsCards } from '@/lib/coach/card-draw';
 import { getCardRole } from '@/deck-builder/services/tagger/client';
 import { feedSkeletonStatus, useSettledFeed } from './use-settled-feed';
@@ -547,6 +548,7 @@ export function CoachFeed({
     return aiWhy ? { ...c, aiWhy } : c;
   };
   const draws = useCardDraw(allChanges);
+  const keepFocus = useKeepFocus(rootRef);
   const handlers: CoachRowHandlers = {
     ctx: {
       commander: commanderShort,
@@ -561,6 +563,7 @@ export function CoachFeed({
     busy: (c) => busy.has(c.name) || (c.inName ? busy.has(c.inName) : false),
     onPreviewFit,
     canDismiss: hidden.canDismiss,
+    keepFocus,
   };
 
   // Swap-only bulk applies keep the deck at its legal size; pure cuts and

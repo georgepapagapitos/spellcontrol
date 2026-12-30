@@ -14,7 +14,12 @@ export function neighborTarget(
   const after = rows.find(
     (r) => host.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING
   );
-  return (after ?? rows[rows.length - 1])?.querySelector<HTMLElement>(targetSelector) ?? null;
+  const neighbor = after ?? rows[rows.length - 1];
+  if (!neighbor) return null;
+  // The row itself may be what was asked for.
+  return neighbor.matches(targetSelector)
+    ? neighbor
+    : neighbor.querySelector<HTMLElement>(targetSelector);
 }
 
 /**

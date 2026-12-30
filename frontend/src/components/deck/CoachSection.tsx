@@ -27,6 +27,8 @@ export interface CoachRowHandlers {
   /** Omit to leave "Fit & cut" off. */
   onPreviewFit?: (change: Change) => void;
   canDismiss: boolean;
+  /** Put focus on this row, and bring it back if the feed rebuilds under it. */
+  keepFocus: (row: HTMLElement) => void;
 }
 
 interface RowView {
@@ -283,10 +285,10 @@ export function CoachSection({
                 acting={busy(change)}
                 onAct={(e) => {
                   // A key press leaves with the row: move on to the next one.
-                  if (e.detail === 0)
-                    neighborTarget(rowOf(change), '.coach-row', '.coach-row-name button')?.focus({
-                      preventScroll: true,
-                    });
+                  if (e.detail === 0) {
+                    const next = neighborTarget(rowOf(change), '.coach-row', '.coach-row');
+                    if (next) handlers.keepFocus(next);
+                  }
                   act(change);
                 }}
                 onOpen={() => open(change)}
