@@ -211,4 +211,17 @@ describe('a fast mana rule', () => {
       '5 Game Changers: ',
     ]);
   });
+
+  it('lists them once when the Game Changer rule is the one said', () => {
+    const both = est(
+      {
+        gameChangerCount: 7,
+        gameChangerNames: ['A', 'B', 'C', 'D', 'E', 'F', 'G'],
+        fastManaGameChangerNames: ['A', 'B', 'C', 'D'],
+      },
+      [floor(5, '7 Game Changer cards'), floor(5, '4 fast mana Game Changers (A, B, C, D)')],
+      5
+    );
+    expect(bracketPodParts(both, []).facts.map((f) => f.lead)).toEqual(['7 Game Changers: ']);
+  });
 });

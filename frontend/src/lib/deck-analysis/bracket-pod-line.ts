@@ -109,7 +109,9 @@ export function bracketPodParts(
   // Where a fast mana rule decides, its cards are named: the rule under the
   // facts speaks of them, and a bare "Game Changers" list doesn't say which.
   const fast = b.fastManaGameChangerNames ?? [];
-  const fastDecides = fast.length > 0 && decidingKinds(est).includes('fastMana');
+  // Only when the sentence below is about them: beside a Game Changer rule the
+  // same names would be listed twice.
+  const fastDecides = fast.length > 0 && decidingKinds(est)[0] === 'fastMana';
   const allFast = fastDecides && fast.length === b.gameChangerCount;
   if (fastDecides) {
     fact(
