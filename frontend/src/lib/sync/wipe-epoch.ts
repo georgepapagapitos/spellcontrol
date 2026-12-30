@@ -21,19 +21,49 @@ import { isForeignSession } from './device-session';
 
 let epoch = 0;
 let locked = false;
+/** Wipes under way. */
+let wiping = 0;
 
 export function currentWipeEpoch(): number {
   return epoch;
 }
 
-export function bumpWipeEpoch(): void {
+/**
+ * A wipe takes many awaits, and until it ends the rows it is removing can still
+ * be read. So everything is stale while it runs, whenever it started, and what
+ * started during it stays stale afterwards (the second bump).
+ */
+export function beginWipe(): void {
   epoch++;
+  wiping++;
+}
+
+export function endWipe(): void {
+  epoch++;
+  wiping--;
 }
 
 /** True when a wipe has run since `captured` was read, or writing is off. */
 export function isStale(captured: number): boolean {
-  return captured !== epoch || locked || isForeignSession();
+  return isWiped(captured) || locked;
 }
+
+/**
+ * For a write primitive: call before its first await, and ask the answer once
+ * the write is ordered (its transaction created). False refuses the write. A
+ * wipe that begins later is ordered after it, and removes what it wrote.
+ */
+export function writeFence(): () => boolean {
+  const at = epoch;
+  const during = wiping;
+  return () => at === epoch && during === 0;
+}
+
+/**
+ * The same, for work that belongs to whoever is here now (a save waiting on a
+ * load, an Undo toast raised after an await): false once they are gone.
+ */
+export const sessionGuard = writeFence;
 
 /**
  * `isStale` without the lock: a wipe since `captured`, or another tab took
@@ -41,7 +71,7 @@ export function isStale(captured: number): boolean {
  * `startSync` rebuilding the stores before it lifts the lock.
  */
 export function isWiped(captured: number): boolean {
-  return captured !== epoch || isForeignSession();
+  return captured !== epoch || wiping > 0 || isForeignSession();
 }
 
 export function lockWrites(): void {

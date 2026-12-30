@@ -105,7 +105,8 @@ export function batchEnd(muts: readonly queue.Mutation[], start: number, max: nu
  * new card refused and removed. So none is sent when this device can't know:
  * `pendingDeletes` is null (it has not read the account, so also every drain of
  * the signed-out queue), or a card of the printing is written while a copy of it
- * is `unsure` (its send failed, and the server may or may not have taken it).
+ * is `unsure` (its send got no answer, a removal's included, and the server may
+ * or may not have taken it).
  */
 export async function buildOutbound(
   muts: queue.Mutation[],
@@ -122,6 +123,8 @@ export async function buildOutbound(
   const candidateGroups = new Map<string, queue.CardGroup>();
   /** Printings this request writes a card of: the server judges those strictly. */
   const written = new Set<string>();
+  /** Printings with a copy unaccounted for. */
+  const unknown = new Set<string>();
   // Confirmed copies still waiting to be deleted, per group. They are already
   // gone from live IDB (persistKind hard-deletes before enqueueing), but the
   // server still has them — so the baseline the server compares against must
@@ -137,6 +140,7 @@ export async function buildOutbound(
   const deletedConfirmedByGroup = new Map<string, string[]>();
   for (const m of pendingDeletes ?? []) {
     if (m.op !== 'delete' || m.kind !== 'card' || !m.cardGroup) continue;
+    if (unsure.has(`card:${m.id}`)) unknown.add(cardGroupKeyStr(m.cardGroup));
     if ((m.syncedRev ?? 0) <= 0 && !acked.has(m.id)) continue;
     const key = cardGroupKeyStr(m.cardGroup);
     const arr = deletedConfirmedByGroup.get(key) ?? [];
@@ -181,7 +185,6 @@ export async function buildOutbound(
     // Every confirmed copy of a printing, another tab's included: nothing
     // short of the whole store has them. One pass for all the groups.
     const confirmed = new Map<string, string[]>();
-    const unknown = new Set<string>();
     for (const row of await estore.getAllLive('card')) {
       const g = cardGroupIdentity(row.data);
       if (!g) continue;

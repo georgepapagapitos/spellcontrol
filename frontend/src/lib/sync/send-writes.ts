@@ -59,7 +59,7 @@ export async function sendWrites(
         // deleting it would take the only copies there are. Put it back.
         if (cardsFailed && m.kind === 'import' && m.op === 'delete') {
           const prior = priors.get(`import:${m.id}`);
-          if (prior) await estore.putMany('import', [prior]);
+          if (prior && !isStale(epoch)) await estore.putMany('import', [prior]);
           continue;
         }
         muts.push(m);

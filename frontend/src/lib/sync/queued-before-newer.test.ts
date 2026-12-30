@@ -127,11 +127,11 @@ describe('a change made after a cut-off sign-in upload', () => {
     await expectAfterReload(['b=', 'c=']);
   });
 
-  it('a removal that fails to send leaves the queued copy to go out', async () => {
-    server.pushFails = true;
+  it('a refused removal leaves the queued copy to go out', async () => {
+    server.refusal = { status: 400, message: 'no' };
     await drop('a');
     expect(seen(cards())).toEqual(['a=', 'b=', 'c=']);
-    server.pushFails = false;
+    server.refusal = undefined;
     // No reload: the queue is all that still knows these were never sent.
     window.dispatchEvent(new Event('online'));
     await tab.settle();
@@ -139,13 +139,13 @@ describe('a change made after a cut-off sign-in upload', () => {
   });
 
   /** A removal made while the queued batch is out and unanswered. */
-  async function removedBehindTheQueue(answer: 'never' | 'fails') {
+  async function removedBehindTheQueue(answer: 'never' | 'refused') {
     let release = () => {};
     const gate = Promise.race([new Promise<void>((r) => (release = r)), pending()]);
     let sends = 0;
     server.beforePush = async () => {
       if (++sends === 1) return gate;
-      if (answer === 'fails') throw new Error('network');
+      if (answer === 'refused') throw Object.assign(new Error('no'), { status: 400 });
     };
     window.dispatchEvent(new Event('online'));
     await vi.waitFor(() => expect(sends).toBe(1));
@@ -166,8 +166,8 @@ describe('a change made after a cut-off sign-in upload', () => {
     expect(seen(cards())).toEqual(['b=', 'c=']);
   });
 
-  it('a removal that waited and then failed is not sent from the queue', async () => {
-    const release = await removedBehindTheQueue('fails');
+  it('a removal that waited and was refused is not sent from the queue', async () => {
+    const release = await removedBehindTheQueue('refused');
     release();
     await tab.settle();
     server.beforePush = undefined;
@@ -188,10 +188,10 @@ describe('a change made after a cut-off sign-in upload', () => {
     await expectAfterReload(['a=offline', 'b=', 'c=']);
   });
 
-  it('a removal that fails is put back, and the card still uploads', async () => {
-    server.pushFails = true;
+  it('a refused removal is put back, and the card still uploads', async () => {
+    server.refusal = { status: 400, message: 'no' };
     await drop('a');
-    server.pushFails = false;
+    server.refusal = undefined;
     expect(cards().map((c) => c.copyId)).toContain('a');
     await expectAfterReload(['a=', 'b=', 'c=']);
   });
@@ -332,7 +332,7 @@ describe('random changes while the queue is stuck', () => {
           model.set(id, `t${i}`);
         } else {
           await drop(id);
-          if (!offline) model.delete(id);
+          model.delete(id); // kept for later while offline
         }
         server.pushFails = false;
       }

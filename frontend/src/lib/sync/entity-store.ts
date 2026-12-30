@@ -27,6 +27,7 @@ import {
   rotateDeviceSession,
   setDeviceSessionCheck,
 } from './device-session';
+import { writeFence } from './wipe-epoch';
 import { noteRowsWritten } from './row-writes';
 import { nextMark, WRITER_ID, type WriterMark } from './writer-marks';
 
@@ -167,19 +168,27 @@ async function readCopies(tx: StoreSource, names: string[]): Promise<StampRow[]>
  * judged across every store, in a transaction over all of them that then
  * takes the write (`acceptStamps` has the rules): a full wipe is foreign, a
  * partial one is healed by putting the held copy back where it is missing.
+ *
+ * Null too when a wipe began after the write was asked for, or one is running:
+ * the rows in hand are the last account's (only the wipe itself says
+ * `isWipe`). Judged as the transaction is created: IndexedDB runs overlapping
+ * writes in creation order, so a wipe that begins later clears what this wrote.
  */
-async function gatedTx(names: string[]) {
+async function gatedTx(names: string[], isWipe = false) {
+  const fence = isWipe ? () => true : writeFence();
   // A write before this tab's boot check (rare outside tests) adopts as boot
   // does, so it isn't judged against a device it never looked at.
   if (!hasAdoptedStamps()) await adoptAtBoot().catch(() => false);
   const db = await getDB();
   let scope = names;
+  if (!fence()) return null;
   let tx = db.transaction(scope, 'readwrite');
   let copies = await readCopies(tx, scope);
   if (copies.length < scope.length && scope.length < ALL_STORES.length) {
     tx.abort();
     await tx.done.catch(() => {});
     scope = ALL_STORES;
+    if (!fence()) return null;
     tx = db.transaction(scope, 'readwrite');
     copies = await readCopies(tx, scope);
   }
@@ -507,7 +516,7 @@ export async function wipeKinds(kinds: EntityKind[]): Promise<void> {
  * what the next account wrote, and the reload it starts retries the marker.
  */
 export async function wipeAll(stamp?: string): Promise<void> {
-  const gated = await gatedTx(ALL_STORES);
+  const gated = await gatedTx(ALL_STORES, true);
   if (!gated) throw new Error('[entity-store] wipe skipped: another tab owns this device now');
   const { tx } = gated;
   await Promise.all(ALL_STORES.map((n) => tx.objectStore(n).clear()));
@@ -516,6 +525,34 @@ export async function wipeAll(stamp?: string): Promise<void> {
   if (next) await Promise.all(ALL_STORES.map((n) => tx.objectStore(n).put(next)));
   await tx.done;
   if (next) noteStampStored();
+}
+
+/**
+ * Drop the rows a server had confirmed from a device that names no owner: they
+ * are a gone account's (a guest's own rows are never confirmed), so they are
+ * neither shown nor sent to whoever is here now. The server still has them.
+ * The second line behind the write fence, for a row an older build or tab
+ * wrote after a wipe.
+ */
+export async function dropAccountRows(): Promise<number> {
+  const gated = await gatedTx(ALL_STORES);
+  if (!gated) return 0;
+  const { tx } = gated;
+  let dropped = 0;
+  await Promise.all(
+    ALL_STORES.map(async (n) => {
+      const store = tx.objectStore(n);
+      // The rev index leaves out unsent rows' `syncedRev`, so every row is read.
+      for (const r of (await store.getAll()) as StoredRow[]) {
+        // The stamp and the writer record are rev 0 (or have none).
+        if (!(r.rev > 0 || (r.syncedRev ?? 0) > 0)) continue;
+        await store.delete(r.id);
+        dropped++;
+      }
+    })
+  );
+  await tx.done;
+  return dropped;
 }
 
 /**
