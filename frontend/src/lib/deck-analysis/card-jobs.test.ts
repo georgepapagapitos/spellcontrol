@@ -206,3 +206,17 @@ describe('lands and spells that only look like it', () => {
     expect(makesMana(card('Crop Rotation'))).toBe(false);
   });
 });
+
+// The last sample's wrong listings.
+describe('cards once listed under a job they do not do', () => {
+  it('lists none of them', () => {
+    expect(removesOne(card('Necrotic Hex'))).toBe(false);
+    expect(wipesBoard(card('Necrotic Hex'))).toBe(true);
+    expect(answersOf(card('Lotleth Giant')).mass.size).toBe(0);
+    expect(answersOf(card('Lotleth Giant')).single.has('creature')).toBe(false);
+    const none: Name[] = ['Laboratory Drudge', 'Scourge of Nel Toth', 'Rekindling Phoenix'];
+    expect(all(none, getsCardsBack)).toEqual([]);
+    expect(all(['Imprisoned in the Moon', 'Audacious Swap'], makesMana)).toEqual([]);
+    expect(answersOf(card('Audacious Swap')).single.has('enchantment')).toBe(false);
+  });
+});

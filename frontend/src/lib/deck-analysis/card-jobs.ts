@@ -144,6 +144,7 @@ const MAKES_TREASURE =
 export function makesMana(card: ScryfallCard): boolean {
   const r = read(card);
   if (isLand(r)) return false;
+  if (/\benchanted permanent is a [a-z ]*land\b/.test(r.all)) return false;
   const text = r.all;
   if (MANA_ABILITY.test(text) || MANA_TRIGGER.test(text)) return true;
   if (/\bsacrifice a land\b/.test(text) && /\bsearch your library for a land card\b/.test(text))
@@ -161,7 +162,9 @@ export function makesMana(card: ScryfallCard): boolean {
     /\btarget player searches their library for a basic land card\b/.test(text) ||
     // Lands put straight onto the battlefield, from anywhere but a search.
     /\bput[^.]*\bland cards?\b[^.]*\bonto the battlefield\b/.test(text) ||
-    /\bif it's a land card[^.]*?\b(?:put it|put that card) onto the battlefield\b/.test(text) ||
+    /\bif it's a land card, (?:you (?:may )?)?(?:put it|put that card) onto the battlefield\b/.test(
+      text
+    ) ||
     /\bland card or a creature card\b[^]*?\bput that card onto the battlefield\b/.test(text) ||
     /\byou may play (?:an|one|two|three|up to \w+) additional lands?\b/.test(text) ||
     /\bput(?:s)? (?:a|one|up to \w+|any number of) (?:basic )?lands? cards? (?:from your hand|from your hand or graveyard)? ?(?:onto|on) the battlefield\b/.test(
@@ -185,7 +188,8 @@ const PERMANENTS: Target[] = ['creature', 'artifact', 'enchantment', 'planeswalk
 function typesIn(phrase: string): Target[] {
   if (/\bnoncreature,? (?:nonland )?permanents?\b/.test(phrase))
     return ['artifact', 'enchantment', 'planeswalker'];
-  if (/\bpermanents?\b/.test(phrase)) return PERMANENTS;
+  if (/\bpermanents?\b/.test(phrase))
+    return PERMANENTS.filter((t) => !new RegExp(`\\bnon-?${t}\\b`).test(phrase));
   return PERMANENTS.filter((t) => new RegExp(`(?<!non)(?<!non-)\\b${t}s?\\b`).test(phrase));
 }
 
@@ -245,7 +249,7 @@ export function answersOf(card: ScryfallCard): Answers {
     for (const m of s.matchAll(
       /\bdeals? (?:[^.]*?\bdamage\b)[^.]*?\b(?:to|among) (?:you and )?(any target|any number of targets?|one or two targets?|each of up to \w+ targets?|(?:up to \w+ )?(?:another )?(?:target|each)(?: other)? [^.;]*)/g
     )) {
-      const object = m[1].split(/\bequal to\b/)[0];
+      const object = m[1].split(/\b(?:equal to|for each)\b/)[0];
       if (/\bany (?:target|number)|one or two targets|of up to \w+ targets?/.test(object)) {
         add(single, ['creature', 'planeswalker']);
         continue;
@@ -263,7 +267,10 @@ export function answersOf(card: ScryfallCard): Answers {
       /\b(?:target (?:player|opponent)|that player|defending player|each (?:player|opponent|other player))\b[^.]*?\bsacrifices? ([^.;]*)/g
     )) {
       const types = typesIn(m[1]);
-      add(/\ball\b|\bhalf\b|\brest\b|\bsacrifices? the creatures\b/.test(s) ? mass : single, types);
+      const many =
+        /\ball\b|\bhalf\b|\brest\b|\bsacrifices? the creatures\b/.test(s) ||
+        /^(?:four|five|six)\b/.test(m[1]);
+      add(many ? mass : single, types);
     }
     if (/\bdestroy the rest\b/.test(s)) add(mass, ['creature']);
     if (/\breturn those creatures to their owners' hands\b/.test(s)) add(mass, ['creature']);
@@ -424,7 +431,7 @@ export function getsCardsBack(card: ScryfallCard): boolean {
       /\b(?:return|put)s? ([^.]*?)\bfrom (?:your|a|any|their|that player's|target player's|target opponent's|an opponent's) (?:hand and\/or )?graveyards? (?:to|onto|into|on top of) (?:your hand|their hand|the battlefield|its owner's hand|their owner's hand|your library)/g
     )) {
       // Only a card that returns itself is left out: "less than ~'s power" isn't.
-      if (!/^(?:~(?!')|this\b)|\bthis card\b/.test(m[1])) return true;
+      if (!/^(?:~(?!')|this\b)|\bthis card\b|\bnamed ~/.test(m[1])) return true;
     }
     if (
       /\bput target [^.]*?card (?:from|in) (?:a|your) graveyard (?:onto the battlefield|on top of)/.test(
@@ -441,9 +448,17 @@ export function getsCardsBack(card: ScryfallCard): boolean {
       /\bfrom among cards in graveyards\b/.test(s)
     )
       return true;
-    if (/\b(?:cast|play)\b[^.,]*?\bfrom (?:your|a|their) (?:hand or )?graveyards?\b/.test(s)) {
+    if (
+      /\b(?:may|can) (?:cast|play)\b[^.,]*?\bfrom (?:your|a|their) (?:hand or )?graveyards?\b/.test(
+        s
+      )
+    ) {
       // Casting itself back from the graveyard brings no other card.
-      if (!/\b(?:cast|play) (?:~|this card)\b|\b(?:~|this card) is in your graveyard\b/.test(s))
+      if (
+        !/\b(?:cast|play) (?:~|this (?:card|creature|spell))\b|\b(?:~|this card) is in your graveyard\b/.test(
+          s
+        )
+      )
         return true;
     }
     if (

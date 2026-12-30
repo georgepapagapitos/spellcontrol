@@ -579,5 +579,54 @@
     "oracle_text": "This creature enters with two +1/+1 counters on it.\n{1}{G}, Remove a +1/+1 counter from this creature: Target player searches their library for a basic land card, puts it onto the battlefield tapped, then shuffles.",
     "keywords": [],
     "cmc": 3
+  },
+  "Necrotic Hex": {
+    "name": "Necrotic Hex",
+    "type_line": "Sorcery",
+    "oracle_text": "Each player sacrifices six creatures of their choice. You create six tapped 2/2 black Zombie creature tokens.",
+    "keywords": [],
+    "cmc": 7
+  },
+  "Lotleth Giant": {
+    "name": "Lotleth Giant",
+    "type_line": "Creature — Zombie Giant",
+    "oracle_text": "Undergrowth — When this creature enters, it deals 1 damage to target opponent for each creature card in your graveyard.",
+    "keywords": ["Undergrowth"],
+    "cmc": 7
+  },
+  "Laboratory Drudge": {
+    "name": "Laboratory Drudge",
+    "type_line": "Creature — Zombie Horror",
+    "oracle_text": "At the beginning of each end step, draw a card if you've cast a spell from a graveyard or activated an ability of a card in a graveyard this turn.",
+    "keywords": [],
+    "cmc": 4
+  },
+  "Scourge of Nel Toth": {
+    "name": "Scourge of Nel Toth",
+    "type_line": "Creature — Zombie Dragon",
+    "oracle_text": "Flying\nYou may cast this creature from your graveyard by paying {B}{B} and sacrificing two creatures rather than paying its mana cost.",
+    "keywords": ["Flying"],
+    "cmc": 7
+  },
+  "Imprisoned in the Moon": {
+    "name": "Imprisoned in the Moon",
+    "type_line": "Enchantment — Aura",
+    "oracle_text": "Enchant creature, land, or planeswalker\nEnchanted permanent is a colorless land with \"{T}: Add {C}\" and loses all other card types and abilities.",
+    "keywords": ["Enchant"],
+    "cmc": 3
+  },
+  "Audacious Swap": {
+    "name": "Audacious Swap",
+    "type_line": "Instant",
+    "oracle_text": "Casualty 2 (As you cast this spell, you may sacrifice a creature with power 2 or greater. When you do, copy this spell and you may choose a new target for the copy.)\nThe owner of target nonenchantment permanent shuffles it into their library, then exiles the top card of their library. If it's a land card, they put it onto the battlefield. Otherwise, they may cast it without paying its mana cost.",
+    "keywords": ["Casualty"],
+    "cmc": 4
+  },
+  "Rekindling Phoenix": {
+    "name": "Rekindling Phoenix",
+    "type_line": "Creature — Phoenix",
+    "oracle_text": "Flying\nWhen this creature dies, create a 0/1 red Elemental creature token with \"At the beginning of your upkeep, sacrifice this token and return target card named Rekindling Phoenix from your graveyard to the battlefield. It gains haste until end of turn.\"",
+    "keywords": ["Flying"],
+    "cmc": 4
   }
 }
