@@ -268,7 +268,7 @@ describe('CoachFeed upgrade plan apply', () => {
     closeWithEscape();
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Upgrade plan' })).toBeNull());
 
-    fireEvent.click(screen.getByRole('button', { name: /Upgrade plan/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Plan upgrades/ }));
     fireEvent.click(applyButton());
     await waitFor(() => expect(getCardsByNames).toHaveBeenCalledTimes(2));
 

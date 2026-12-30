@@ -3,6 +3,8 @@
  * it under its size ceiling. The driver hands in its own `recordUpsert`, so
  * this module never imports the driver back.
  */
+import { sessionGuard } from './wipe-epoch';
+
 const LEGACY_CUBE_KEY = 'spellcontrol-cube';
 
 /**
@@ -20,6 +22,8 @@ const LEGACY_CUBE_KEY = 'spellcontrol-cube';
 export async function migrateLegacyCubesWith(
   recordUpsert: (kind: 'cube', id: string, data: unknown) => Promise<void>
 ): Promise<void> {
+  // A sign-out partway: the rest, and the blob, are no longer this account's.
+  const live = sessionGuard();
   let raw: string | null;
   try {
     raw = localStorage.getItem(LEGACY_CUBE_KEY);
@@ -32,8 +36,10 @@ export async function migrateLegacyCubesWith(
     const saved = blob?.state?.saved;
     if (!Array.isArray(saved) || saved.length === 0) return;
     for (const c of saved) {
+      if (!live()) return;
       if (c && typeof c.id === 'string') await recordUpsert('cube', c.id, c);
     }
+    if (!live()) return;
     // Drop `saved` so this is a no-op on every later rehydrate; keep size/result.
     if (blob.state) {
       delete blob.state.saved;

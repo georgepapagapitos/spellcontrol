@@ -639,7 +639,7 @@ function computeDownshiftPlanWithTarget(
     {
       items: staxQueue,
       signal: 'stax',
-      reason: () => `Too many stax pieces for Bracket ${target}. Thin them out.`,
+      reason: () => `A stax piece. Cutting it moves the deck toward Bracket ${target}.`,
     },
     {
       items: extraTurnQueue,

@@ -33,9 +33,7 @@ const DECK = new Set(['skull prophet', 'dread return', 'skullclamp']);
 const ready = (...buys: BuyCandidate[]): BuyState => ({ status: 'ready', buys });
 
 function renderBuys(buys: BuyState, onAct = vi.fn()) {
-  render(
-    <CutsBuys buys={buys} deckNames={DECK} onAct={onAct} onPreview={vi.fn()} busy={() => false} />
-  );
+  render(<CutsBuys buys={buys} deckNames={DECK} onAct={onAct} busy={() => false} />);
   return onAct;
 }
 
@@ -46,35 +44,17 @@ beforeEach(() => {
 describe('CutsBuys', () => {
   it('shows a status while the search runs, and nothing when idle or failed', () => {
     const { unmount } = render(
-      <CutsBuys
-        buys={{ status: 'loading' }}
-        deckNames={DECK}
-        onAct={vi.fn()}
-        onPreview={vi.fn()}
-        busy={() => false}
-      />
+      <CutsBuys buys={{ status: 'loading' }} deckNames={DECK} onAct={vi.fn()} busy={() => false} />
     );
     expect(screen.getByRole('status').textContent).toMatch(/Looking for buys/);
     unmount();
     const idle = render(
-      <CutsBuys
-        buys={{ status: 'idle' }}
-        deckNames={DECK}
-        onAct={vi.fn()}
-        onPreview={vi.fn()}
-        busy={() => false}
-      />
+      <CutsBuys buys={{ status: 'idle' }} deckNames={DECK} onAct={vi.fn()} busy={() => false} />
     );
     expect(idle.container.textContent).toBe('');
     idle.unmount();
     const failed = render(
-      <CutsBuys
-        buys={{ status: 'error' }}
-        deckNames={DECK}
-        onAct={vi.fn()}
-        onPreview={vi.fn()}
-        busy={() => false}
-      />
+      <CutsBuys buys={{ status: 'error' }} deckNames={DECK} onAct={vi.fn()} busy={() => false} />
     );
     expect(failed.container.textContent).toBe('');
   });
@@ -95,13 +75,15 @@ describe('CutsBuys', () => {
     const onAct = renderBuys(
       ready(buy('Skull Prophet', 'Demonic Tutor', 6), buy('Dread Return', 'Cultivate', 3))
     );
-    const rows = screen.getAllByRole('listitem');
+    const rows = document.querySelectorAll('.coach-row');
     expect(rows[0].textContent).toContain('Cultivate');
     expect(rows[1].textContent).toContain('Demonic Tutor');
     expect(rows[0].textContent).toContain('$0.50');
-    expect(rows[0].textContent).toContain('Costs $0.50 · Best gain per dollar');
-    expect(rows[1].textContent).toContain('Next best gain per dollar');
-    fireEvent.click(rows[0].querySelector('button.deck-card-row-act, button[class*="act"]')!);
+    expect(rows[0].textContent).toContain('Costs $0.50');
+    // The order says which ranks first; no row calls itself the best.
+    expect(document.body.textContent).not.toContain('gains per dollar');
+    expect(rows[0].textContent).not.toContain('gain per dollar');
+    fireEvent.click(rows[0].querySelector('.coach-row-act')!);
     expect(onAct).toHaveBeenCalledTimes(1);
     expect(onAct.mock.calls[0][0]).toMatchObject({ name: 'Cultivate', inName: 'Dread Return' });
   });
@@ -109,13 +91,13 @@ describe('CutsBuys', () => {
   it('counts a card with no price instead of ranking it', () => {
     priceState = { prices: new Map([['cultivate', 0.5]]), loaded: true };
     renderBuys(ready(buy('Dread Return', 'Cultivate', 3), buy('Skullclamp', 'Grave Pact', 9)));
-    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(document.querySelectorAll('.coach-row')).toHaveLength(1);
     expect(screen.getByText(/1 more has no price yet and isn't ranked/)).toBeTruthy();
   });
 
   it('drops a buy whose cut has already left the deck', () => {
     priceState = { prices: new Map([['cultivate', 0.5]]), loaded: true };
     renderBuys(ready(buy('Gone Card', 'Cultivate', 3)));
-    expect(screen.queryByRole('listitem')).toBeNull();
+    expect(document.querySelector('.coach-row')).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ import { openWithoutBfcache } from '@/lib/util/idb-open';
 import { getCurrency } from './currency';
 import { formatMoney } from './format-money';
 import { isForeignSession } from '@/lib/sync/device-session';
+import { sessionGuard } from '@/lib/sync/wipe-epoch';
 
 /**
  * Device-local daily log of total collection value (E76).
@@ -145,7 +146,10 @@ export async function recordValueSnapshot(
   // Not from a tab another tab has taken the device from (E1127): it would
   // log the last account's value for whoever holds the device now.
   if (isForeignSession()) return;
+  // Nor across a sign-out: it would land after the log was cleared.
+  const live = sessionGuard();
   const db = await getDB();
+  if (!live()) return;
   const tx = db.transaction(STORE, 'readwrite');
   const day = dayKey(at);
   const currency = getCurrency();
@@ -181,8 +185,9 @@ export async function recordValueSnapshot(
  * greeting them with $0. The first point is always the price refresh's to make.
  */
 export async function recordCollectionSnapshot(value: number, at = Date.now()): Promise<void> {
+  const live = sessionGuard();
   const db = await getDB();
-  if ((await db.count(STORE)) === 0) return;
+  if ((await db.count(STORE)) === 0 || !live()) return;
   await recordValueSnapshot(value, at);
 }
 
@@ -346,7 +351,9 @@ export function computeMarketMove(before: PricedCardLike[], after: PricedCardLik
  */
 export async function recordDailyMovers(movers: CardMover[], at = Date.now()): Promise<void> {
   if (movers.length === 0 || isForeignSession()) return;
+  const live = sessionGuard();
   const db = await getDB();
+  if (!live()) return;
   const tx = db.transaction(MOVERS_STORE, 'readwrite');
   const day = dayKey(at);
   const currency = getCurrency();

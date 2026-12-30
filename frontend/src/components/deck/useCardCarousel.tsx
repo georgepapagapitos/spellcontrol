@@ -1,5 +1,5 @@
 import type { CardTally } from '@/lib/deck-analysis/card-tally';
-import { type JSX, useCallback, useRef, useState } from 'react';
+import { type JSX, type ReactNode, useCallback, useRef, useState } from 'react';
 import { getCardByNameResilient, getOwnedPrinting } from '@/deck-builder/services/scryfall/client';
 import { scryfallToEnrichedCard } from '@/lib/cards/scryfall-to-enriched';
 import { useCollectionStore } from '@/store/collection';
@@ -82,6 +82,8 @@ export interface CarouselEntry {
   name: string;
   label: string;
   card?: ScryfallCard;
+  /** Identifies the row behind the slide, for actions and panel content. */
+  key?: string;
 }
 
 /** Build carousel entries from a name→copy-count tally, labeling each card with
@@ -99,11 +101,18 @@ export interface CardCarousel {
   open: (entries: CarouselEntry[], tappedName: string) => void;
   /** The CardPreview element to drop into the tree (null while closed). */
   preview: JSX.Element | null;
+  close: () => void;
 }
 
 /** How many cards on each side of the focused card to eagerly enrich. Small so
  *  swiping stays ahead of the (rate-limited) JSON API without fetching the lane. */
 const ENRICH_RADIUS = 2;
+
+/** Re-open or close the preview from inside one of its own actions or panels. */
+export interface CarouselControls {
+  open: CardCarousel['open'];
+  close: CardCarousel['close'];
+}
 
 /**
  * Shared "tap a card reference → open the CardPreview carousel" behavior for the
@@ -124,7 +133,9 @@ const ENRICH_RADIUS = 2;
  */
 export function useCardCarousel(
   binderName: string,
-  getActions?: (entry: CarouselEntry, i: number) => CardPreviewAction[]
+  getActions?: (entry: CarouselEntry, i: number, controls: CarouselControls) => CardPreviewAction[],
+  /** Content for the panel's lead section, for the entry on screen. */
+  renderPanelMeta?: (entry: CarouselEntry, controls: CarouselControls) => ReactNode
 ): CardCarousel {
   const [cards, setCards] = useState<EnrichedCard[] | null>(null);
   const [labels, setLabels] = useState<string[]>([]);
@@ -222,7 +233,15 @@ export function useCardCarousel(
           getActions
             ? (i) => {
                 const entry = entriesRef.current[i];
-                return entry ? getActions(entry, i) : [];
+                return entry ? getActions(entry, i, { open, close }) : [];
+              }
+            : undefined
+        }
+        renderPanelMeta={
+          renderPanelMeta
+            ? (i) => {
+                const entry = entriesRef.current[i];
+                return entry ? renderPanelMeta(entry, { open, close }) : null;
               }
             : undefined
         }
@@ -231,5 +250,5 @@ export function useCardCarousel(
       />
     ) : null;
 
-  return { open, preview };
+  return { open, preview, close };
 }

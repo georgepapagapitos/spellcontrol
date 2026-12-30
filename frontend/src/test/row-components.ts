@@ -25,6 +25,7 @@ export const COVERED = [
   'components/deck/DiffCardRow.tsx#DiffCardRow',
   'pages/sets/SetProgressRow.tsx#SetProgressRow',
   'components/deck/DeckCardRow.tsx#DeckCardRow',
+  'components/deck/CoachRow.tsx#CoachRow',
 ] as const;
 
 const INTERNAL =
