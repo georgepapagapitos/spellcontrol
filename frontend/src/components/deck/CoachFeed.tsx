@@ -628,9 +628,16 @@ export function CoachFeed({
   const ready = !holding && !(skeletonStatus && allChanges.length === 0);
   useEffect(() => {
     if (!focus || !ready) return;
-    const root = rootRef.current;
-    const at = root?.querySelector(`[data-coach-focus="${focus.target}"]`);
-    (at ?? root)?.scrollIntoView?.({ block: 'start' });
+    // A move pressed on this tab also scrolls the page to the tab's top, on the
+    // next frame: go after it, or that scroll wins and the press does nothing.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        const root = rootRef.current;
+        const at = root?.querySelector(`[data-coach-focus="${focus.target}"]`);
+        (at ?? root)?.scrollIntoView?.({ block: 'start' });
+      });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [focus, ready]);
 
   if (!ready) {

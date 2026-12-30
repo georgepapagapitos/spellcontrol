@@ -356,6 +356,19 @@ describe('CoachFeed', () => {
     expect(document.activeElement?.textContent).toBe(next);
   });
 
+  it('scrolls to a linked fold after the page has scrolled to the tab', async () => {
+    const order: string[] = [];
+    const scroll = vi.fn(() => void order.push('fold'));
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    render(<CoachFeed {...makeProps({ initialFilter: 'budget' })} />);
+    // The page's own scroll to the tab, queued for the next frame.
+    requestAnimationFrame(() => order.push('page'));
+    await vi.waitFor(() => expect(scroll).toHaveBeenCalled());
+    expect(order).toEqual(['page', 'fold']);
+    Element.prototype.scrollIntoView = original;
+  });
+
   it('a swap row can be compared with the card it replaces from its preview', () => {
     render(
       <CoachFeed
