@@ -339,3 +339,62 @@ it.each([
     "Couldn't clear your collection. Try again."
   );
 });
+
+describe('a clear after a removal that got no answer', () => {
+  /** A card added by hand (no import's removal covers it) and removed, unanswered. */
+  async function removedUnanswered(): Promise<Tab> {
+    putCard(card('loose', 'Ponder'));
+    const tab = await signedIn(3);
+    server.pushFails = true;
+    const col = tab.useCollectionStore.getState();
+    await col.replaceAllCards(col.cards.filter((c) => c.copyId !== 'loose'));
+    await quiet(tab);
+    expect(await held(tab)).toMatchObject({ device: 4, server: 5 });
+    return tab;
+  }
+
+  it('keeps that removal when the clear gets none either', async () => {
+    const tab = await removedUnanswered();
+    const api = await import('@/lib/account/auth-api');
+    vi.spyOn(api, 'clearCollectionSync').mockRejectedValue(new Error('network'));
+    await tab.useCollectionStore.getState().clearCards();
+    await quiet(tab);
+    reconnect();
+    await tab.sync.refreshNow();
+    await quiet(tab);
+    expect(await held(tab)).toEqual(all(0));
+  });
+
+  it('keeps it when the clear is refused', async () => {
+    const tab = await removedUnanswered();
+    const api = await import('@/lib/account/auth-api');
+    vi.spyOn(api, 'clearCollectionSync').mockRejectedValueOnce(
+      Object.assign(new Error('no'), { status: 400 })
+    );
+    await tab.useCollectionStore.getState().clearCards();
+    await quiet(tab);
+    reconnect();
+    await tab.sync.refreshNow();
+    await quiet(tab);
+    expect(await held(tab)).toEqual(all(4));
+  });
+});
+
+it('a clear waiting behind a slow push is not sent for the account that signs in next', async () => {
+  const tab = await signedIn(3);
+  const api = await import('@/lib/account/auth-api');
+  const clear = vi.spyOn(api, 'clearCollectionSync');
+  const queue = await import('./mutation-queue');
+  await queue.enqueue({ op: 'upsert', kind: 'binder', id: 'b', data: { id: 'b' } });
+  const { hung, release } = hang(1);
+  void tab.sync.flushSync();
+  await hung;
+  await tab.useCollectionStore.getState().clearCards();
+  await tab.sync.stopSyncAndWipeLocal();
+  server.beforePush = undefined;
+  await tab.sync.startSync('u2');
+  release();
+  await quiet(tab);
+  expect(clear).not.toHaveBeenCalled();
+  expect(await queue.size()).toBe(0);
+});

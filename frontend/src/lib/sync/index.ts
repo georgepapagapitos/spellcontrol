@@ -736,10 +736,13 @@ export async function clearCollectionRemote(): Promise<boolean> {
   if (!live()) return true;
   const removals = await removalsOf(CLEARED_KINDS);
   if (!live()) return true;
-  // Queued card/import/list ops are obsolete and would resurrect rows.
+  // Removals already queued (no answer yet) stay, whatever becomes of this
+  // clear: their rows are gone from here, so nothing else would name them.
+  const earlier = (await queue.queuedDeletes()).filter((m) => CLEARED_KINDS.includes(m.kind));
+  // Other queued card/import/list ops are obsolete and would resurrect rows.
   await queue.dropKinds(CLEARED_KINDS);
   if (!live()) return true;
-  await queue.enqueueBatch(removals);
+  await queue.enqueueBatch([...earlier, ...removals]);
   forgetAcked();
   // Nothing of these is held any more: an Undo's rows are new ones.
   for (const kind of CLEARED_KINDS) replaceHeld(kind, []);
@@ -754,7 +757,7 @@ export async function clearCollectionRemote(): Promise<boolean> {
   // In the chain: an import still being sent would land after and bring cards
   // back. Behind a batch that gets no answer, the caller doesn't wait.
   const behind = isDrainSending();
-  const sent = inWriteChain(() => sendClear(removals, live));
+  const sent = inWriteChain(() => sendClear(removals, earlier, live));
   // Pull the tombstones so the cursor advances past them, after an Undo made
   // meanwhile has gone out: its rows are not to be overwritten by them.
   const settled = sent.then(async (cleared) => {
@@ -779,10 +782,15 @@ async function removalsOf(kinds: EntityKind[]): Promise<queue.Mutation[]> {
 }
 
 /** The server's clear, in its turn. True once the server has done it. */
-async function sendClear(removals: queue.Mutation[], live: () => boolean): Promise<boolean> {
+async function sendClear(
+  removals: queue.Mutation[],
+  earlier: queue.Mutation[],
+  live: () => boolean
+): Promise<boolean> {
   // Waited behind a push: signed in as someone else, this would clear theirs.
   if (!live()) return false;
-  const mine = new Set(removals.map((m) => `${m.kind}:${m.id}`));
+  const keys = (list: queue.Mutation[]) => new Set(list.map((m) => `${m.kind}:${m.id}`));
+  const mine = keys(removals);
   try {
     await askAgain(clearCollectionSync);
   } catch (err) {
@@ -809,7 +817,7 @@ async function sendClear(removals: queue.Mutation[], live: () => boolean): Promi
     throw err;
   }
   if (!live()) return false;
-  await queue.dropRows(new Set(), mine);
+  await queue.dropRows(new Set(), keys([...earlier, ...removals]));
   await refreshPending();
   return true;
 }
