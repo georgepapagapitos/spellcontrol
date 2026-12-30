@@ -544,7 +544,9 @@ export async function startSync(userId?: string): Promise<void> {
       }
     }
     // Rows the server confirmed, found on a signed-out device: not this account's.
-    if (isSignedOutDevice() && (await estore.dropAccountRows()) > 0) clearCursor();
+    // Unless the device names this account: an older build signed it in since
+    // and left the mark, and the rows, unsent edits among them, are its own.
+    if (!prior && isSignedOutDevice() && (await estore.dropAccountRows()) > 0) clearCursor();
     if (signedOut()) return;
     const ownerSaved = saveOwner(userId);
     currentOwnerId = userId;

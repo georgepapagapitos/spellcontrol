@@ -17,8 +17,9 @@ export function loadOwner(): string | null {
 /** False when the owner key couldn't be written (no localStorage). */
 export function saveOwner(id: string): boolean {
   try {
-    localStorage.setItem(OWNER_KEY, id);
+    // First, so a full localStorage can't leave the mark on a signed-in device.
     localStorage.removeItem(SIGNED_OUT_KEY);
+    localStorage.setItem(OWNER_KEY, id);
     return true;
   } catch {
     return false;

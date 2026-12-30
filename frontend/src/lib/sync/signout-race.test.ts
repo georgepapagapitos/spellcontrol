@@ -62,4 +62,31 @@ describe('server-confirmed rows on a signed-out device', () => {
     await tab.sync.startSync('B');
     expect(await held(tab)).toEqual(['a-late']);
   });
+
+  // An older build signs in without clearing the mark (a stale tab, a rollback).
+  it('keep an unsent edit when the device names the account and still carries the mark', async () => {
+    const tab = await openTab();
+    localStorage.setItem('spellcontrol-sync-owner', 'B');
+    localStorage.setItem('spellcontrol-sync-signed-out', '1');
+    await tab.estore.putMany('binder', [edited]);
+    await tab.sync.startSync('B');
+    expect(await held(tab)).toEqual(['a-edited']);
+    expect(localStorage.getItem('spellcontrol-sync-signed-out')).toBeNull();
+  });
+
+  it('lose the mark at sign-in even when the owner key cannot be written', async () => {
+    const { saveOwner, isSignedOutDevice } = await import('./owner-key');
+    localStorage.setItem('spellcontrol-sync-signed-out', '1');
+    const real = localStorage;
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => real.getItem(k),
+      removeItem: (k: string) => real.removeItem(k),
+      setItem: () => {
+        throw new DOMException('full', 'QuotaExceededError');
+      },
+    });
+    expect(saveOwner('B')).toBe(false);
+    vi.unstubAllGlobals();
+    expect(isSignedOutDevice()).toBe(false);
+  });
 });
