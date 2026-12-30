@@ -374,7 +374,7 @@ describe('the words of a cut and its replacement', () => {
       { name: 'Skull Prophet', term: 'quality', value: 1, note: "6% of this page's decks" },
     ]);
     expect(text).toBe(
-      "Skull Prophet is in only 6% of this commander's decks. Grave Pact is in 41% of this commander's decks."
+      "Skull Prophet is in 6% of this commander's decks. Grave Pact is in 41% of this commander's decks."
     );
   });
 
@@ -386,14 +386,16 @@ describe('the words of a cut and its replacement', () => {
       { name: 'Animate Dead', term: 'roles', value: 0.3, note: 'roles: ramp 16 → 15 of target 12' },
     ]);
     expect(text).toBe(
-      "Cloud Key isn't played with this commander. Animate Dead is in 35% of this commander's decks and the swap moves the deck's ramp from 16 to 15 (aiming for 12)."
+      "Cloud Key isn't on this commander's EDHREC page. Animate Dead is in 35% of this commander's decks and the swap moves the deck's ramp from 16 to 15."
     );
   });
 
   it('falls back to the engine’s own label for the card that leaves', () => {
-    expect(cutSwapReason(cut('Swamp', 'Excess Ramp'), 'Swamp', 'Cultivate', [])).toMatch(
-      /^Swamp is more ramp than the deck needs\./
+    expect(cutSwapReason(cut('Bolt', 'Tapland'), 'Bolt', 'Cultivate', [])).toBe(
+      'Bolt enters tapped.'
     );
+    // A verdict about the deck, and no record of the card coming in: nothing to say.
+    expect(cutSwapReason(cut('Swamp', 'Excess Ramp'), 'Swamp', 'Cultivate', [])).toBe('');
   });
 
   it('leaves the play rate to the row when the card coming in has another reason', () => {
@@ -416,8 +418,21 @@ describe('the words of a cut and its replacement', () => {
     ]);
     // No "12% of decks" (the row shows it), and no list of feeders (the row has no room).
     expect(text).toBe(
-      "Ornithopter isn't played with this commander. Vito pays off the deck's lifegain theme."
+      "Ornithopter isn't on this commander's EDHREC page. Vito pays off the deck's lifegain theme."
     );
+  });
+
+  it('says a commander preference in words that read', () => {
+    const text = cutSwapReason(cut('Ornithopter'), 'Ornithopter', 'Vito', [
+      { name: 'Vito', term: 'quality', value: 1, note: 'plays 0.3 strength over its colors' },
+    ]);
+    expect(text).toContain('Vito is played more with this commander than in other decks');
+    // Beside a second reason the long clause goes.
+    const two = cutSwapReason(cut('Ornithopter'), 'Ornithopter', 'Vito', [
+      { name: 'Vito', term: 'quality', value: 1, note: 'plays 0.3 strength over its colors' },
+      { name: 'Vito', term: 'interaction', value: 1, note: 'answer #3: static (0.8)' },
+    ]);
+    expect(two).toBe('Vito adds a static-speed answer.');
   });
 
   it('does not call two incidental producers a theme', () => {
@@ -444,7 +459,7 @@ describe('the words of a cut and its replacement', () => {
       [{ name: 'Intruder Alarm', term: 'interaction', value: 1, note: 'answer #3: static (0.8)' }]
     );
     expect(text).toBe(
-      "Fyndhorn Elves isn't played with this commander. Intruder Alarm adds a static-speed answer."
+      "Fyndhorn Elves isn't on this commander's EDHREC page. Intruder Alarm adds a static-speed answer."
     );
   });
 
@@ -455,7 +470,7 @@ describe('the words of a cut and its replacement', () => {
       "Urza's Saga",
       []
     );
-    expect(basics).toMatch(/^The deck has more blue basics than it needs\./);
+    expect(basics).not.toMatch(/than it needs|better/);
     expect(
       cutSwapReason(
         cut('Spellbook', 'Off-package: not played with your key cards'),
@@ -463,7 +478,7 @@ describe('the words of a cut and its replacement', () => {
         'Cultivate',
         []
       )
-    ).toMatch(/^Spellbook isn't played alongside this deck's key cards\./);
+    ).toMatch(/^Spellbook isn't often played with this deck's other cards\./);
   });
 
   it('words each repaired rule', () => {

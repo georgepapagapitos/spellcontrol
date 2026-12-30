@@ -19,14 +19,8 @@ import { useCardThumb } from '@/lib/cards/card-thumbs';
 import { useOwnedPrintingImage } from '@/lib/cards/owned-printing';
 import { formatMoney } from '@/lib/collection/format-money';
 import { ManaCost } from '@/components/shared/ManaCost';
-import {
-  classifyInclusion,
-  inclusionColor,
-  inclusionInk,
-} from '@/lib/deck-analysis/inclusion-label';
+import { classifyInclusion, inclusionInk } from '@/lib/deck-analysis/inclusion-label';
 import { synergyPct } from '@/lib/coach/why-factors';
-import { scryfallArtCrop } from '@/lib/offline/slim-to-scryfall';
-import { MeterBar } from '../shared/MeterBar';
 
 /** Card art, or a placeholder while it resolves (thin EDHREC/synergy rows arrive
  *  name-only and resolve their CDN art lazily — never a bare img against the
@@ -83,10 +77,6 @@ export interface DeckCardRowProps {
     ariaLabel: string;
     onClick: () => void;
   };
-  /** Show the incoming card's art crop, wide, instead of the whole card
-   *  shrunk to a sliver. The Coach feed's table reads by art; the swap
-   *  panels keep the card. */
-  artThumb?: boolean;
   /**
    * "Not for this deck" (E580): adds a quiet ⋮ at the row's end whose one item
    * hides this suggestion for the open deck. The caller owns what that means
@@ -113,19 +103,15 @@ export function DeckCardRow({
   acting,
   peekName,
   secondaryAction,
-  artThumb,
   onDismiss,
 }: DeckCardRowProps): JSX.Element {
   const { name, reason, ownership, inclusion, synergy, roleLabel, deltaPrice, manaCost } = change;
   // The owned printing first, since that is what the preview opens on; then an
   // imageUrl already carried by the Change; otherwise resolve the card's CDN art
   // by name (cached + batched), never the rate-limited API host.
-  const thumbVersion = artThumb ? 'art_crop' : 'normal';
-  const owned = useOwnedPrintingImage(name, thumbVersion);
-  const resolved = useCardThumb(owned || change.imageUrl ? undefined : name, thumbVersion);
-  const thumb =
-    owned ??
-    (change.imageUrl ? (artThumb ? scryfallArtCrop(change.imageUrl) : change.imageUrl) : resolved);
+  const owned = useOwnedPrintingImage(name, 'normal');
+  const resolved = useCardThumb(owned || change.imageUrl ? undefined : name, 'normal');
+  const thumb = owned ?? change.imageUrl ?? resolved;
   const preview = onPreview ? () => onPreview(change) : undefined;
   const previewOut = onPreviewOut ? () => onPreviewOut(change) : undefined;
   const ActIcon = ACT_ICON[change.type];
@@ -139,7 +125,7 @@ export function DeckCardRow({
   const inThumb = (
     <button
       type="button"
-      className={`deck-card-row-art${artThumb ? ' deck-card-row-art--crop' : ''}`}
+      className="deck-card-row-art"
       data-peek-name={peekName}
       onClick={preview}
       disabled={!preview}
@@ -160,27 +146,14 @@ export function DeckCardRow({
   // with the feed's Off-meta count so the chip and the count never disagree.
   const inclusionInfo = classifyInclusion(inclusion);
   const synergyShown = typeof synergy === 'number' ? synergyPct(synergy) : 0;
-  // The meter under it only shows where the row is a table (the Coach feed),
-  // so a column of them scans as one scale.
   const inclusionNode =
     inclusionInfo.kind === 'pct' ? (
       <span className="deck-card-row-incl">
-        <span className="deck-card-row-incl-text">
-          In{' '}
-          <span
-            className="deck-card-row-incl-pct"
-            style={{ color: inclusionInk(inclusionInfo.pct) }}
-          >
-            {inclusionInfo.pct}%
-          </span>{' '}
-          of {commanderName ? `${commanderName} ` : ''}decks
-        </span>
-        <MeterBar
-          className="deck-card-row-incl-meter"
-          value={inclusionInfo.pct}
-          max={100}
-          color={inclusionColor(inclusionInfo.pct)}
-        />
+        In{' '}
+        <span className="deck-card-row-incl-pct" style={{ color: inclusionInk(inclusionInfo.pct) }}>
+          {inclusionInfo.pct}%
+        </span>{' '}
+        of {commanderName ? `${commanderName} ` : ''}decks
       </span>
     ) : isOffMetaChange(change) ? (
       <span className="deck-card-row-incl is-offmeta">Off-meta</span>

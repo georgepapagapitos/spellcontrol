@@ -901,10 +901,13 @@ describe('isOffMetaChange', () => {
     typeLine,
     inclusion,
   });
-  it('calls an unrated nonbasic off-meta and never a basic land', () => {
-    expect(isOffMetaChange(swap('Land'))).toBe(true);
+  it('calls a measured or page-absent card off-meta, never an unread one or a basic', () => {
+    // A stand-in or a land nobody looked up: unknown, not rare.
+    expect(isOffMetaChange(swap('Land'))).toBe(false);
+    expect(isOffMetaChange(swap('Land', 0))).toBe(true);
+    expect(isOffMetaChange({ ...swap('Land'), rare: true })).toBe(true);
     expect(isOffMetaChange(swap('Land', 40))).toBe(false);
-    expect(isOffMetaChange(swap('Basic Land — Island'))).toBe(false);
-    expect(isOffMetaChange(swap('Basic Snow Land — Forest'))).toBe(false);
+    expect(isOffMetaChange(swap('Basic Land — Island', 0))).toBe(false);
+    expect(isOffMetaChange(swap('Basic Snow Land — Forest', 0))).toBe(false);
   });
 });

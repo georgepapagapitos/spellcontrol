@@ -93,9 +93,7 @@ function makeProps(over: Partial<CoachFeedProps> = {}): CoachFeedProps {
 }
 
 const rowNames = (container: HTMLElement) =>
-  [...container.querySelectorAll('.coach-feed-rows > li .deck-card-row-name')].map(
-    (n) => n.textContent
-  );
+  [...container.querySelectorAll('.coach-row .coach-row-name')].map((n) => n.textContent);
 const skeleton = () => screen.queryByRole('status', { name: /Analyzing your deck/ });
 
 beforeEach(() => {
@@ -109,7 +107,7 @@ describe('the feed while the combos are checked', () => {
   it('holds the skeleton, then paints the rows once the combos land', () => {
     const { container, rerender } = render(<CoachFeed {...makeProps({ combosLoading: true })} />);
     expect(skeleton()).toBeTruthy();
-    expect(container.querySelector('.coach-feed-rows')).toBeNull();
+    expect(container.querySelector('.coach-row')).toBeNull();
 
     rerender(<CoachFeed {...makeProps({ combosLoading: false, oneAwayCombos: [heliod] })} />);
     expect(skeleton()).toBeNull();

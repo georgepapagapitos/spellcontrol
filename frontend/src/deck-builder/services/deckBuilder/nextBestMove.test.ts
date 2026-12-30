@@ -34,6 +34,14 @@ describe('buildNextBestMoves', () => {
     expect(moves[0].navigateTo).toBe('deck');
   });
 
+  // Counts only: no "target" and no verdict on which cards are weak.
+  it('states the deck size as a count', () => {
+    const detail = (cardCount: number) =>
+      buildNextBestMoves(base({ cardCount, deckTarget: 100 }))[0].detail;
+    expect(detail(103)).toBe('Your deck has 103 cards, 3 over the limit of 100.');
+    expect(detail(45)).toBe('Your deck has 45 cards, 55 short of 100.');
+  });
+
   it('flags under-target size as a tier-1 add move', () => {
     const moves = buildNextBestMoves(base({ cardCount: 97, deckTarget: 99 }));
     expect(moves[0].id).toBe('size-under');

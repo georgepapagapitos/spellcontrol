@@ -1,38 +1,10 @@
 import type { JSX } from 'react';
-import { ChevronRight } from 'lucide-react';
-import { InfoTip } from '@/components/overlays/InfoTip';
 import { Button } from '@/components/shared/Button';
 import type { BracketFitPlan } from '@/deck-builder/services/deckBuilder/bracketFit';
 import type { CutLane } from '@/lib/coach/coach-cut-swaps';
 import { DeckAnalysisSkeleton } from './DeckAnalysisSkeleton';
-import { FILTER_LABELS, type FilterId } from './coach-feed-filters';
-
-/** What each budget-swap confidence badge means (budget lane only). */
-export function BudgetConfidenceStrip(): JSX.Element {
-  return (
-    <div className="coach-feed-budget-strip">
-      <span className="coach-feed-budget-summary">
-        How close each cheaper pick is to the card it replaces:
-      </span>
-      <InfoTip
-        label="budget confidence"
-        text={
-          <ul className="info-tip-list">
-            <li>
-              <strong>Drop-in</strong>: near-identical, swap freely.
-            </li>
-            <li>
-              <strong>Sidegrade</strong>: a lateral trade, a bit less played.
-            </li>
-            <li>
-              <strong>Budget</strong>: a real downgrade for the savings.
-            </li>
-          </ul>
-        }
-      />
-    </div>
-  );
-}
+import { formatMoney } from '@/lib/collection/format-money';
+import { PRESETS } from './upgrade-plan-sheet-data';
 
 /** The bracket-fit lane's summary line (a plan that is not already aligned). */
 export function BracketFitStrip({ plan }: { plan: BracketFitPlan }): JSX.Element {
@@ -84,67 +56,25 @@ export function CutsLaneStatus({
     );
   }
   if (rows === 0 && lane.withheld > 0) {
-    return (
-      <p className="coach-feed-empty-filter">
-        Nothing to cut. No weak card here has a better one to take its place.
-      </p>
-    );
+    return <p className="coach-feed-empty-filter">No cut here has a replacement to suggest.</p>;
   }
   return null;
 }
 
-/** The one row that opens the upgrade plan (E458). */
-export function UpgradePlanEntry({ onOpen }: { onOpen: () => void }): JSX.Element {
+/** The upgrade plan's way in (E458). */
+export function PlanBox({ onOpen }: { onOpen: () => void }): JSX.Element {
+  const [first, second] = PRESETS.map((n) => formatMoney(n, { wholeDollars: true }));
   return (
-    <button type="button" className="upgrade-plan-entry" onClick={onOpen}>
-      <span className="upgrade-plan-entry-text">
-        <span className="upgrade-plan-entry-title">Upgrade plan</span>
-        <span className="upgrade-plan-entry-hint">
-          Spend a budget on the best swaps for this deck
-        </span>
-      </span>
-      <ChevronRight width={18} height={18} aria-hidden />
-    </button>
-  );
-}
-
-/** What a lane says when it has no rows: hidden by a toggle (with the way back), or just empty. */
-export function EmptyFilterNote({
-  filter,
-  kind,
-  hiddenByOwned,
-  onShowUnowned,
-  onShowAll,
-}: {
-  filter: FilterId;
-  kind: 'owned' | 'off-meta' | 'none';
-  hiddenByOwned: number;
-  onShowUnowned: () => void;
-  onShowAll: () => void;
-}): JSX.Element {
-  const lane = filter === 'all' ? '' : FILTER_LABELS[filter] + ' ';
-  if (kind === 'owned') {
-    return (
-      <div className="coach-feed-empty-filter coach-feed-empty-owned">
+    <section className="coach-plan" aria-labelledby="coach-plan-title">
+      <div>
+        <h2 id="coach-plan-title" className="coach-plan-title">
+          Have a budget?
+        </h2>
         <p>
-          {hiddenByOwned === 1 ? 'The only' : `All ${hiddenByOwned}`} {lane}
-          suggestion{hiddenByOwned === 1 ? ' is a card' : 's are cards'} you don't own yet.
+          See which swaps fit {first}, {second} or any amount.
         </p>
-        <Button variant="link" onClick={onShowUnowned}>
-          Show unowned too
-        </Button>
       </div>
-    );
-  }
-  if (kind === 'off-meta') {
-    return (
-      <div className="coach-feed-empty-filter coach-feed-empty-owned">
-        <p>No off-meta {lane}picks right now. This lane's suggestions are all played staples.</p>
-        <Button variant="link" onClick={onShowAll}>
-          Show all suggestions
-        </Button>
-      </div>
-    );
-  }
-  return <p className="coach-feed-empty-filter">No {lane}suggestions right now.</p>;
+      <Button onClick={onOpen}>Plan upgrades</Button>
+    </section>
+  );
 }

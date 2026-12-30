@@ -1,129 +1,167 @@
-/* CoachFeed — unified Coach-tab suggestion feed. Filterable, ranked list of
-   every prescriptive change (fill-gaps, upgrades, budget swaps, bracket-fit,
-   combos). Rows render via the shared DeckCardRow.
-   Theme vars + --text-* scale only; see STYLE_GUIDE.md. */
+/* CoachFeed — the Coach tab: the fact-based move, "Cards to try", "Better
+   lands", "Cards you could cut", the upgrade plan and the folds. Rows are
+   CoachRow (CoachRow.css). Theme vars + --text-* scale only. */
 
 .coach-feed {
-  /* Full-width bento panel (like .power-hero / .deck-identity-card): the Tune
-     bento's 2-col template uses explicit tracks, so an unspanned lone child
-     sat in column 1 at HALF width with a dead second column on tablet/desktop. */
+  /* Full-width bento panel: the Tune bento's 2-col template uses explicit
+     tracks, so an unspanned lone child sat in column 1 at half width. */
   grid-column: 1 / -1;
-  /* Query container for the feed's own width — the NextBestMove row layout
-     adapts to the feed's box (@container in NextBestMove.css), not the
-     viewport, so a narrow feed stacks its CTA wherever it happens to render. */
+  /* Query container for the feed's own width: rows go two-up when wide and
+     stack their button when narrow, wherever the feed renders. */
   container: coach-feed / inline-size;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  /* Grid/flex child safety — never let a long card name blow the column out. */
+  gap: var(--space-5);
+  width: 100%;
   min-width: 0;
 }
 
-/* Panel chrome for the suggestions zone (chips + strips + rows + empty
-   states) — the shared .deck-stats-panel surface carries background/border/
-   padding; this only restores the internal column rhythm .coach-feed used to
-   provide when the zone was bare. */
-.coach-feed-panel {
+.coach-section {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: var(--space-2);
+  min-width: 0;
+  scroll-margin-top: var(--space-5);
 }
 
-/* ── Header (filter chips row + apply-all) ──────────────────────────────── */
-
-.coach-feed-header {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+/* "Show N more" starts where the text above it does. */
+.coach-section > .btn-link,
+.coach-folds .btn-link {
+  align-self: flex-start;
 }
 
-/* Filter chip row — wraps; never clips on narrow viewports. */
-.coach-feed-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
-}
-
-/* Toggle chips: shape/size/resting/pressed/floor come from the shared
-   `.filter-chip` (styles/search-controls.css) — this file only adds the
-   owned-empty dashed sub-state and the count badge's own colors. */
-
-/* Lane has matches, but "Owned only" hid them all — dimmed + dashed border to
-   read as "available, just not in your collection"; clicking lands on the
-   context-aware empty state. Keep the pressed fill at full strength. */
-.coach-feed-filter-chip--owned-empty:not([aria-pressed='true']) {
-  border-style: dashed;
-  opacity: 0.6;
-}
-
-/* Count badge inside chip — muted, tabular so digits don't shift the row. */
-.coach-feed-chip-count {
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
-}
-
-.filter-chip[aria-pressed='true'] .coach-feed-chip-count {
-  color: var(--on-accent);
-}
-
-/* E260 "Lean into": the free lever. Chips reuse `.filter-chip`; the hint line
-   says it costs nothing (or what the chosen theme did). */
-.coach-feed-lean {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.coach-feed-lean-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
-}
-
-.coach-feed-lean-label {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.coach-feed-lean-hint {
-  margin: 0;
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-}
-
-/* "Owned only" checkbox label — compact, touch-friendly. */
-.coach-feed-owned-toggle {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  cursor: pointer;
-  user-select: none;
-  color: var(--text-primary);
+.coach-section > .btn-link,
+.coach-folds .btn-link,
+.coach-feed-note .btn-link {
+  padding-inline: 0;
 }
 
 @media (pointer: coarse) {
-  .coach-feed-owned-toggle {
-    min-height: 36px;
+  .coach-section > .btn-link,
+  .coach-folds .btn-link,
+  .coach-feed-note .btn-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 }
 
-/* ── Bracket strip ──────────────────────────────────────────────────────── */
+.coach-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
 
-/* Slim contextual header for the bracket-fit filter state (direction ≠ aligned). */
+.coach-section-title,
+.coach-plan-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+/* "Only cards I own": the settings switch, sized to its words beside a title. */
+.coach-owned .switch-row {
+  width: auto;
+  min-height: 44px;
+  border: 0;
+  padding-block: 0;
+  gap: var(--space-2);
+}
+
+.coach-owned .switch-row-label {
+  font-size: var(--text-sm);
+  text-wrap: balance;
+}
+
+.coach-feed-note,
+.coach-feed-collection-strip,
+.coach-feed-empty-filter {
+  margin: var(--space-1) 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.coach-feed-note p {
+  margin: 0 0 var(--space-1);
+}
+
+.coach-plan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--surface);
+  border: 0.5px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.coach-plan p {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.coach-folds {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Each fold wraps one Disclosure, which would otherwise close itself too. */
+.coach-fold > .disclosure:last-of-type {
+  border-bottom: 0;
+}
+
+.coach-fold {
+  scroll-margin-top: var(--space-5);
+}
+
+/* A fold reads as a line of the page: its name, then how many, wrapping
+   rather than clipping at large text. */
+.coach-fold > .disclosure > .disclosure-toggle > .disclosure-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.coach-fold > .disclosure > .disclosure-toggle > .disclosure-summary {
+  display: block;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.coach-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block: var(--space-1);
+}
+
+.coach-bulk-list {
+  width: 100%;
+  margin: 0;
+  padding-inline-start: var(--space-5);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+/* The bracket fold's summary of the plan. */
 .coach-feed-bracket-strip {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
-  background: var(--surface-raised);
-  border-radius: var(--radius);
-  margin-bottom: var(--space-3);
+  padding: var(--space-2) 0;
   font-size: var(--text-sm);
   color: var(--text-secondary);
 }
@@ -137,48 +175,6 @@
   font-size: var(--text-xs);
   color: var(--text-muted);
   line-height: 1.4;
-}
-
-/* Budget confidence legend — short summary line + an InfoTip with the tiers. */
-.coach-feed-budget-strip {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  background: var(--surface-raised);
-  border-radius: var(--radius);
-  margin-bottom: var(--space-3);
-  font-size: var(--text-sm);
-  color: var(--text-secondary);
-}
-
-.coach-feed-budget-summary {
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-/* Stand-ins lane — explains the substitution lane (owned cards covering missing staples). */
-.coach-feed-collection-strip {
-  padding: var(--space-2) var(--space-3);
-  background: var(--surface-raised);
-  border-radius: var(--radius);
-  margin-bottom: var(--space-3);
-  font-size: var(--text-sm);
-  color: var(--text-secondary);
-}
-
-/* Aligned confirmation — a single VerdictBadge chip, min 44px touch target. */
-.coach-feed-bracket-aligned {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  padding: var(--space-1) 0;
-}
-
-@media (pointer: coarse) {
-  .coach-feed-bracket-aligned {
-    min-height: 48px;
-  }
 }
 
 /* ── Row-leave animation ────────────────────────────────────────────────── */
@@ -212,230 +208,7 @@
   }
 }
 
-/* ── Row list ───────────────────────────────────────────────────────────── */
-
-/* ── Suggestion rows as a table (E415) ──────────────────────────────────
-   Hairline rows, not bordered cards inside the panel (§ Surfaces: one
-   frame). From a 48rem feed each row is a grid: art | name + chips | why |
-   played in (the tinted % over a meter, one scale down the column) |
-   actions. The row body steps aside (`display: contents`) so its three parts
-   land in their own columns. Narrower, the row keeps its stacked anatomy:
-   art, then name, the inclusion line and the reason, with the actions right. */
-.coach-feed-rows > li > .deck-card-row {
-  padding: var(--space-3) 0;
-  background: none;
-  border: 0;
-  border-bottom: 0.5px solid var(--border);
-  border-radius: 0;
-}
-
-.coach-feed-rows > li:last-child > .deck-card-row {
-  border-bottom: 0;
-}
-
-.coach-feed-rows-head {
-  display: none;
-}
-
-/* A narrow feed gives the body the row's full width and puts the actions on
-   their own line at the right: beside a 140px pair of buttons the name, its
-   chips and the played-in line each broke onto two lines. */
-@container coach-feed (max-width: 30rem) {
-  .coach-feed-rows > li > .deck-card-row {
-    flex-wrap: wrap;
-    row-gap: var(--space-2);
-  }
-
-  .coach-feed-rows > li > .deck-card-row > .deck-card-row-body {
-    flex-basis: calc(100% - var(--coach-art-col) - 0.6rem);
-  }
-
-  /* The first action after the body starts the right-aligned pair. */
-  .coach-feed-rows > li > .deck-card-row > .deck-card-row-body + button {
-    margin-left: auto;
-  }
-}
-
-/* The art column fits a swap's out -> in pair when the list has one, so every
-   row's name still starts at one line down the table. */
-.coach-feed-panel {
-  --coach-art-col: 52px;
-}
-
-.coach-feed-panel:has(.deck-card-row-swap-art) {
-  --coach-art-col: 7rem;
-}
-
-@container coach-feed (min-width: 48rem) {
-  .coach-feed-rows-head,
-  .coach-feed-rows > li > .deck-card-row {
-    display: grid;
-    /* Every row is its own grid, so an `auto` action track sized to its own
-       row: a Move in row with no Fit & cut gave the two fr tracks 24px more
-       and its reason started right of every other row's. The action tracks
-       take a floor that fits their labels (Fit & cut, Add, Move in), so an
-       empty cell keeps its track and the columns hold down the list. */
-    grid-template-columns:
-      var(--coach-art-col) minmax(0, 1.2fr) minmax(0, 1fr)
-      9.5rem minmax(5rem, auto) minmax(5.5rem, auto) auto;
-    column-gap: var(--space-4);
-    align-items: center;
-  }
-
-  .coach-feed-rows-head {
-    padding-bottom: var(--space-2);
-    border-bottom: 0.5px solid var(--border);
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-    font-weight: 600;
-  }
-
-  .coach-feed-rows-head > :first-child {
-    grid-column: 2;
-  }
-
-  /* The art fills its column and centers on the row. The base thumb's 52px
-     width and top alignment suit the stacked row; here they left a plain
-     thumb pinned to the top-left of a 7rem column whenever the list held a
-     swap pair. */
-  .coach-feed-rows > li > .deck-card-row > .deck-card-row-art--crop {
-    width: auto;
-    justify-self: stretch;
-    align-self: center;
-  }
-
-  .coach-feed-rows > li > .deck-card-row > .deck-card-row-body {
-    display: contents;
-  }
-
-  .coach-feed-rows > li > .deck-card-row .deck-card-row-title {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .coach-feed-rows > li > .deck-card-row .deck-card-row-why {
-    grid-column: 3;
-    grid-row: 1;
-  }
-
-  .coach-feed-rows > li > .deck-card-row .deck-card-row-meta {
-    grid-column: 4;
-    grid-row: 1;
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--space-1);
-  }
-
-  .coach-feed-rows > li > .deck-card-row .deck-card-row-incl {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-  }
-
-  .coach-feed-rows > li > .deck-card-row .deck-card-row-incl-meter {
-    display: block;
-  }
-
-  .coach-feed-rows > li > .deck-card-row > .deck-card-row-secondary-act {
-    grid-column: 5;
-    grid-row: 1;
-    justify-self: end;
-  }
-
-  .coach-feed-rows > li > .deck-card-row > .deck-card-row-act {
-    grid-column: 6;
-    grid-row: 1;
-    justify-self: end;
-  }
-
-  /* The "Not for this deck" ⋮ closes the row (E580). */
-  .coach-feed-rows > li > .deck-card-row > .suggestion-menu {
-    grid-column: 7;
-    grid-row: 1;
-  }
-}
-
-/* "Show all N suggestions" — the feed's progressive-disclosure expander.
-   Full-width quiet button so it reads as the list's own boundary, not another
-   suggestion row. Chevron flips when open; same disclosure vocabulary as the
-   Why/browse toggles (sentence case, focus ring, 44px coarse target). */
-.coach-feed-show-all {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1-5);
-  width: 100%;
-  padding: var(--space-2);
-  border: 0.5px solid var(--border);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    color var(--motion-fast) ease,
-    border-color var(--motion-fast) ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .coach-feed-show-all:hover {
-    color: var(--accent);
-    border-color: var(--accent);
-  }
-}
-
-.coach-feed-show-all:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-@media (pointer: coarse) {
-  .coach-feed-show-all {
-    min-height: 44px;
-  }
-}
-
-.coach-feed-show-all > svg {
-  transition: transform var(--motion-fast) ease;
-}
-
-.coach-feed-show-all[aria-expanded='true'] > svg {
-  transform: rotate(180deg);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .coach-feed-show-all > svg {
-    transition: none;
-  }
-}
-
-/* ── Empty states ───────────────────────────────────────────────────────── */
-
-/* Filter empty: when a chip filter returns nothing but allChanges is non-empty. */
-.coach-feed-empty-filter {
-  margin: var(--space-1) 0;
-  font-size: var(--text-sm);
-  color: var(--text-secondary);
-  padding: var(--space-3) 0;
-}
-
-/* "Owned only" hid every match in the active lane — explain + offer to relax,
-   so the filter never dead-ends (faceted-search no-results guidance). */
-.coach-feed-empty-owned {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
-}
-
-.coach-feed-empty-owned p {
-  margin: 0;
-}
-
-/* Tuned-deck empty: no suggestions at all for this deck. Scoped under
-   .coach-feed — the bare .empty-state family is the GLOBAL page-level pattern
-   (global.css); redefining it unscoped would restyle every page's empty state. */
+/* Tuned-deck empty state, scoped so it never restyles the global family. */
 .coach-feed .empty-state {
   padding: var(--space-3) 0;
 }
@@ -452,161 +225,4 @@
   font-size: var(--text-xs);
   color: var(--text-muted);
   line-height: 1.4;
-}
-
-/* ── EDHREC browser section ─────────────────────────────────────────────── */
-
-/* Ported from the deleted ImproveLane.css `.improve-lane-section` family —
-   same visual treatment, now owned here. Sits between the filter header and
-   the feed rows, so it's bracketed by hairlines to read as its own band. */
-.coach-feed-browser-section {
-  border-top: 0.5px solid var(--border);
-  border-bottom: 0.5px solid var(--border);
-  padding: var(--space-2) 0;
-}
-
-.coach-feed-browser-section > summary {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  cursor: pointer;
-  list-style: none;
-  font-family: var(--font-serif);
-  font-size: var(--text-xs);
-  font-weight: 700;
-  color: var(--text-secondary);
-}
-
-/* Every other disclosure header in the app (Combos/Test hand/Stats headers)
-   guarantees 44px on coarse pointers — this one was missed. */
-@media (pointer: coarse) {
-  .coach-feed-browser-section > summary {
-    min-height: 44px;
-  }
-}
-
-.coach-feed-browser-section > summary::-webkit-details-marker {
-  display: none;
-}
-
-/* Chevron rotates when the section is open. */
-.coach-feed-browser-section > summary > svg {
-  transition: transform var(--motion-fast) ease;
-  color: var(--text-muted);
-}
-
-.coach-feed-browser-section[open] > summary > svg {
-  transform: rotate(180deg);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .coach-feed-browser-section > summary:hover > svg {
-    color: var(--accent);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .coach-feed-browser-section > summary > svg {
-    transition: none;
-  }
-}
-
-.coach-feed-browser {
-  margin-top: var(--space-2);
-}
-
-/* a11y (UX-cohesion sweep): keyboard focus-visible rings — parity with :hover. */
-.coach-feed-browser-section > summary:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-/* E458: the one row that opens the upgrade plan. A navigating strip (STYLE_GUIDE
-   § Index-page insight strips): one line, never a panel above the feed. */
-.upgrade-plan-entry {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  width: 100%;
-  min-height: 48px;
-  margin-bottom: var(--space-3);
-  padding: var(--space-2) var(--space-4);
-  font: inherit;
-  text-align: left;
-  color: var(--text-primary);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  cursor: pointer;
-}
-
-.upgrade-plan-entry > svg {
-  flex-shrink: 0;
-  margin-left: auto;
-  color: var(--text-muted);
-}
-
-.upgrade-plan-entry-text {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: var(--space-2);
-  min-width: 0;
-}
-
-.upgrade-plan-entry-title {
-  font-weight: 600;
-}
-
-.upgrade-plan-entry-hint {
-  color: var(--text-secondary);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .upgrade-plan-entry:hover {
-    border-color: var(--accent);
-  }
-}
-
-.upgrade-plan-entry:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-/* Best buys under the Cuts lane (E1038 4.2). */
-.coach-feed-buys {
-  margin-top: var(--space-4);
-}
-
-.coach-feed-buys-title {
-  margin: 0 0 var(--space-1);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.coach-feed-buys-note {
-  margin: var(--space-1) 0;
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
-  line-height: 1.4;
-}
-
-.coach-feed-buys-basis {
-  margin: 0;
-  padding: var(--space-1) 0 var(--space-3);
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
-}
-
-/* The price line belongs to its row: the divider sits under the line, not above it. */
-.coach-feed-buys-list > li > .deck-card-row {
-  border-bottom: 0;
-}
-
-.coach-feed-buys-list > li {
-  border-bottom: 0.5px solid var(--border);
-}
-
-.coach-feed-buys-list > li:last-child {
-  border-bottom: 0;
 }
