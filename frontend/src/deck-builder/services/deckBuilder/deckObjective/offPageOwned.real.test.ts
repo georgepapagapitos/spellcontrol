@@ -97,14 +97,22 @@ describe(
     // final-deck re-read (optimizeDeck's swaps), not the step that chose it. The
     // cut card is resolved from the deck as it stood at that swap, so a swap
     // that cuts a card an earlier swap seated still finds it.
+    const run = (names: string[], c: ReturnType<typeof ctx>, bestOf?: number) =>
+      optimizeDeck(
+        deck,
+        FIX.candidates.filter((x) => names.includes(x.name)),
+        c,
+        {
+          locks: FIX.locks,
+          offPageOwned: offPage,
+          trust: { roleCeilings: FIX.roleCeilings },
+          ...(bestOf ? { bestOf } : {}),
+        }
+      );
     const search = (names: string[]) => {
       const c = ctx();
       const cands = FIX.candidates.filter((x) => names.includes(x.name));
-      const r = optimizeDeck(deck, cands, c, {
-        locks: FIX.locks,
-        offPageOwned: offPage,
-        trust: { roleCeilings: FIX.roleCeilings },
-      });
+      const r = run(names, c);
       let cards = [...deck.cards];
       return r.swaps.map((s) => {
         const out = cards.find((x) => x.name === s.out[0]);
@@ -122,15 +130,10 @@ describe(
         };
       });
     };
-    // Tests 2 and 3 read the same search; run it once.
+    const FOUR = [EMRY, 'Tezzeret, Cruel Captain', "Sojourner's Companion", 'Defend the Rider'];
+    // Tests 2 and 4 read the same search; run it once.
     let four: ReturnType<typeof search> | undefined;
-    const fourSwaps = () =>
-      (four ??= search([
-        EMRY,
-        'Tezzeret, Cruel Captain',
-        "Sojourner's Companion",
-        'Defend the Rider',
-      ]));
+    const fourSwaps = () => (four ??= search(FOUR));
 
     it('is not seated below MIN_GAIN of its own', () => {
       const swaps = fourSwaps();
@@ -147,13 +150,42 @@ describe(
     // the nonbo relief of the cut. The live build kept Emry out only because
     // another card took that slot first. Whoever judges the incoming card
     // against the best replacement for the same cut flips this expectation.
+    // Emry alone: beside Defend the Rider the default search now gives Defend
+    // the Rider Turtles in Time, its better cut (the next test, E1139).
     it("is seated on the cut card's faults: Emry for Turtles in Time (known ceiling)", () => {
-      const emry = fourSwaps().find((s) => s.in === EMRY);
+      const emry = search([EMRY]).find((s) => s.in === EMRY);
       expect(emry?.out).toBe('Turtles in Time');
       expect(emry!.outOnPage).toBe(false);
       expect(emry!.own).toBeGreaterThanOrEqual(MIN_GAIN);
       // Most of that "own" gain is relief from cutting the wipe.
       expect(emry!.nonbo).toBeGreaterThan(MIN_GAIN);
+    });
+
+    // E1139: of Defend the Rider for Glyph of Reincarnation (+1.24, first by the
+    // fast estimate) and for Turtles in Time (+1.36), the step takes the better.
+    it('gives Defend the Rider its better cut, which leaves Emry no seat', () => {
+      const swaps = fourSwaps();
+      expect(swaps.map((s) => [s.in, s.out])).toEqual([['Defend the Rider', 'Turtles in Time']]);
+    });
+
+    // Recorded from origin/main 4c5ad3bd8 (before bestOf existed): the same
+    // search run in a worktree detached there, one fixture per process.
+    it('with bestOf 1 is the first-improvement search exactly, counters included', () => {
+      const r = run(FOUR, ctx(), 1);
+      expect(r.swaps.map((s) => [s.in, s.out, s.delta.toFixed(6)])).toEqual([
+        [['Defend the Rider'], ['Glyph of Reincarnation'], '1.237699'],
+        [[EMRY], ['Turtles in Time'], '1.228305'],
+      ]);
+      expect(r.refusals).toEqual({
+        'role cap': 85,
+        'Game Changer': 4,
+        protection: 3,
+        staple: 2,
+        'combo piece': 4,
+      });
+      expect(r.evaluations).toEqual({ fast: 257, full: 22 });
+      expect(r.stoppedBy).toBe('local-optimum');
+      expect(r.score.total.toFixed(6)).toBe('31.769758');
     });
 
     it('is seated past MIN_GAIN of its own though short of the page bar', () => {
