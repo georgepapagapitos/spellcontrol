@@ -13,12 +13,12 @@ import {
 // readings only apply to data that has no number.
 const REAL: Record<string, [number, string[]]> = {
   '2144-3729': [1, ['Myrkul, Lord of Bones', 'Ondu Spiritdancer']],
-  '2167-5531-5702': [1, ['Lumra, Bellow of the Woods', 'Springheart Nantuko', 'Squandered Resources']],
-  '1999-3363': [3, ['The One Ring', 'Master Transmuter']],
-  '1084-4279-7192': [
-    3,
-    ['Yawgmoth, Thran Physician', 'Grave Venerations', 'Flourishing Defenses'],
+  '2167-5531-5702': [
+    1,
+    ['Lumra, Bellow of the Woods', 'Springheart Nantuko', 'Squandered Resources'],
   ],
+  '1999-3363': [3, ['The One Ring', 'Master Transmuter']],
+  '1084-4279-7192': [3, ['Yawgmoth, Thran Physician', 'Grave Venerations', 'Flourishing Defenses']],
   '3373-4624': [4, ['Astarion, the Decadent', 'Revival // Revenge']],
   '4011-4377-4935': [4, ['Walk the Aeons', 'Azusa, Lost but Seeking', 'Conduit of Worlds']],
   '5342-7450': [5, ['Pox Plague', 'Bloodletter of Aclazotz']],

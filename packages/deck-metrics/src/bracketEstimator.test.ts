@@ -642,13 +642,13 @@ describe('estimateBracket — hard floors', () => {
   it('lock pieces raise nothing, however many', () => {
     const r = estimateBracket(
       [
-      'Winter Orb',
-      'Static Orb',
-      'Sphere of Resistance',
-      'Thorn of Amethyst',
-      'Smokestack',
-      'Tangle Wire',
-    ],
+        'Winter Orb',
+        'Static Orb',
+        'Sphere of Resistance',
+        'Thorn of Amethyst',
+        'Smokestack',
+        'Tangle Wire',
+      ],
       undefined,
       3.5,
       undefined,
