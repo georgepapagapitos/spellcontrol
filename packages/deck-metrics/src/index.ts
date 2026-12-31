@@ -691,7 +691,7 @@ export function estimateBracket(
       bracket: 4,
       reason: `${twoCard.length === 1 ? 'A two-card combo' : `${twoCard.length} two-card combos`}: not for Brackets 1 to 3`,
       detail:
-        "Brackets 1 to 3 allow no two-card combos you built for. The estimate can't tell intent, so it counts each one that wins or goes infinite, unless Commander Spellbook had rated that pair low power.",
+        "Brackets 1 to 3 allow no two-card combos you built for. The estimate can't tell intent, so it counts each one that wins or goes infinite. The exception is a pair Commander Spellbook had rated low power and still leaves open to Brackets 1 and 2.",
       comboCards: [...new Set(twoCard.flatMap((c) => c.cards))],
     });
   }

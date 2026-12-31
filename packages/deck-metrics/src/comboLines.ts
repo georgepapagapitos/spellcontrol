@@ -37,9 +37,9 @@ export function isSureTwoCardCombo(
  * up, and at least 4 for a sure two-card combo. Nothing else raises it.
  *
  * One exception to the two-card rule: a pair Spellbook had tagged Exhibition or
- * Core before 8.1 (the ingest keeps that tag) is one a person rated fine at
- * Brackets 1 and 2, so only Spellbook's number floors it. A pair with no tag,
- * such as one added since, has no such rating.
+ * Core before 8.1 (the ingest keeps that tag) and still numbers 1 or 2 sets no
+ * floor. A person rated it fine at Brackets 1 and 2, and nothing since says
+ * otherwise. A pair with no tag, such as one added since, has no such rating.
  */
 export function numberedComboFloor(
   combo: Pick<
@@ -49,8 +49,8 @@ export function numberedComboFloor(
 ): number {
   const n = combo.spellbookBracket ?? 0;
   const floor = n >= LOWEST_NUMBERED_FLOOR ? n : 0;
-  const twoCard = isSureTwoCardCombo(combo) && !LOW_POWER_COMBO_TAGS.has(combo.bracketTag ?? '');
-  return twoCard ? Math.max(floor, 4) : floor;
+  const exempt = floor === 0 && LOW_POWER_COMBO_TAGS.has(combo.bracketTag ?? '');
+  return isSureTwoCardCombo(combo) && !exempt ? Math.max(floor, 4) : floor;
 }
 
 /** The brackets a floor at `bracket` (2 to 5) rules out, in words. */

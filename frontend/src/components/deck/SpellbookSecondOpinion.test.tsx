@@ -47,7 +47,9 @@ describe('SpellbookSecondOpinion', () => {
     render(<SpellbookSecondOpinion request={request} />);
     expect(screen.getByText('Asking Commander Spellbook…')).toBeTruthy();
     await screen.findByText('Brackets 1 to 3');
-    expect(line()).toBe('Commander Spellbook rules this list out of Brackets 1 to 3.');
+    expect(line()).toBe(
+      'Going by the cards it recognized, Commander Spellbook rules this list out of Brackets 1 to 3.'
+    );
     const link = screen.getByRole('link', { name: /Commander Spellbook/ });
     expect(link.getAttribute('href')).toBe('https://commanderspellbook.com/');
     expect(link.getAttribute('rel')).toContain('noopener');
@@ -57,12 +59,13 @@ describe('SpellbookSecondOpinion', () => {
   });
 
   it.each([
-    [1, 'no bracket'],
-    [null, 'every bracket'],
+    [1, 'allows every bracket'],
+    [null, 'rules this list out of every bracket'],
   ])('says %s as "%s"', async (bracket, words) => {
     fetchMock.mockImplementation(() => reply({ bracket }));
     render(<SpellbookSecondOpinion request={request} />);
-    await screen.findByText(words);
+    await screen.findByText('every bracket');
+    expect(line()).toBe(`Going by the cards it recognized, Commander Spellbook ${words}.`);
   });
 
   it('says when Spellbook has no answer and retries on request', async () => {

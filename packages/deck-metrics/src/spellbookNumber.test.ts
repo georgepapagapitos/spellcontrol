@@ -90,14 +90,17 @@ describe("combos with Spellbook's number", () => {
   });
 
   // The tag the ingest carries over from before 8.1.
-  it.each(['E', 'C'])('a two-card pair once tagged %s is left to Spellbook', (bracketTag) => {
-    const low = (spellbookBracket: number) =>
-      estimate([combo('2144-3729', { bracketTag, spellbookBracket })]).hardFloors;
-    expect(low(1)).toEqual([]);
-    expect(low(2)).toEqual([]);
-    expect(low(3).map((f) => f.bracket)).toEqual([3]);
-    expect(low(4).map((f) => f.bracket)).toEqual([4]);
-  });
+  it.each(['E', 'C'])(
+    'a two-card pair once tagged %s and numbered 1 or 2 sets no floor',
+    (bracketTag) => {
+      const low = (spellbookBracket: number) =>
+        estimate([combo('2144-3729', { bracketTag, spellbookBracket })]).hardFloors;
+      expect(low(1)).toEqual([]);
+      expect(low(2)).toEqual([]);
+      expect(low(3).map((f) => f.bracket)).toEqual([4]);
+      expect(low(4).map((f) => f.bracket)).toEqual([4]);
+    }
+  );
 
   it('a two-card pair with any other old tag still floors at 4', () => {
     expect(estimate([combo('2144-3729', { bracketTag: 'S' })]).bracket).toBe(4);

@@ -314,9 +314,11 @@ function buildSignature(
   mainboardTarget?: number
 ): string {
   const cardNames = deck.cards.map((c) => c.card.name).sort();
+  // Each combo with what rates it: an ingest can re-rate the same combos, and
+  // ids alone kept every saved estimate at its old bracket.
   const comboIds = comboData
     ? comboData.inDeck
-        .map((m) => m.combo.id)
+        .map(({ combo: c }) => `${c.id}:${c.spellbookBracket ?? ''}:${c.bracketTag ?? ''}`)
         .sort()
         .join(',')
     : COMBOS_UNCHECKED;

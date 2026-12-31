@@ -4,6 +4,7 @@ import { createGzip } from 'node:zlib';
 import { asc, desc } from 'drizzle-orm';
 import { getDb } from '../db';
 import { combos, comboCards } from '../db/schema';
+import { lastSuccessfulIngestAt } from '../combos/ingest';
 import type { OfflineCombo, OfflineComboCard } from './types';
 
 const REBUILD_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6h — combos refresh nightly via ingest
@@ -64,6 +65,7 @@ function* ndjsonParts(lines: string[]): Iterable<string> {
 let current: CombosPayload | null = null;
 let inflight: Promise<CombosPayload> | null = null;
 let lastBuiltAt = 0;
+let builtFromIngest: number | null = null;
 
 async function buildPayload(): Promise<CombosPayload> {
   const db = getDb();
@@ -139,12 +141,18 @@ async function buildPayload(): Promise<CombosPayload> {
  */
 export async function getCombosBulk(): Promise<CombosPayload> {
   const now = Date.now();
-  if (current && now - lastBuiltAt < REBUILD_INTERVAL_MS) return current;
+  // An ingest makes the payload stale at once: the scheduled workflow runs it
+  // in another process, and a device would keep the old ratings for hours.
+  const ingest = await lastSuccessfulIngestAt();
+  if (current && ingest === builtFromIngest && now - lastBuiltAt < REBUILD_INTERVAL_MS) {
+    return current;
+  }
   if (!inflight) {
     inflight = buildPayload()
       .then((p) => {
         current = p;
         lastBuiltAt = Date.now();
+        builtFromIngest = ingest;
         return p;
       })
       .finally(() => {
@@ -158,4 +166,5 @@ export function __resetCombosBulkForTesting(): void {
   current = null;
   inflight = null;
   lastBuiltAt = 0;
+  builtFromIngest = null;
 }

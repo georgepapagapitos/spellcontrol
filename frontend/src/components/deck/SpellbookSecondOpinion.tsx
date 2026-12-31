@@ -19,10 +19,10 @@ type State =
 /** Edits land in bursts; wait for the list to settle before asking. */
 const SETTLE_MS = 800;
 
-/** The brackets their answer leaves the list out of, in words. */
-function ruledOut(bracket: number | null): string {
-  if (bracket === null) return 'every bracket';
-  return bracket === 1 ? 'no bracket' : bracketsBelow(bracket);
+/** What their answer says, in words: the start of the claim and its brackets. */
+function verdict(bracket: number | null): [string, string] {
+  if (bracket === 1) return ['allows', 'every bracket'];
+  return ['rules this list out of', bracket === null ? 'every bracket' : bracketsBelow(bracket)];
 }
 
 /**
@@ -76,8 +76,9 @@ export function SpellbookSecondOpinion({ request }: { request: SpellbookRequest 
         )}
         {state.status === 'ready' && (
           <>
-            Commander Spellbook rules this list out of{' '}
-            <strong className="spellbook-opinion-verdict">{ruledOut(state.bracket)}</strong>.
+            {/* Their answer no longer says which cards it matched. */}
+            Going by the cards it recognized, Commander Spellbook {verdict(state.bracket)[0]}{' '}
+            <strong className="spellbook-opinion-verdict">{verdict(state.bracket)[1]}</strong>.
           </>
         )}
         {state.status === 'unavailable' && (

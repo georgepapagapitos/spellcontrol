@@ -474,6 +474,25 @@ describe('ingestCombos (db)', () => {
     expect(await tags()).toEqual({ [n1two.id]: 'R', [n3.id]: 'E' });
   });
 
+  // A dataset that already took the tagless feed has nothing to carry: the ids
+  // here are real pairs from low-power-seed.json.
+  it('falls back to the seed of old low-power ratings, under a live tag', async () => {
+    const [toothAndClaw, mechanized] = ['1245-3129', '2047-6465'].map((id) => ({
+      ...variants81.n1two,
+      id,
+    }));
+    const tags = async () => {
+      const r = await pool.query('SELECT bracket_tag FROM combos ORDER BY id');
+      return r.rows.map((x) => x.bracket_tag);
+    };
+    await ingestCombos([toothAndClaw, mechanized]);
+    expect(await tags()).toEqual(['E', 'C']);
+
+    await ingestCombos([{ ...toothAndClaw, bracket: null, bracketTag: 'S' }, mechanized]);
+    await ingestCombos([toothAndClaw, mechanized]);
+    expect(await tags()).toEqual(['S', 'C']);
+  });
+
   it('refuses a feed with neither a number nor a tag and keeps the current dataset', async () => {
     const card = (name: string, oracleId: string) => ({ card: { name, oracleId } });
     await ingestCombos([variants81.n3]);

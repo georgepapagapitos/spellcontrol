@@ -55,7 +55,7 @@ const FAQ: ReadonlyArray<{ q: string; a: string }> = [
   },
   {
     q: 'How is the bracket estimated?',
-    a: 'From the cards. Game Changers, fast mana Game Changers, mass land denial, extra turns and combos each set a minimum bracket. A two-card combo that wins or goes infinite sets Bracket 4, unless Commander Spellbook had rated that pair low power. Any other combo counts when Commander Spellbook’s reading of the official rules puts it at Bracket 3 or higher. On top of that, mana acceleration, tutors, a low curve, interaction and combo engines add up to how strong the cards are overall, which can raise the estimate.',
+    a: 'From the cards. Game Changers, fast mana Game Changers, mass land denial, extra turns and combos each set a minimum bracket. A two-card combo that wins or goes infinite sets Bracket 4. The exception is a pair Commander Spellbook had rated low power and still leaves open to Brackets 1 and 2. Any other combo counts when Commander Spellbook’s reading of the official rules puts it at Bracket 3 or higher. On top of that, mana acceleration, tutors, a low curve, interaction and combo engines add up to how strong the cards are overall, which can raise the estimate.',
   },
   {
     q: 'What changed in December 2026?',
