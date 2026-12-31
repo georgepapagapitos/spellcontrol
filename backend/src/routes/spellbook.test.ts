@@ -21,23 +21,18 @@ const body = {
   ],
 };
 
-/** Spellbook answers `tag`, echoing back one classified card per name sent. */
+/** Spellbook 8.1 answers `bracket`, with a verdict per bracket and its reasons. */
 function stubSpellbook(
-  tag: string,
-  opts: { status?: number; headers?: Record<string, string>; matched?: number } = {}
+  bracket: unknown,
+  opts: { status?: number; headers?: Record<string, string> } = {}
 ) {
   const calls: { url: string; init?: RequestInit }[] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     calls.push({ url: String(input), init });
-    if (opts.status && opts.status !== 200) {
-      return new Response('nope', { status: opts.status, headers: opts.headers });
-    }
-    const sent = JSON.parse(String(init?.body)) as { main: unknown[]; commanders: unknown[] };
-    const n = opts.matched ?? sent.main.length + sent.commanders.length;
-    return new Response(
-      JSON.stringify({ bracketTag: tag, cards: Array.from({ length: n }, () => ({})), combos: [] }),
-      { headers: { 'Content-Type': 'application/json' } }
-    );
+    return new Response(JSON.stringify({ bracket, verdicts: [], reasons: [] }), {
+      status: opts.status ?? 200,
+      headers: opts.headers,
+    });
   });
   return calls;
 }
@@ -55,11 +50,11 @@ beforeEach(() => {
 });
 
 describe('POST /api/spellbook/bracket', () => {
-  it("passes Spellbook's own tag through, naming the service in the User-Agent", async () => {
-    const calls = stubSpellbook('P');
+  it("passes Spellbook's lowest open bracket through, naming the service in the User-Agent", async () => {
+    const calls = stubSpellbook(3);
     const res = await request(app).post('/api/spellbook/bracket').send(body);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ tag: 'P', cached: false });
+    expect(res.body).toEqual({ bracket: 3, cached: false });
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toBe(SPELLBOOK_ESTIMATE_URL);
     expect((calls[0].init?.headers as Record<string, string>)['user-agent']).toBe(
@@ -69,17 +64,17 @@ describe('POST /api/spellbook/bracket', () => {
   });
 
   it('serves the same list from cache whatever its order', async () => {
-    const calls = stubSpellbook('C');
+    const calls = stubSpellbook(2);
     await request(app).post('/api/spellbook/bracket').send(body);
     const res = await request(app)
       .post('/api/spellbook/bracket')
       .send({ ...body, cards: [...body.cards].reverse() });
-    expect(res.body).toEqual({ tag: 'C', cached: true });
+    expect(res.body).toEqual({ bracket: 2, cached: true });
     expect(calls).toHaveLength(1);
   });
 
   it('answers 503 with Retry-After on a 429 and does not hammer upstream afterwards', async () => {
-    const calls = stubSpellbook('P', { status: 429, headers: { 'retry-after': '42' } });
+    const calls = stubSpellbook(3, { status: 429, headers: { 'retry-after': '42' } });
     const first = await request(app).post('/api/spellbook/bracket').send(body);
     expect(first.status).toBe(503);
     expect(first.headers['retry-after']).toBe('42');
@@ -96,19 +91,24 @@ describe('POST /api/spellbook/bracket', () => {
     resetSpellbookState();
     vi.restoreAllMocks();
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify({ bracketTag: 'Z', cards: [] }))
+      new Response(JSON.stringify({ bracketTag: 'P', cards: [] }))
     );
     expect((await request(app).post('/api/spellbook/bracket').send(body)).status).toBe(503);
   });
 
-  it('gives no verdict when Spellbook recognized under half the list', async () => {
-    stubSpellbook('E', { matched: 0 });
+  it('passes null through: every bracket rules the list out', async () => {
+    stubSpellbook(null);
     const res = await request(app).post('/api/spellbook/bracket').send(body);
-    expect(res.status).toBe(503);
+    expect(res.body).toEqual({ bracket: null, cached: false });
+  });
+
+  it('gives no verdict for a number outside the brackets', async () => {
+    stubSpellbook(9);
+    expect((await request(app).post('/api/spellbook/bracket').send(body)).status).toBe(503);
   });
 
   it('rejects malformed lists with 400 before calling upstream', async () => {
-    const calls = stubSpellbook('C');
+    const calls = stubSpellbook(2);
     for (const bad of [
       {},
       { cards: [] },

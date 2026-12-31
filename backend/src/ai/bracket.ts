@@ -64,6 +64,7 @@ function toDetectedCombos(
       deckCount: m.combo.popularity,
       bracket: m.combo.bracket,
       bracketTag: m.combo.bracketTag ?? null,
+      spellbookBracket: m.combo.spellbookBracket ?? null,
       cardCount: m.combo.cardCount,
       templatesSatisfied: satisfied,
     };

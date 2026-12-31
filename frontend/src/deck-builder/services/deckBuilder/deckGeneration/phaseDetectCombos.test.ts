@@ -112,6 +112,7 @@ describe('finalComboList', () => {
         deckCount: 100,
         bracket: 3,
         bracketTag: null,
+        spellbookBracket: null,
         cardCount: 3,
       },
     ]);

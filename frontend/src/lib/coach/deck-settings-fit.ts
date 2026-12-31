@@ -232,7 +232,7 @@ function floorCategory(name: string): FloorCategory | null {
  * Changer count is checked on its own (`maxGameChangers`). Here: mass land
  * denial (Bracket 5 only), extra turns and fast mana Game Changers
  * (bracketGuard's ceilings), and a two-card combo completion at Bracket 3 and
- * below. Mana acceleration, tutors and stax have no rule of their own, so
+ * below. Mana acceleration and tutors have no rule of their own, so
  * nothing hides them. An unstated target restrains nothing.
  */
 function bracketRestraint(
@@ -249,10 +249,12 @@ function bracketRestraint(
       (out && floorCategory(out.name) === cat ? 1 : 0);
     if (held + 1 > settings.ceilings[cat]) return true;
   }
-  // B1-2 bar every two-card line; B3 bars the ones that count toward the combo
-  // floor (deck-metrics floorsAtFourAlone): Brackets 1 to 3 allow no two-card
-  // combos, and a line Spellbook rates Exhibition or Core sets no floor.
-  if (change.lane === 'combos') {
+  // A line with Spellbook's number is barred below that number, and only when it
+  // is a floor (3 and up). Without it: B1-2 bar every two-card line, and B3 the
+  // ones that count toward the combo floor (deck-metrics floorsAtFourAlone).
+  if (change.lane === 'combos' && change.comboBracket != null) {
+    if (change.comboBracket >= 3 && change.comboBracket > settings.bracket) return true;
+  } else if (change.lane === 'combos') {
     if (settings.bracket <= 2 && (change.comboPieces ?? 3) <= 2) return true;
     if (settings.bracket === 3 && change.comboEarly) return true;
   }

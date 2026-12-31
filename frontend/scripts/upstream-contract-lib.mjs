@@ -344,8 +344,12 @@ export function checkSpellbookVariants(variants) {
     v.uses.every((u) => isStr(u?.card?.oracleId) && isStr(u.card.name));
   if (share(variants, usable) < 1)
     failures.push('a variant lost id or uses[].card.{oracleId,name}');
-  if (share(variants, (v) => typeof v?.bracketTag === 'string') < 1) {
-    failures.push('bracketTag is missing on a variant');
+  // `bracket` is null on a banned variant, which `legalities.commander` says.
+  if (share(variants, (v) => v?.bracket === null || isNum(v?.bracket)) < 1) {
+    failures.push('bracket is not a number or null on a variant');
+  }
+  if (!variants.some((v) => isNum(v?.bracket))) {
+    failures.push('bracket is null on every variant');
   }
   if (
     share(
@@ -357,7 +361,9 @@ export function checkSpellbookVariants(variants) {
   }
   if (share(variants, (v) => typeof v?.identity === 'string') < 1)
     failures.push('identity is missing');
-  if (share(variants, (v) => isObj(v?.legalities)) < 1) failures.push('legalities is missing');
+  if (share(variants, (v) => typeof v?.legalities?.commander === 'boolean') < 1) {
+    failures.push('legalities.commander is missing');
+  }
   if (share(variants, (v) => isNum(v?.popularity) || v?.popularity === null) < 1) {
     failures.push('popularity is not a number');
   }

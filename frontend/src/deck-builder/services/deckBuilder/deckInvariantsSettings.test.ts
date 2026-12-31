@@ -4,7 +4,7 @@
 // Tatyova deck from __fixtures__/invariant-deck.ts: each check once with a deck
 // that breaks it and once with one that keeps it.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { Customization, GeneratedDeck } from '@/deck-builder/types';
+import type { GeneratedDeck } from '@/deck-builder/types';
 import { checkDeckInvariants, type InvariantCheck } from './deckInvariants';
 import { getCardPrice } from '@/deck-builder/services/scryfall/client';
 import {
@@ -205,25 +205,6 @@ describe('land range', () => {
 });
 
 describe('bracket', () => {
-  const stax = (name: string) => card('Mind Stone', { name, oracle_id: `stax-${name}` });
-
-  // The tagger files the orbs under mass land denial too, so only the stax
-  // line is asserted here.
-  const staxLevels = (deck: GeneratedDeck, cz: Customization) =>
-    checkDeckInvariants(deck, context({ customization: cz }))
-      .filter((v) => v.check === 'bracket-signals' && v.detail.includes(' stax '))
-      .map((v) => v.level);
-
-  it('flags stax over the target bracket ceiling, and passes the ceiling itself', () => {
-    const cz = customization({ targetBracket: 2 });
-    const over = cleanCategories();
-    for (const n of ['Winter Orb', 'Static Orb', 'Damping Field']) over.synergy.push(stax(n));
-    expect(staxLevels(assemble(over), cz)).toEqual(['HARD']);
-    const at = cleanCategories();
-    for (const n of ['Winter Orb', 'Static Orb']) at.synergy.push(stax(n));
-    expect(staxLevels(assemble(at), cz)).toEqual([]);
-  });
-
   it('flags an estimated bracket above the target, and passes one at it', () => {
     const cats = cleanCategories();
     swap(cats, 'Explore', card('Cyclonic Rift'));

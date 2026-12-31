@@ -1,35 +1,28 @@
 {
-  "_source": "json.commanderspellbook.com/variants.json, first 3 variants (uses cut to card name+oracleId), fetched 2026-10-31; trimmed to the fields the readers use",
+  "_source": "json.commanderspellbook.com/variants.json (8.1.0), first 3 variants (uses cut to card name+oracleId), fetched 2026-12-31; trimmed to the fields the readers use",
   "body": [
     {
-      "id": "483-720-1806-2034",
+      "id": "2167-5531-5702",
       "status": "OK",
       "uses": [
         {
           "card": {
-            "name": "Kinzu of the Bleak Coven",
-            "oracleId": "e4f4c41b-2533-497f-96bb-7083ef597268"
+            "name": "Lumra, Bellow of the Woods",
+            "oracleId": "97a84e9d-bfc4-4ca2-b1e8-908dba56ccdb"
           },
           "quantity": 1
         },
         {
           "card": {
-            "name": "Eternal Scourge",
-            "oracleId": "c8b0436e-16d2-4d48-a894-454d69a3743b"
+            "name": "Springheart Nantuko",
+            "oracleId": "8a3ad2ef-8bcb-40c0-85de-f03328c2b644"
           },
           "quantity": 1
         },
         {
           "card": {
-            "name": "Ashnod's Altar",
-            "oracleId": "4d18bcba-a346-445e-a182-6cc30b7e066d"
-          },
-          "quantity": 1
-        },
-        {
-          "card": {
-            "name": "Cruel Celebrant",
-            "oracleId": "3ee78cfc-0e9e-4737-a7e2-b42f94228040"
+            "name": "Squandered Resources",
+            "oracleId": "620d0572-6d22-43e2-83a9-000e605c8a2b"
           },
           "quantity": 1
         }
@@ -37,7 +30,7 @@
       "produces": [
         {
           "feature": {
-            "name": "Infinite colorless mana"
+            "name": "Infinite colored mana"
           },
           "quantity": 1
         },
@@ -52,70 +45,84 @@
             "name": "Infinite creature LTB"
           },
           "quantity": 1
+        },
+        {
+          "feature": {
+            "name": "Infinite creature tokens"
+          },
+          "quantity": 1
+        },
+        {
+          "feature": {
+            "name": "Infinite death triggers"
+          },
+          "quantity": 1
+        },
+        {
+          "feature": {
+            "name": "Infinite landfall triggers"
+          },
+          "quantity": 1
+        },
+        {
+          "feature": {
+            "name": "Infinite mana lands you control can produce"
+          },
+          "quantity": 1
+        },
+        {
+          "feature": {
+            "name": "Infinite self-mill"
+          },
+          "quantity": 1
+        },
+        {
+          "feature": {
+            "name": "Infinite untap of lands you control"
+          },
+          "quantity": 1
+        },
+        {
+          "feature": {
+            "name": "Put all lands from your library and graveyard onto the battlefield tapped"
+          },
+          "quantity": 1
         }
       ],
-      "identity": "WB",
-      "popularity": 0,
-      "bracketTag": "E",
+      "identity": "BG",
+      "popularity": 7584,
       "legalities": {
-        "commander": true,
-        "pauperCommanderMain": false,
-        "pauperCommander": false,
-        "oathbreaker": true,
-        "predh": false,
-        "standardBrawl": false,
-        "brawl": true,
-        "competitiveBrawl": true,
-        "alchemy": false,
-        "vintage": true,
-        "legacy": true,
-        "premodern": false,
-        "modern": false,
-        "pioneer": false,
-        "standard": false,
-        "pauper": false
-      }
+        "commander": true
+      },
+      "bracket": 1
     },
     {
-      "id": "720-1806-2034-3845",
+      "id": "4050-6115-6580",
       "status": "OK",
       "uses": [
         {
           "card": {
-            "name": "Kinzu of the Bleak Coven",
-            "oracleId": "e4f4c41b-2533-497f-96bb-7083ef597268"
+            "name": "Ozox, the Clattering King",
+            "oracleId": "04e575d1-f843-4330-972f-e77b264073e0"
           },
           "quantity": 1
         },
         {
           "card": {
-            "name": "Eternal Scourge",
-            "oracleId": "c8b0436e-16d2-4d48-a894-454d69a3743b"
+            "name": "Phyrexian Altar",
+            "oracleId": "8d02b297-97c4-4379-9862-0a462400f66f"
           },
           "quantity": 1
         },
         {
           "card": {
-            "name": "Ashnod's Altar",
-            "oracleId": "4d18bcba-a346-445e-a182-6cc30b7e066d"
-          },
-          "quantity": 1
-        },
-        {
-          "card": {
-            "name": "Panicked Bystander // Cackling Culprit",
-            "oracleId": "fc58a086-2743-4465-bf16-4a20701cd3b1"
+            "name": "The Darkness Crystal",
+            "oracleId": "660f370a-b25b-4ea5-b765-7abf96899c1c"
           },
           "quantity": 1
         }
       ],
       "produces": [
-        {
-          "feature": {
-            "name": "Infinite colorless mana"
-          },
-          "quantity": 1
-        },
         {
           "feature": {
             "name": "Infinite creature ETB"
@@ -127,104 +134,97 @@
             "name": "Infinite creature LTB"
           },
           "quantity": 1
-        }
-      ],
-      "identity": "WB",
-      "popularity": 0,
-      "bracketTag": "E",
-      "legalities": {
-        "commander": true,
-        "pauperCommanderMain": false,
-        "pauperCommander": false,
-        "oathbreaker": true,
-        "predh": false,
-        "standardBrawl": false,
-        "brawl": true,
-        "competitiveBrawl": true,
-        "alchemy": false,
-        "vintage": true,
-        "legacy": true,
-        "premodern": false,
-        "modern": false,
-        "pioneer": false,
-        "standard": false,
-        "pauper": false
-      }
-    },
-    {
-      "id": "720-1806-1829-2034",
-      "status": "OK",
-      "uses": [
-        {
-          "card": {
-            "name": "Kinzu of the Bleak Coven",
-            "oracleId": "e4f4c41b-2533-497f-96bb-7083ef597268"
-          },
-          "quantity": 1
         },
-        {
-          "card": {
-            "name": "Eternal Scourge",
-            "oracleId": "c8b0436e-16d2-4d48-a894-454d69a3743b"
-          },
-          "quantity": 1
-        },
-        {
-          "card": {
-            "name": "Ashnod's Altar",
-            "oracleId": "4d18bcba-a346-445e-a182-6cc30b7e066d"
-          },
-          "quantity": 1
-        },
-        {
-          "card": {
-            "name": "Vindictive Vampire",
-            "oracleId": "11ad664e-36d3-4d5b-8a87-59ea715877e0"
-          },
-          "quantity": 1
-        }
-      ],
-      "produces": [
         {
           "feature": {
-            "name": "Infinite colorless mana"
+            "name": "Infinite creature sacrifice triggers"
           },
           "quantity": 1
         },
         {
           "feature": {
-            "name": "Infinite creature ETB"
+            "name": "Infinite death triggers"
           },
           "quantity": 1
         },
         {
           "feature": {
-            "name": "Infinite creature LTB"
+            "name": "Infinite storm count"
           },
           "quantity": 1
         }
       ],
       "identity": "B",
-      "popularity": 0,
-      "bracketTag": "E",
+      "popularity": 258,
       "legalities": {
-        "commander": true,
-        "pauperCommanderMain": false,
-        "pauperCommander": false,
-        "oathbreaker": true,
-        "predh": false,
-        "standardBrawl": false,
-        "brawl": true,
-        "competitiveBrawl": true,
-        "alchemy": false,
-        "vintage": true,
-        "legacy": true,
-        "premodern": false,
-        "modern": false,
-        "pioneer": false,
-        "standard": false,
-        "pauper": false
-      }
+        "commander": true
+      },
+      "bracket": 1
+    },
+    {
+      "id": "1796-4050-6115",
+      "status": "OK",
+      "uses": [
+        {
+          "card": {
+            "name": "Ozox, the Clattering King",
+            "oracleId": "04e575d1-f843-4330-972f-e77b264073e0"
+          },
+          "quantity": 1
+        },
+        {
+          "card": {
+            "name": "Phyrexian Altar",
+            "oracleId": "8d02b297-97c4-4379-9862-0a462400f66f"
+          },
+          "quantity": 1
+        },
+        {
+          "card": {
+            "name": "Centaur Omenreader",
+            "oracleId": "76b65b2a-9905-4857-806a-6dbcf195fc81"
+          },
+          "quantity": 1
+        }
+      ],
+      "produces": [
+        {
+          "feature": {
+            "name": "Infinite creature ETB"
+          },
+          "quantity": 1
+        },
+        {
+          "feature": {
+            "name": "Infinite creature LTB"
+          },
+          "quantity": 1
+        },
+        {
+          "feature": {
+            "name": "Infinite creature sacrifice triggers"
+          },
+          "quantity": 1
+        },
+        {
+          "feature": {
+            "name": "Infinite death triggers"
+          },
+          "quantity": 1
+        },
+        {
+          "feature": {
+            "name": "Infinite storm count"
+          },
+          "quantity": 1
+        }
+      ],
+      "identity": "BG",
+      "popularity": 0,
+      "legalities": {
+        "commander": true
+      },
+      "bracket": 1
     }
   ]
 }

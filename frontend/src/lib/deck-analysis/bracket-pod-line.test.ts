@@ -30,8 +30,6 @@ function est(
       fastManaNames: [],
       tutorCount: 0,
       tutorNames: [],
-      staxPieceCount: 0,
-      staxPieceNames: [],
       averageCmc: 3,
       interactionCount: 0,
       ...over,
@@ -117,12 +115,6 @@ describe('bracketPodLine', () => {
     const line = bracketPodLine(est({ twoCardComboCount: 1 }), null, null, loops(1));
     expect(line).toContain('1 infinite combo.');
     expect(line).toContain('No Game Changers, no mass land denial, no extra turns.');
-  });
-
-  it('mentions stax only when stax sets a floor', () => {
-    const stax = est({ staxPieceCount: 3 }, [{ bracket: 3, reason: '3 stax / lock pieces' }]);
-    expect(bracketPodLine(stax, null, null)).toContain('3 stax pieces.');
-    expect(bracketPodLine(est({ staxPieceCount: 1 }), null, null)).not.toContain('stax');
   });
 });
 

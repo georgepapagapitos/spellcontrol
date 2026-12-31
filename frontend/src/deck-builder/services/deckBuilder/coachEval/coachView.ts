@@ -138,6 +138,7 @@ export function combosFromEdhrec(
         cardCount: c.cardCount,
         bracket: c.bracket,
         bracketTag: c.bracketTag ?? null,
+        spellbookBracket: c.spellbookBracket ?? null,
         cards: names.map((n) => ({ oracleId: n, cardName: n, quantity: 1 })),
       },
       presentOracleIds: names.filter((n) => have.has(n)),

@@ -37,7 +37,8 @@
 //   one: a piece the caller rules out on fixed facts (`pieceFeasible`: unowned in
 //   an owned-only build, over the per-card price cap, outside the user's caps,
 //   not fetched), or more Game Changers than the limit allows.
-// - The target bracket holds (comboBracketRule.ts): at Bracket 1-2 nothing unless
+// - The target bracket holds (comboBracketRule.ts). A combo with Spellbook's
+//   number is seeded only up to it. Without one: at Bracket 1-2 nothing unless
 //   the user turned combos up (seeksCombos), and then no combo that counts toward
 //   the combo floor and is two cards or uses the commander. At
 //   Bracket 3 no combo that floors at 4 by itself, and no two-card combo without a

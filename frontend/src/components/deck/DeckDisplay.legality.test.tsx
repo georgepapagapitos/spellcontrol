@@ -51,8 +51,6 @@ const ESTIMATION: BracketEstimation = {
     fastManaNames: [],
     tutorCount: 0,
     tutorNames: [],
-    staxPieceCount: 0,
-    staxPieceNames: [],
     averageCmc: 3,
     interactionCount: 5,
   },

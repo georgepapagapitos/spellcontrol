@@ -284,6 +284,7 @@ export async function ensureSchema(): Promise<void> {
       card_count INTEGER NOT NULL,
       bracket INTEGER,
       bracket_tag TEXT,
+      spellbook_bracket INTEGER,
       templates JSONB,
       template_queries JSONB,
       updated_at BIGINT NOT NULL
@@ -313,6 +314,7 @@ export async function ensureSchema(): Promise<void> {
     );
     ALTER TABLE combo_cards ADD COLUMN IF NOT EXISTS quantity INTEGER NOT NULL DEFAULT 1;
     ALTER TABLE combos ADD COLUMN IF NOT EXISTS bracket_tag TEXT;
+    ALTER TABLE combos ADD COLUMN IF NOT EXISTS spellbook_bracket INTEGER;
     ALTER TABLE combos ADD COLUMN IF NOT EXISTS templates JSONB;
     ALTER TABLE combos ADD COLUMN IF NOT EXISTS template_queries JSONB;
     CREATE INDEX IF NOT EXISTS combo_cards_oracle_idx ON combo_cards(oracle_id);

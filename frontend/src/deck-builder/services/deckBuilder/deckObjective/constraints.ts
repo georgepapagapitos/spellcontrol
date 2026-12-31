@@ -152,7 +152,6 @@ function bracketCategories(name: string, ctx: ObjectiveContext): (keyof BracketC
   if (gc) out.push('gameChangers');
   if (ctx.tags.isMassLandDenial(name)) out.push('massLandDenial');
   if (ctx.tags.isExtraTurn(name)) out.push('extraTurns');
-  if (ctx.tags.isStaxPiece(name)) out.push('stax');
   return out;
 }
 

@@ -178,10 +178,10 @@
     {
       "id": "stax-3",
       "add": ["Sphere of Resistance", "Thorn of Amethyst", "Rule of Law"],
-      "expected": 3,
+      "expected": 2,
       "authority": "heuristic",
       "source": "rc-2026-12",
-      "rule": "Not in the bracket text (the December 2026 update is silent on stax too). Three lock pieces read as a deliberate resource-denial plan (SpellControl rule)."
+      "rule": "Not in the bracket text (the December 2026 update is silent on stax too), so lock pieces raise nothing (owner's ruling of 2026-12-31)."
     },
     {
       "id": "stax-5",
@@ -192,10 +192,10 @@
         "Null Rod",
         "Cursed Totem"
       ],
-      "expected": 4,
+      "expected": 2,
       "authority": "heuristic",
       "source": "rc-2026-12",
-      "rule": "Five lock pieces lock opponents out like land denial (SpellControl rule)."
+      "rule": "Five lock pieces raise nothing either: the text has no stax rule (owner's ruling of 2026-12-31)."
     },
     {
       "id": "gc-6",

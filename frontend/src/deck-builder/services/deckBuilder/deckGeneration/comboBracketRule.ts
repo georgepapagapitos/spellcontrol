@@ -41,6 +41,7 @@ function asComplete(combo: EDHRECCombo | DetectedCombo): DetectedCombo {
     deckCount: combo.deckCount,
     bracket: combo.bracket,
     bracketTag: combo.bracketTag ?? null,
+    spellbookBracket: combo.spellbookBracket ?? null,
     cardCount: combo.cardCount,
     // A template combo ("plus any instant") is judged as if the deck met it.
     templatesSatisfied: true,
@@ -48,9 +49,10 @@ function asComplete(combo: EDHRECCombo | DetectedCombo): DetectedCombo {
 }
 
 /**
- * The per-combo pre-filter. Bracket 1-3 refuse a combo that floors the deck at
- * 4 by itself: any counted two-card combo, or the commander plus two cards
- * (`floorsAtFourAlone`). An Exhibition/Core loop or a lone three-card combo
+ * The per-combo pre-filter. A combo with Spellbook's number fits any target at
+ * or above it; 1 and 2 fit everywhere. Without the number, Bracket 1-3 refuse a
+ * combo that floors the deck at 4 by itself: any counted two-card combo, or the
+ * commander plus two cards (`floorsAtFourAlone`). An Exhibition/Core loop or a lone three-card combo
  * stays under the floor, and the cumulative check (comboKeepsBracket) stops a
  * second line at Bracket 1-2 (two lines floor at 3) and an early-assembling
  * one at Bracket 3 (the estimator's early floor, 4). Bracket 4 and up, or no
@@ -61,10 +63,11 @@ export function comboFitsBracket(
   target: TargetBracket | undefined,
   commanderNames: readonly string[]
 ): boolean {
-  if (target === undefined || target === 'all' || target >= 4) return true;
+  if (target === undefined || target === 'all') return true;
   const complete = asComplete(combo);
   if (!countsTowardComboFloor(complete)) return true;
-  return !floorsAtFourAlone(complete, commanderNames);
+  if (complete.spellbookBracket != null) return complete.spellbookBracket <= target;
+  return target >= 4 || !floorsAtFourAlone(complete, commanderNames);
 }
 
 /** The deck a cumulative check reads: its cards and what the estimator needs beside them. */

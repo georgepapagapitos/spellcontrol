@@ -121,6 +121,7 @@ function asListed(combo: EDHRECCombo, missingCards: string[]): DetectedCombo {
     deckCount: combo.deckCount,
     bracket: combo.bracket,
     bracketTag: combo.bracketTag ?? null,
+    spellbookBracket: combo.spellbookBracket ?? null,
     cardCount: combo.cardCount,
   };
 }

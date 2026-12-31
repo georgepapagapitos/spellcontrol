@@ -31,6 +31,8 @@ export interface ComboSummary {
   cardCount: number;
   bracket: number | null;
   bracketTag?: string | null;
+  /** Spellbook 8.1's number; absent on data ingested before it. */
+  spellbookBracket?: number | null;
   /** Cards the combo needs but doesn't name (Spellbook templates), e.g.
    *  "Instant or Sorcery that untaps a Creature". Absent/null when none. */
   templates?: string[] | null;
@@ -98,5 +100,7 @@ export interface ComboDetail {
   cardCount: number;
   bracket: number | null;
   bracketTag?: string | null;
+  /** Spellbook 8.1's number; absent on data ingested before it. */
+  spellbookBracket?: number | null;
   cards: Array<ComboCardRef & { position: number }>;
 }

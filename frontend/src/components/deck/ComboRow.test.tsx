@@ -55,6 +55,20 @@ function renderRow(props: Partial<Parameters<typeof ComboRow>[0]> = {}) {
 }
 
 describe('ComboRow', () => {
+  it.each([
+    [1, null],
+    [3, 'Not for Brackets 1 and 2'],
+    [4, 'Not for Brackets 1 to 3'],
+  ])("says which brackets Spellbook's %i rules out", (spellbookBracket, words) => {
+    const base = match();
+    renderRow({
+      match: match({ combo: { ...base.combo, description: 'Cast it.', spellbookBracket } }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: /show steps/i }));
+    if (words) expect(screen.getByText(words)).toBeTruthy();
+    else expect(screen.queryByText(/Not for Bracket/)).toBeNull();
+  });
+
   it('renders a complete combo with no missing-piece footer or add CTA', () => {
     renderRow();
 

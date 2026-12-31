@@ -38,7 +38,6 @@ export type ObjectiveRole = (typeof OBJECTIVE_ROLES)[number];
 export interface ObjectiveTags {
   isExtraTurn(name: string): boolean;
   isMassLandDenial(name: string): boolean;
-  isStaxPiece(name: string): boolean;
 }
 
 /**
@@ -133,7 +132,7 @@ export interface ObjectiveContextInput {
   ownedNames?: ReadonlySet<string>;
   /** Game Changer names (bracket ceilings and the user's limit). */
   gameChangerNames?: ReadonlySet<string>;
-  /** Tag lookups for the bracket ceilings. Omitted: no card reads as an extra turn, MLD or stax. */
+  /** Tag lookups for the bracket ceilings. Omitted: no card reads as an extra turn or MLD. */
   tags?: Partial<ObjectiveTags>;
   /**
    * Card facts for a card. Default: the loaded card-facts snapshot, falling

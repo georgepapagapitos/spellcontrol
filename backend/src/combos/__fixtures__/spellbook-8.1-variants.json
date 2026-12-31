@@ -1,0 +1,357 @@
+{
+  "n1two": {
+    "id": "2144-3729",
+    "status": "OK",
+    "uses": [
+      {
+        "card": {
+          "name": "Myrkul, Lord of Bones",
+          "oracleId": "11329dd8-b10b-4659-b747-fbdbecf16308"
+        },
+        "quantity": 1
+      },
+      {
+        "card": {
+          "name": "Ondu Spiritdancer",
+          "oracleId": "d2ae893f-52af-4645-8712-d62fb78f901e"
+        },
+        "quantity": 1
+      }
+    ],
+    "produces": [
+      {
+        "feature": {
+          "name": "Infinite copies of a specific enchantment"
+        }
+      }
+    ],
+    "identity": "WBG",
+    "popularity": 4139,
+    "legalities": {
+      "commander": true
+    },
+    "bracket": 1,
+    "requires": []
+  },
+  "n1three": {
+    "id": "2167-5531-5702",
+    "status": "OK",
+    "uses": [
+      {
+        "card": {
+          "name": "Lumra, Bellow of the Woods",
+          "oracleId": "97a84e9d-bfc4-4ca2-b1e8-908dba56ccdb"
+        },
+        "quantity": 1
+      },
+      {
+        "card": {
+          "name": "Springheart Nantuko",
+          "oracleId": "8a3ad2ef-8bcb-40c0-85de-f03328c2b644"
+        },
+        "quantity": 1
+      },
+      {
+        "card": {
+          "name": "Squandered Resources",
+          "oracleId": "620d0572-6d22-43e2-83a9-000e605c8a2b"
+        },
+        "quantity": 1
+      }
+    ],
+    "produces": [
+      {
+        "feature": {
+          "name": "Infinite colored mana"
+        }
+      },
+      {
+        "feature": {
+          "name": "Infinite creature ETB"
+        }
+      },
+      {
+        "feature": {
+          "name": "Infinite creature LTB"
+        }
+      }
+    ],
+    "identity": "BG",
+    "popularity": 7584,
+    "legalities": {
+      "commander": true
+    },
+    "bracket": 1,
+    "requires": []
+  },
+  "n3": {
+    "id": "1999-3363",
+    "status": "OK",
+    "uses": [
+      {
+        "card": {
+          "name": "The One Ring",
+          "oracleId": "3aa83ed2-f48b-4ce6-a614-2c54ddf50538"
+        },
+        "quantity": 1
+      },
+      {
+        "card": {
+          "name": "Master Transmuter",
+          "oracleId": "da46786e-28df-4638-ab3d-121011d2f150"
+        },
+        "quantity": 1
+      }
+    ],
+    "produces": [
+      {
+        "feature": {
+          "name": "Lock"
+        }
+      },
+      {
+        "feature": {
+          "name": "Prevent all damage that would be dealt to you"
+        }
+      },
+      {
+        "feature": {
+          "name": "You have protection from everything"
+        }
+      }
+    ],
+    "identity": "U",
+    "popularity": 10725,
+    "legalities": {
+      "commander": true
+    },
+    "bracket": 3,
+    "requires": []
+  },
+  "n3three": {
+    "id": "1084-4279-7192",
+    "status": "OK",
+    "uses": [
+      {
+        "card": {
+          "name": "Yawgmoth, Thran Physician",
+          "oracleId": "a1e232c0-dc38-47be-a5a0-f68bc1d86a29"
+        },
+        "quantity": 1
+      },
+      {
+        "card": {
+          "name": "Grave Venerations",
+          "oracleId": "1cb71772-592d-4dd1-91af-816933af760c"
+        },
+        "quantity": 1
+      },
+      {
+        "card": {
+          "name": "Flourishing Defenses",
+          "oracleId": "f1b26eb1-6337-42d6-a475-53ad6427f00f"
+        },
+        "quantity": 1
+      }
+    ],
+    "produces": [
+      {
+        "feature": {
+          "name": "Destroy all creatures opponents control"
+        }
+      },
+      {
+        "feature": {
+          "name": "Destroy each creature that enters the battlefield under an opponent's control"
+        }
+      },
+      {
+        "feature": {
+          "name": "Lock"
+        }
+      }
+    ],
+    "identity": "BG",
+    "popularity": 6000,
+    "legalities": {
+      "commander": true
+    },
+    "bracket": 3,
+    "requires": []
+  },
+  "n4two": {
+    "id": "3373-4624",
+    "status": "OK",
+    "uses": [
+      {
+        "card": {
+          "name": "Astarion, the Decadent",
+          "oracleId": "03048844-32bb-45a2-a754-73f75eaa4566"
+        },
+        "quantity": 1
+      },
+      {
+        "card": {
+          "name": "Revival // Revenge",
+          "oracleId": "836ecd67-6487-4f3d-9e08-013746be829a"
+        },
+        "quantity": 1
+      }
+    ],
+    "produces": [
+      {
+        "feature": {
+          "name": "Infinite lifeloss for target opponent"
+        }
+      },
+      {
+        "feature": {
+          "name": "Target opponent loses the game"
+        }
+      },
+      {
+        "feature": {
+          "name": "Near-infinite lifegain"
+        }
+      }
+    ],
+    "identity": "WB",
+    "popularity": 8273,
+    "legalities": {
+      "commander": true
+    },
+    "bracket": 4,
+    "requires": []
+  },
+  "n4three": {
+    "id": "4011-4377-4935",
+    "status": "OK",
+    "uses": [
+      {
+        "card": {
+          "name": "Walk the Aeons",
+          "oracleId": "0ec36301-6282-49d4-85ea-6a46708e2f60"
+        },
+        "quantity": 1
+      },
+      {
+        "card": {
+          "name": "Azusa, Lost but Seeking",
+          "oracleId": "6c2c8bf3-9bf8-4a86-89d3-3bb36260dc51"
+        },
+        "quantity": 1
+      },
+      {
+        "card": {
+          "name": "Conduit of Worlds",
+          "oracleId": "ed14be15-8f8d-4fe3-a147-f5da8ed873bf"
+        },
+        "quantity": 1
+      }
+    ],
+    "produces": [
+      {
+        "feature": {
+          "name": "Infinite turns"
+        }
+      },
+      {
+        "feature": {
+          "name": "Lock"
+        }
+      }
+    ],
+    "identity": "GU",
+    "popularity": 2088,
+    "legalities": {
+      "commander": true
+    },
+    "bracket": 4,
+    "requires": []
+  },
+  "n5": {
+    "id": "5342-7450",
+    "status": "OK",
+    "uses": [
+      {
+        "card": {
+          "name": "Pox Plague",
+          "oracleId": "c505d304-9428-4532-87a2-167c69f16969"
+        },
+        "quantity": 1
+      },
+      {
+        "card": {
+          "name": "Bloodletter of Aclazotz",
+          "oracleId": "469956a2-7cd4-4695-b8f4-c841526f160d"
+        },
+        "quantity": 1
+      }
+    ],
+    "produces": [
+      {
+        "feature": {
+          "name": "Near-infinite lifeloss for all players"
+        }
+      }
+    ],
+    "identity": "B",
+    "popularity": 3087,
+    "legalities": {
+      "commander": true
+    },
+    "bracket": 5,
+    "requires": []
+  },
+  "banned": {
+    "id": "3457-5709-8551",
+    "status": "OK",
+    "uses": [
+      {
+        "card": {
+          "name": "Fleet Captain Christopher Pike",
+          "oracleId": "e0a9a7a2-c996-4e3e-817d-9283be690c39"
+        },
+        "quantity": 1
+      },
+      {
+        "card": {
+          "name": "Seeker of Skybreak",
+          "oracleId": "704723f3-0490-4d96-930a-aacc6d19ba8d"
+        },
+        "quantity": 1
+      },
+      {
+        "card": {
+          "name": "Rofellos, Llanowar Emissary",
+          "oracleId": "3015882b-4897-4d2c-8e33-6731c85a0d03"
+        },
+        "quantity": 1
+      }
+    ],
+    "produces": [
+      {
+        "feature": {
+          "name": "Infinite green mana"
+        }
+      },
+      {
+        "feature": {
+          "name": "Infinite mana creatures you control can produce"
+        }
+      },
+      {
+        "feature": {
+          "name": "Infinite untap of creatures you control"
+        }
+      }
+    ],
+    "identity": "GU",
+    "popularity": 0,
+    "legalities": {
+      "commander": false
+    },
+    "bracket": null,
+    "requires": []
+  }
+}

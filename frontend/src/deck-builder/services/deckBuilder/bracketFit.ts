@@ -13,7 +13,7 @@
  *
  * It is explainable rather than guesswork because the bracket estimator already
  * exposes EXACTLY which named cards trigger each signal (game changers, mass
- * land denial, stax, extra turns, fast mana, tutors, combos). The downshift
+ * land denial, extra turns, fast mana, tutors, combos). The downshift
  * planner uses a VERIFY LOOP: it re-runs the real {@link estimateBracket} with
  * the proposed cuts removed and keeps cutting only until the bracket actually
  * drops to the target — producing the MINIMAL achieving set, never over-cutting.
@@ -33,8 +33,8 @@ import type { ComboMatch } from '@/types/combos';
 import {
   countsTowardComboFloor,
   floorsAtFourAlone,
+  bracketsBelow,
   estimateBracket,
-  isStaxPiece,
   isFastMana,
   isPermanentFastManaGameChanger,
   isMassLandDenialFloor,
@@ -62,7 +62,6 @@ export type BracketFitSignal =
   | 'game-changer'
   | 'fast-mana-game-changer'
   | 'mass-land-denial'
-  | 'stax'
   | 'combo'
   | 'extra-turn'
   | 'fast-mana'
@@ -292,7 +291,7 @@ function comboCardNames(combo: DetectedCombo): string[] {
 /**
  * True when `name` would re-trigger a bracket signal the coach is trying to
  * lower or route around: a Game Changer, mass land denial, extra turns, a
- * stax piece, fast mana, or a tutor. Shared by the downshift replacement
+ * fast mana, or a tutor. Shared by the downshift replacement
  * finder (never swap IN a power signal) and deck generation's bracket
  * convergence pass (never swap one back in) — one predicate, so the two
  * can't drift onto separately-inlined checks.
@@ -302,7 +301,6 @@ export function isPowerSignal(name: string, gameChangerNames: Set<string>): bool
     gameChangerNames.has(name) ||
     isMassLandDenialFloor(name) ||
     isExtraTurn(name) ||
-    isStaxPiece(name) ||
     isFastMana(name) ||
     isTutor(name)
   );
@@ -325,6 +323,7 @@ function comboMatchAsComplete(match: ComboMatch): DetectedCombo {
     deckCount: match.combo.popularity,
     bracket: match.combo.bracket,
     bracketTag: match.combo.bracketTag,
+    spellbookBracket: match.combo.spellbookBracket,
     cardCount: match.combo.cardCount,
   };
 }
@@ -335,7 +334,7 @@ function comboMatchAsComplete(match: ComboMatch): DetectedCombo {
  * Find a same-role/type replacement for a cut card from the target-bracket
  * EDHREC pool. Excludes cards already in the deck and any card that is a
  * bracket power signal itself — a Game Changer, mass land denial, extra
- * turns, stax, fast mana, or a tutor (they'd re-trigger a floor or a soft
+ * turns, fast mana, or a tutor (they'd re-trigger a floor or a soft
  * bump the cut was meant to lower). Also excludes any name in `avoidNames`
  * — the missing piece of a floor-setting one-away combo, so a "helpful"
  * replacement can't complete a combo and re-raise the very floor the cut
@@ -446,7 +445,6 @@ function makeCutMove(
  *   3. Game Changers over allowance (lowest inclusion first)
  *   4. Combos (target <= 3 → every counted two-card combo, then the multi-card
  *      lines that assemble early or stack up; B3 keeps slow three-card lines)
- *   5. Stax over threshold (target <= 2 → below 3; target == 3 → below 5)
  *   6. Extra turns (target <= 3 → down to one)
  *   6. Soft bump: cut fast mana (8pts) then tutors (5pts) until soft drops
  *      below the bump threshold.
@@ -526,14 +524,19 @@ function computeDownshiftPlanWithTarget(
 
   // 4. Combos — break the lowest-value piece, preferring a piece unique to one
   //    combo, and never the commander. Only combos that actually floor the deck:
-  //    a combo Spellbook rates Exhibition or Core is fine at B2, and breaking one
+  //    a combo that sets no floor is fine at B2, and breaking one
   //    once cost a deck its Sol Ring. target <= 2 → every floor-setting combo.
   //    target == 3 → the ones that floor at 4 by themselves go first (any counted
   //    two-card combo, a commander combo); the rest follow, because three-card
   //    lines also floor once they stack up or assemble early, and the verify
   //    loop stops the moment the bracket is low enough.
   const commanderSet = new Set(input.commanderNames ?? []);
-  const floorCombos = target <= 3 ? input.detectedCombos.filter(countsTowardComboFloor) : [];
+  // A combo with Spellbook's number is over the target only when that number is.
+  const floorCombos = input.detectedCombos.filter(
+    (c) =>
+      countsTowardComboFloor(c) &&
+      (c.spellbookBracket != null ? c.spellbookBracket > target : target <= 3)
+  );
   const comboTargets: { combo: DetectedCombo }[] = (
     target === 3
       ? [
@@ -579,16 +582,6 @@ function computeDownshiftPlanWithTarget(
     comboQueue.push({ piece: sorted[0], combo });
   }
 
-  // 4. Stax over threshold.
-  const staxSorted = [...breakdown.staxPieceNames].sort(
-    (a, b) => inclusionOf(input.cardInclusionMap, a) - inclusionOf(input.cardInclusionMap, b)
-  );
-  let staxToCut = 0;
-  if (target <= 2)
-    staxToCut = Math.max(0, breakdown.staxPieceCount - 2); // below 3
-  else if (target === 3) staxToCut = Math.max(0, breakdown.staxPieceCount - 4); // below 5
-  const staxQueue = staxSorted.slice(0, staxToCut);
-
   // 6. Extra turns — two or more floor at 4. Cut down to one when the target
   // is lower than that.
   const extraTurnQueue =
@@ -631,15 +624,15 @@ function computeDownshiftPlanWithTarget(
     {
       items: comboQueue.map((c) => c.piece),
       signal: 'combo',
-      reason: () =>
-        target === 3
+      reason: (name) => {
+        const rated = comboQueue.find((c) => c.piece === name)?.combo.spellbookBracket;
+        if (rated != null) {
+          return `Commander Spellbook rules this combo out of ${bracketsBelow(rated)}.`;
+        }
+        return target === 3
           ? "Brackets 1 to 3 allow no two-card combos. Counting early three-card lines too is SpellControl's own call."
-          : `Infinite combo puts the deck above Bracket ${target}.`,
-    },
-    {
-      items: staxQueue,
-      signal: 'stax',
-      reason: () => `A stax piece. Cutting it moves the deck toward Bracket ${target}.`,
+          : `Infinite combo puts the deck above Bracket ${target}.`;
+      },
     },
     {
       items: extraTurnQueue,
@@ -895,14 +888,16 @@ function computeUpshiftPlanWithTarget(
     const missing = oneAwayMissingNames(match).filter((n) => !deckNames.has(n));
     if (missing.length !== 1) continue; // only truly "one away" adds are deterministic
     const asComplete = comboMatchAsComplete(match);
-    // A combo Spellbook rates Exhibition/Core sets no floor — completing it
+    // A combo that sets no floor (Spellbook's 1 or 2, or its old E/C tags): completing it
     // doesn't actually move the bracket, so it isn't sold as a deterministic
     // jump. Same for a template variant whose unnamed requirement we can't
     // verify (needsUnnamedCard, folded into countsTowardComboFloor).
     if (!countsTowardComboFloor(asComplete)) continue;
     // A counted two-card combo or a commander combo floors at 4 outright —
     // completing one toward a Bracket 3 target would overshoot it.
-    if (target === 3 && floorsAtFourAlone(asComplete, input.commanderNames)) continue;
+    if (asComplete.spellbookBracket != null) {
+      if (asComplete.spellbookBracket > target) continue;
+    } else if (target === 3 && floorsAtFourAlone(asComplete, input.commanderNames)) continue;
     const name = missing[0];
     // Enrich from the pool if available.
     const poolCard = input.targetPool?.cardlists.allNonLand.find((c) => c.name === name);

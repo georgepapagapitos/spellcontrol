@@ -6,6 +6,7 @@
 import {
   bracketBorderline,
   floorOf,
+  bracketsBelow,
   ratingOnlyComboFloor,
   type BracketEstimation,
 } from '@/deck-builder/services/deckBuilder/bracketEstimator';
@@ -136,7 +137,7 @@ export function borderlineSentence(est: BracketEstimation): string | null {
   const other = bracketBorderline(est);
   if (other == null) return null;
   if (ratingOnlyComboFloor(est)) {
-    return `Close call with Bracket ${other}: Commander Spellbook rates the combo Ruthless, but the list has little to find it early.`;
+    return `Close call with Bracket ${other}: Commander Spellbook rates the combo for Bracket 4, but the list has little to find it early.`;
   }
   if (other > est.bracket) {
     return `Close call with Bracket ${other}: the cards are nearly strong enough, but no rule in the list asks for it.`;
@@ -162,10 +163,13 @@ const RULE: ReadonlyArray<[RegExp, (bracket: number) => string]> = [
         : `Bracket ${b - 1} allows up to ${b === 5 ? 'six' : 'three'} Game Changers.`,
   ],
   [/land denial/i, () => 'Brackets 1 to 4 allow no mass land denial.'],
+  [
+    /rules? out Brackets/,
+    (b) => `Commander Spellbook rules a combo here out of ${bracketsBelow(b)}.`,
+  ],
   [/two-card \+|multi-card/i, () => OURS],
   [/two-card/i, () => 'Brackets 1 to 3 allow no two-card combos.'],
   [/extra turn/i, () => "Brackets 1 to 3 aren't for taking several extra turns."],
-  [/stax/i, () => OURS],
 ];
 
 /**

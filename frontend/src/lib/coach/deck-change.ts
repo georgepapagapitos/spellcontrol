@@ -191,8 +191,10 @@ export interface Change {
   comboPopularity?: number;
   /** Combos lane: how many cards the line takes. A two-card line floors a deck at Bracket 4. */
   comboPieces?: number;
-  /** Combos lane: a two-card line that counts toward the combo floor (not one Spellbook rates Exhibition or Core), which floors a deck at Bracket 4 by itself (deck-metrics' floorsAtFourAlone). */
+  /** Combos lane, data with no Spellbook number: a two-card line that counts toward the combo floor, which floors a deck at Bracket 4 by itself (deck-metrics' floorsAtFourAlone). */
   comboEarly?: boolean;
+  /** Combos lane: Spellbook 8.1's number for the line. It alone says which brackets the line is out of. */
+  comboBracket?: number;
   /** No rate on the row, but the commander's page was read and the card is under
    *  2% there or not listed (an engine pick found by card text). */
   rare?: boolean;
@@ -886,6 +888,7 @@ export function fromComboCompletion(
     reason,
     whyFactors: buildComboCompletionFactors({
       totalPieces: match.combo.cards.length,
+      spellbookBracket: match.combo.spellbookBracket,
       popularity: match.combo.popularity,
       owned: ownership === 'owned',
     }),
@@ -896,7 +899,9 @@ export function fromComboCompletion(
       .join(' + '),
     comboPopularity: match.combo.popularity,
     comboPieces: match.combo.cards.length,
+    comboBracket: match.combo.spellbookBracket ?? undefined,
     comboEarly:
+      match.combo.spellbookBracket == null &&
       match.combo.cards.length <= 2 &&
       match.combo.bracketTag !== 'E' &&
       match.combo.bracketTag !== 'C',

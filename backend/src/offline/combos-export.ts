@@ -109,6 +109,7 @@ async function buildPayload(): Promise<CombosPayload> {
       // bracket estimate reads has to be here. bracketTag was missing until
       // 2026-09-23, which left every combo untagged in the app.
       bracketTag: c.bracketTag ?? null,
+      spellbookBracket: c.spellbookBracket ?? null,
       templates: c.templates ?? null,
       templateQueries: c.templateQueries ?? null,
       cards,

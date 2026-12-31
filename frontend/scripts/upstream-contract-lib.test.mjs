@@ -211,10 +211,15 @@ describe('Commander Spellbook', () => {
   it('holds on real variants', () => {
     expect(checkSpellbookVariants(variants).failures).toEqual([]);
   });
-  it('FAILS when bracketTag or uses[].card.oracleId go', () => {
-    expect(checkSpellbookVariants(variants.map(drop('bracketTag'))).failures.join()).toMatch(
-      /bracketTag/
+  it('FAILS when bracket, commander legality or uses[].card.oracleId go', () => {
+    expect(checkSpellbookVariants(variants.map(drop('bracket'))).failures.join()).toMatch(
+      /bracket is not/
     );
+    const noLegality = variants.map((v) => ({ ...v, legalities: {} }));
+    expect(checkSpellbookVariants(noLegality).failures.join()).toMatch(/legalities.commander/);
+    // Null is a banned variant's number; a feed of nothing but null is broken.
+    const allNull = variants.map((v) => ({ ...v, bracket: null }));
+    expect(checkSpellbookVariants(allNull).failures).toEqual(['bracket is null on every variant']);
     const noOracle = variants.map((v) => ({
       ...v,
       uses: v.uses.map((u) => ({ ...u, card: { name: u.card.name } })),

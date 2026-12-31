@@ -380,47 +380,6 @@ describe('downshift — mass land denial', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Downshift — Stax
-// ─────────────────────────────────────────────────────────────────────────────
-
-describe('downshift — stax', () => {
-  it('target == 2, 4 stax → cuts until below 3 (2 cuts)', () => {
-    // Winter Orb, Static Orb, Stasis, Smoke are in STAX_PIECES.
-    const stax = ['Winter Orb', 'Static Orb', 'Stasis', 'Smoke'];
-    const input = makeInput({
-      allCardNames: [...stax, 'Forest'],
-      cardInclusionMap: { 'Winter Orb': 1, 'Static Orb': 2, Stasis: 3, Smoke: 4 },
-    });
-    expect(input.estimation.bracket).toBe(3); // 4 stax → floor 3
-    const plan = computeDownshiftPlan(input, 2);
-    const staxCuts = plan.moves.filter((m) => m.signal === 'stax');
-    expect(staxCuts).toHaveLength(2);
-    expect(plan.achievable).toBe(true);
-  });
-
-  it('target == 3, 5 stax → cuts until below 5 (1 cut)', () => {
-    const stax = ['Winter Orb', 'Static Orb', 'Stasis', 'Smoke', 'Damping Field'];
-    const input = makeInput({
-      allCardNames: [...stax, 'Forest'],
-      cardInclusionMap: {
-        'Winter Orb': 1,
-        'Static Orb': 2,
-        Stasis: 3,
-        Smoke: 4,
-        'Damping Field': 5,
-      },
-    });
-    expect(input.estimation.bracket).toBe(4); // 5 stax → floor 4
-    const plan = computeDownshiftPlan(input, 3);
-    const staxCuts = plan.moves.filter((m) => m.signal === 'stax');
-    expect(staxCuts).toHaveLength(1);
-    // Lowest inclusion first.
-    expect(staxCuts[0].name).toBe('Winter Orb');
-    expect(plan.achievable).toBe(true);
-  });
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
 // Downshift — Combos
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -848,21 +807,6 @@ describe('findReplacement', () => {
 
   it('returns null when pool is null (offline)', () => {
     expect(findReplacement('Mana Crypt', null, new Set(), new Set())).toBeNull();
-  });
-
-  it('excludes stax pieces — never swaps one stax piece for another', () => {
-    // 'Winter Orb' and 'Static Orb' are both in the estimator's STAX_PIECES set;
-    // a stax replacement would re-trigger the very stax floor the cut targets.
-    ROLES.set('Winter Orb', 'ramp');
-    ROLES.set('Static Orb', 'ramp');
-    ROLES.set('Arcane Signet', 'ramp');
-    const pool = makePool([
-      poolCard({ name: 'Static Orb', inclusion: 99 }), // higher inclusion, but stax
-      poolCard({ name: 'Arcane Signet', inclusion: 40 }),
-    ]);
-    const rep = findReplacement('Winter Orb', pool, new Set(['Winter Orb']), new Set());
-    expect(rep).not.toBeNull();
-    expect(rep!.name).toBe('Arcane Signet'); // stax 'Static Orb' skipped despite higher inclusion
   });
 
   it('excludes fast mana — never swaps in a power-density card the cut was meant to remove', () => {

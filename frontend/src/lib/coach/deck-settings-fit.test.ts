@@ -51,7 +51,6 @@ const open: CoachDeckSettings = {
     fastManaGameChangers: Infinity,
     massLandDenial: Infinity,
     extraTurns: Infinity,
-    stax: Infinity,
   },
 };
 const deckOf = (names: string[], owned: string[] = [], full = true): SettingsFitDeck => ({
@@ -257,6 +256,36 @@ describe('settingsBreak', () => {
     expect(settingsBreak(row, s, deck)).toBe('over-card-price');
     const fit = fitsSettings(settingsChecker(s, deck));
     expect(combosThatFit([combo], fit, () => 'unowned')).toEqual([]);
+  });
+});
+
+describe('settingsBreak with Spellbook numbers', () => {
+  const row = (spellbookBracket: number) =>
+    fromComboCompletion(
+      {
+        combo: {
+          id: 'c',
+          produces: [],
+          popularity: 1,
+          spellbookBracket,
+          cards: [
+            { oracleId: 'a', cardName: 'Mind Stone', quantity: 1 },
+            { oracleId: 'b', cardName: 'Harmonize', quantity: 1 },
+          ],
+        },
+        presentOracleIds: ['a'],
+        missingOracleIds: ['b'],
+      } as unknown as ComboMatch,
+      'Harmonize'
+    );
+  const at = (n: number, bracket: 2 | 3) =>
+    settingsBreak(row(n), { ...open, bracket }, deckOf(cheapDeck));
+
+  it('bars a two-card line only below its number', () => {
+    expect(at(1, 2)).toBeNull();
+    expect(at(3, 2)).not.toBeNull();
+    expect(at(3, 3)).toBeNull();
+    expect(at(4, 3)).not.toBeNull();
   });
 });
 

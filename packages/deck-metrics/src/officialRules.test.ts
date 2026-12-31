@@ -132,24 +132,11 @@ describe('hard floors follow the official text', () => {
 
 describe('floors the text has no rule for say they are SpellControl’s', () => {
   const OURS =
-    /^Wizards' rules (name only two-card combos|don't mention stax)\. Bracket [34] here is SpellControl's own reading/;
-  const stax = [
-    'Sphere of Resistance',
-    'Thorn of Amethyst',
-    'Rule of Law',
-    'Null Rod',
-    'Cursed Totem',
-  ];
+    /^Wizards' rules name only two-card combos\. Bracket [34] here is SpellControl's own reading/;
   const lines = (n: number, shared: string[] = []) =>
     Array.from({ length: n }, (_, i) =>
       combo(`${i}`, [...shared, `a${i}`, `b${i}`, `c${i}`].slice(0, 3))
     );
-
-  it.each([3, 5])('%i stax pieces', (n) => {
-    const floors = estimate(stax.slice(0, n)).hardFloors;
-    expect(floors).toHaveLength(1);
-    expect(floors[0].detail).toMatch(OURS);
-  });
 
   it.each([
     ['two three-card lines', lines(2), []],

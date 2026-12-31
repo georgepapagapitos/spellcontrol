@@ -1,4 +1,5 @@
 import '@/styles/deck-builder-tabs.css';
+import { bracketsBelow } from '@spellcontrol/deck-metrics';
 import { type JSX, type ReactNode, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -487,13 +488,22 @@ export function ComboRow({
                   </SeparatedList>
                 </p>
               )}
-              {combo.bracket != null && (
-                <p
-                  className="deck-combos-row-meta"
-                  title="This combo's bracket in Commander Spellbook"
-                >
-                  Bracket {combo.bracket}
+              {/* Spellbook's number says which brackets a combo is out of. 1
+                  rules out none, so there is nothing to say. `bracket` is the
+                  old data's own column, empty once the number is in. */}
+              {(combo.spellbookBracket ?? 0) >= 2 ? (
+                <p className="deck-combos-row-meta" title="From Commander Spellbook">
+                  Not for {bracketsBelow(combo.spellbookBracket as number)}
                 </p>
+              ) : (
+                combo.bracket != null && (
+                  <p
+                    className="deck-combos-row-meta"
+                    title="This combo's bracket in Commander Spellbook"
+                  >
+                    Bracket {combo.bracket}
+                  </p>
+                )
               )}
             </div>
           )}

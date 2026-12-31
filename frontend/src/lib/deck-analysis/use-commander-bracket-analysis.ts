@@ -258,8 +258,10 @@ function withStallTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
  *   v32 — Win conditions count a death trigger as a payoff and a loop the deck
  *        can finish as a combo win, claim only what the data holds, and name
  *        each evidence card once (E1218).
+ *   v33 — combos floor at Commander Spellbook's number; stax pieces set no
+ *        floor (E1266).
  */
-const ANALYSIS_ENGINE_VERSION = 'v32-analysis-verdicts';
+const ANALYSIS_ENGINE_VERSION = 'v33-spellbook-brackets';
 
 /** Suffix marking a persisted `gradeBracketSignature` as a PARTIAL result
  *  (no EDHREC page), one per reason (E1174). Distinguishes it from a full result

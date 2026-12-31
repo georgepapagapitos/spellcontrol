@@ -317,6 +317,7 @@ export function applyComboFloor(state: GenerationState, ctx: ComboFloorContext):
     deckCount: best.combo.deckCount,
     bracket: best.combo.bracket,
     bracketTag: best.combo.bracketTag ?? null,
+    spellbookBracket: best.combo.spellbookBracket ?? null,
     cardCount: best.combo.cardCount,
   };
 

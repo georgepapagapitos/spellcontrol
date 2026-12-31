@@ -69,6 +69,7 @@ interface ParsedCombo {
   cardCount: number;
   bracket: number | null;
   bracketTag: string | null;
+  spellbookBracket: number | null;
   templates: string[] | null;
   /** Each template's `scryfallQuery`, aligned index-for-index with `templates`
    *  (null in a slot when that template has none). Absent (null) when
@@ -287,7 +288,9 @@ export function parseVariant(raw: unknown): ParsedCombo | null {
   if (cards.length === 0) return null;
 
   // Exclude banned-in-Commander variants — they can't appear in a legal deck.
-  if (v.bracketTag === 'B') return null;
+  // Spellbook 8.1 says so in `legalities`; the feed before it, in the 'B' tag.
+  const legalities = parseLegalities(v.legalities);
+  if (legalities.commander === 'not_legal' || v.bracketTag === 'B') return null;
 
   const produces: string[] = [];
   const producesRaw = Array.isArray(v.produces) ? v.produces : [];
@@ -297,8 +300,6 @@ export function parseVariant(raw: unknown): ParsedCombo | null {
     const name = feature?.name;
     if (typeof name === 'string' && name.length > 0) produces.push(name);
   }
-
-  const legalities = parseLegalities(v.legalities);
 
   return {
     id,
@@ -314,10 +315,22 @@ export function parseVariant(raw: unknown): ParsedCombo | null {
     cardCount: cards.length,
     bracketTag: typeof v.bracketTag === 'string' ? v.bracketTag : null,
     bracket: bracketTagToNumber(v.bracketTag),
+    spellbookBracket: spellbookBracketOf(v),
     templates: parseTemplates(v.requires),
     templateQueries: parseTemplateQueries(v.requires),
     cards,
   };
+}
+
+/**
+ * Spellbook 8.1's `bracket`: the lowest bracket that allows the variant or
+ * leaves it to a judgment call. Read only from a variant with no `bracketTag`:
+ * before 8.1 a number beside a tag was derived from the tag and meant less.
+ */
+function spellbookBracketOf(v: SpellbookVariant): number | null {
+  if (typeof v.bracketTag === 'string') return null;
+  const n = v.bracket;
+  return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 5 ? n : null;
 }
 
 /**
@@ -497,8 +510,7 @@ export async function ingestCombos(
 
   let written = 0;
   let skipped = 0;
-  let tagged = 0;
-  let numbered = 0;
+  let rated = 0;
   let lastError: string | null = null;
 
   try {
@@ -533,6 +545,7 @@ export async function ingestCombos(
             card_count: p.cardCount,
             bracket: p.bracket,
             bracket_tag: p.bracketTag ?? null,
+            spellbook_bracket: p.spellbookBracket,
             templates: p.templates,
             template_queries: p.templateQueries,
             updated_at: startedAt,
@@ -556,8 +569,7 @@ export async function ingestCombos(
 
       for await (const raw of asAsync(source)) {
         const v = raw as { bracketTag?: unknown; bracket?: unknown } | null;
-        if (typeof v?.bracketTag === 'string') tagged++;
-        else if (v && typeof v === 'object' && 'bracket' in v) numbered++;
+        if (typeof v?.bracketTag === 'string' || typeof v?.bracket === 'number') rated++;
         const parsed = parseVariant(raw);
         if (!parsed) {
           skipped++;
@@ -583,13 +595,12 @@ export async function ingestCombos(
       if (written === 0) {
         throw new Error('the feed yielded no combos; keeping the current dataset');
       }
-      // Spellbook 8.1 (2026-12-30) dropped bracketTag for a numeric `bracket`.
-      // That feed would store every combo as untagged: banned variants would
-      // come in, and Exhibition and Core combos would start counting toward the
-      // combo floor (deck-metrics LOW_POWER_COMBO_TAGS).
-      if (tagged === 0 && numbered > 0) {
+      // Every combo floor is read from the numeric `bracket` (or, on the feed
+      // before 8.1, the tag). A feed with neither would store every combo as
+      // unrated, so SpellControl's card-count rules would take over unnoticed.
+      if (rated === 0) {
         throw new Error(
-          'the feed carries `bracket` and no bracketTag (Spellbook 8.1); keeping the current dataset'
+          'the feed carries neither `bracket` nor `bracketTag`; keeping the current dataset'
         );
       }
       await analyzeStaging();

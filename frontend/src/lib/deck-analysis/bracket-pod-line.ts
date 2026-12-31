@@ -51,7 +51,7 @@ const isInfinite = (c: PodCombo) => c.produces.some((r) => /infinite/i.test(r));
 const sameCards = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((n) => b.includes(n));
 
-type FactKind = 'fastMana' | 'gameChangers' | 'combos' | 'landDenial' | 'extraTurns' | 'stax';
+type FactKind = 'fastMana' | 'gameChangers' | 'combos' | 'landDenial' | 'extraTurns';
 
 /** One thing the deck runs: a lead, the cards it names (if any) and a period. */
 export interface PodFact {
@@ -70,7 +70,6 @@ const FLOOR_KIND: ReadonlyArray<[RegExp, FactKind]> = [
   [/land denial/i, 'landDenial'],
   [/combo/i, 'combos'],
   [/extra turn/i, 'extraTurns'],
-  [/stax/i, 'stax'],
 ];
 
 /** The kinds whose rule sets the estimate, in the estimator's order. */
@@ -83,7 +82,7 @@ function decidingKinds(est: BracketEstimation): FactKind[] {
 /**
  * The facts a pod asks about, without the bracket: what the deck runs (whatever
  * decides the bracket first) and what it does not. `nameCards` also names the
- * cards behind extra turns, stax and combos, for the Power tab, where those
+ * cards behind extra turns and combos, for the Power tab, where those
  * cards may be what raised the bracket.
  */
 export function bracketPodParts(
@@ -134,7 +133,7 @@ export function bracketPodParts(
   // "Infinite" is what a combo's own results say: a lock or a library draw is a
   // combo and no more, and without the list nothing is claimed either way.
   const ruthless = unchecked ? undefined : ratingOnlyComboFloor(est)?.ruthlessCombos;
-  // Loops Spellbook rates low set no floor, but the deck still runs them.
+  // Loops that set no floor still run in the deck.
   const total = unchecked
     ? 0
     : deckCombos
@@ -186,16 +185,6 @@ export function bracketPodParts(
       'Extra turn cards'
     );
   } else absent.push('extra turns');
-
-  if (est.hardFloors.some((f) => /stax/i.test(f.reason))) {
-    const names = listed(b.staxPieceNames);
-    fact(
-      'stax',
-      `${count(b.staxPieceCount, 'stax piece')}${names.length > 0 ? ': ' : ''}`,
-      names,
-      'Stax pieces'
-    );
-  }
 
   const deciding = decidingKinds(est);
   const rank = (f: PodFact) => {

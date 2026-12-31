@@ -34,6 +34,8 @@ export interface ComboInput {
   cardCount: number;
   bracket: number | null;
   bracketTag?: string | null;
+  /** Spellbook 8.1's number; absent on data ingested before it. */
+  spellbookBracket?: number | null;
   /** Unnamed-card requirements (Spellbook templates); absent when none. */
   templates?: string[] | null;
   /** Each template's Scryfall query, aligned with `templates`; absent when
@@ -53,6 +55,8 @@ export interface ComboSummary {
   cardCount: number;
   bracket: number | null;
   bracketTag?: string | null;
+  /** Spellbook 8.1's number; absent on data ingested before it. */
+  spellbookBracket?: number | null;
   /** Unnamed-card requirements (Spellbook templates); absent when none. */
   templates?: string[] | null;
   /** Each template's Scryfall query, aligned with `templates`; absent when
@@ -169,6 +173,7 @@ function toSummary(combo: ComboInput): ComboSummary {
     cardCount: combo.cardCount,
     bracket: combo.bracket,
     bracketTag: combo.bracketTag ?? null,
+    spellbookBracket: combo.spellbookBracket ?? null,
     templates: combo.templates ?? null,
     templateQueries: combo.templateQueries ?? null,
     cards: combo.cards,
