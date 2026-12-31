@@ -497,6 +497,8 @@ export async function ingestCombos(
 
   let written = 0;
   let skipped = 0;
+  let tagged = 0;
+  let numbered = 0;
   let lastError: string | null = null;
 
   try {
@@ -553,6 +555,9 @@ export async function ingestCombos(
       };
 
       for await (const raw of asAsync(source)) {
+        const v = raw as { bracketTag?: unknown; bracket?: unknown } | null;
+        if (typeof v?.bracketTag === 'string') tagged++;
+        else if (v && typeof v === 'object' && 'bracket' in v) numbered++;
         const parsed = parseVariant(raw);
         if (!parsed) {
           skipped++;
@@ -577,6 +582,15 @@ export async function ingestCombos(
 
       if (written === 0) {
         throw new Error('the feed yielded no combos; keeping the current dataset');
+      }
+      // Spellbook 8.1 (2026-12-30) dropped bracketTag for a numeric `bracket`.
+      // That feed would store every combo as untagged: banned variants would
+      // come in, and Exhibition and Core combos would start counting toward the
+      // combo floor (deck-metrics LOW_POWER_COMBO_TAGS).
+      if (tagged === 0 && numbered > 0) {
+        throw new Error(
+          'the feed carries `bracket` and no bracketTag (Spellbook 8.1); keeping the current dataset'
+        );
       }
       await analyzeStaging();
       await swapStaging(runId, written, swapOptions);

@@ -417,6 +417,22 @@ describe('ingestCombos (db)', () => {
     expect(cards.rows[0].oracle_id).toBe('a');
   });
 
+  // Spellbook 8.1 (2026-12-30): `bracketTag` gone, a numeric `bracket` in its
+  // place, null on a banned variant. Shape taken from the live variants.json.
+  it('refuses a feed in the 8.1 shape and keeps the current dataset', async () => {
+    const card = (name: string, oracleId: string) => ({ card: { name, oracleId } });
+    await ingestCombos([
+      { id: 'kept', bracketTag: 'E', uses: [card('Card A', 'a')], legalities: { commander: true } },
+    ]);
+    const next = [
+      { id: 'n1', bracket: 1, uses: [card('Card B', 'b')], legalities: { commander: true } },
+      { id: 'n2', bracket: null, uses: [card('Card C', 'c')], legalities: { commander: false } },
+    ];
+    await expect(ingestCombos(next)).rejects.toThrow(/no bracketTag/);
+    const combos = await pool.query('SELECT id, bracket_tag FROM combos');
+    expect(combos.rows).toEqual([{ id: 'kept', bracket_tag: 'E' }]);
+  });
+
   it('is idempotent — re-running yields the same final state', async () => {
     const variants = [
       {
@@ -564,6 +580,13 @@ describe('ingestCombos (db)', () => {
         popularity: 1,
         bracket: 3,
         bracketTag: undefined,
+      },
+      // A tagged neighbor: a feed with `bracket` and no tag at all is refused.
+      {
+        id: 'tagged',
+        bracketTag: 'C',
+        uses: [{ card: { name: 'Card E', oracleId: 'xe' } }],
+        legalities: { commander: true },
       },
     ]);
     const row = await pool.query(

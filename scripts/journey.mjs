@@ -499,6 +499,10 @@ const TOUCHING_BY_DESIGN_PARENTS = [
   // links and buttons, so they carry no role=list/listitem; the exemption
   // lives here instead.
   'div.deck-new-doors',
+  // The Power tab's folded rows (PowerTab.css .power-fold): a divided stack,
+  // one hairline between rows, like the Coach tab's folds. They are <details>,
+  // so they carry no list role.
+  'div.power-folds',
 ];
 /**
  * The primary control rows, which must stay ONE row at phone width.
