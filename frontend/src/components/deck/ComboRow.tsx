@@ -139,6 +139,7 @@ export function ComboRow({
     cardCount: combo.cards.length,
     results: combo.produces,
     spellbookBracket: combo.spellbookBracket,
+    bracketTag: combo.bracketTag,
   };
   const floor = combo.spellbookBracket == null ? 0 : numberedComboFloor(lineFacts);
   const twoCard = floor > 0 && isSureTwoCardCombo(lineFacts);

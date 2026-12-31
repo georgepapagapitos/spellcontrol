@@ -278,6 +278,21 @@ export async function insertStagingRows(
   );
 }
 
+/**
+ * Spellbook 8.1 dropped `bracketTag`. A staged combo with none takes the live
+ * row's by id, so each one keeps its last known tag from ingest to ingest; the
+ * estimator's two-card rule reads it. A feed that still carries tags wrote its
+ * own and is left alone. A combo new since 8.1 has none.
+ */
+export async function carryOverBracketTags(): Promise<void> {
+  const [combos] = LIVE_TABLES;
+  await getDb().execute(sql`
+    UPDATE ${ident(combos + STAGING_SUFFIX)} AS n SET bracket_tag = c.bracket_tag
+    FROM ${ident(combos)} AS c
+    WHERE c.id = n.id AND n.bracket_tag IS NULL AND c.bracket_tag IS NOT NULL
+  `);
+}
+
 /** Refreshes planner statistics on the staged tables before they go live. */
 export async function analyzeStaging(): Promise<void> {
   await getDb().execute(sql`ANALYZE ${sql.join(STAGING_TABLES.map(ident), sql`, `)}`);

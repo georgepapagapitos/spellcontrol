@@ -12,6 +12,7 @@ import { pipeForwardingErrors } from '../stream-utils';
 import {
   acquireIngestLock,
   analyzeStaging,
+  carryOverBracketTags,
   ComboIngestBusyError,
   createStaging,
   dropStaging,
@@ -603,6 +604,7 @@ export async function ingestCombos(
           'the feed carries neither `bracket` nor `bracketTag`; keeping the current dataset'
         );
       }
+      await carryOverBracketTags();
       await analyzeStaging();
       await swapStaging(runId, written, swapOptions);
     } catch (err) {

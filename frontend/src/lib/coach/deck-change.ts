@@ -889,6 +889,7 @@ export function fromComboCompletion(
           cardCount: match.combo.cards.length,
           results: match.combo.produces,
           spellbookBracket: match.combo.spellbookBracket,
+          bracketTag: match.combo.bracketTag,
         });
   return {
     id: `combos:${missingCardName}`,

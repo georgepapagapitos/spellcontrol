@@ -59,9 +59,11 @@ describe('ComboRow', () => {
     [1, 'Draw a card', null],
     [3, 'Lock', 'Not for Brackets 1 and 2'],
     [1, 'Infinite mana', 'Two-card combo: not for Brackets 1 to 3'],
-  ])('says the floor of a %i combo with %s', (spellbookBracket, result, words) => {
+    [1, 'Infinite mana', null, 'C'],
+  ])('says the floor of a %i combo with %s', (spellbookBracket, result, words, bracketTag?) => {
     const base = match().combo;
-    const combo = { ...base, description: 'Cast it.', produces: [result], spellbookBracket };
+    const produces = [result];
+    const combo = { ...base, description: 'Cast it.', produces, spellbookBracket, bracketTag };
     renderRow({ match: match({ combo }) });
     fireEvent.click(screen.getByRole('button', { name: /show steps/i }));
     if (!words) expect(screen.queryByText(/for Bracket/)).toBeNull();

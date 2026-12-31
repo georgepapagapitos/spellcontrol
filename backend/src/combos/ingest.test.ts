@@ -434,7 +434,7 @@ describe('ingestCombos (db)', () => {
     expect(byId[variants81.n4two.id].spellbook_bracket).toBe(4);
     expect(byId[variants81.n5.id].spellbook_bracket).toBe(5);
     expect(byId[variants81.banned.id]).toBeUndefined();
-    // The old columns stay empty: they mean what the tags meant.
+    // The old columns stay empty on a first ingest: nothing to carry over.
     expect(rows.rows.every((r) => r.bracket === null && r.bracket_tag === null)).toBe(true);
   });
 
@@ -450,6 +450,28 @@ describe('ingestCombos (db)', () => {
     ]);
     const rows = await pool.query('SELECT bracket, bracket_tag, spellbook_bracket FROM combos');
     expect(rows.rows).toEqual([{ bracket: 4, bracket_tag: 'R', spellbook_bracket: null }]);
+  });
+
+  // The id is the card ids joined, the same in both formats.
+  it("keeps each combo's last known tag when the 8.1 feed replaces it", async () => {
+    const { n1two, n3, n4two } = variants81;
+    const tagged = (v: typeof n1two, bracketTag: string) => ({ ...v, bracket: null, bracketTag });
+    const tags = async () => {
+      const r = await pool.query('SELECT id, bracket_tag FROM combos');
+      return Object.fromEntries(r.rows.map((x) => [x.id, x.bracket_tag]));
+    };
+    await ingestCombos([tagged(n1two, 'C'), tagged(n3, 'S')]);
+
+    await ingestCombos([n1two, n3, n4two]);
+    const carried = { [n1two.id]: 'C', [n3.id]: 'S', [n4two.id]: null };
+    expect(await tags()).toEqual(carried);
+    // And from one 8.1 ingest to the next.
+    await ingestCombos([n1two, n3, n4two]);
+    expect(await tags()).toEqual(carried);
+
+    // A feed with its own tag overwrites what was carried.
+    await ingestCombos([tagged(n1two, 'R'), tagged(n3, 'E')]);
+    expect(await tags()).toEqual({ [n1two.id]: 'R', [n3.id]: 'E' });
   });
 
   it('refuses a feed with neither a number nor a tag and keeps the current dataset', async () => {
