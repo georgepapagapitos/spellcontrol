@@ -34,6 +34,8 @@ import {
   countsTowardComboFloor,
   floorsAtFourAlone,
   bracketsBelow,
+  isSureTwoCardCombo,
+  numberedComboFloor,
   estimateBracket,
   isFastMana,
   isPermanentFastManaGameChanger,
@@ -531,11 +533,11 @@ function computeDownshiftPlanWithTarget(
   //    lines also floor once they stack up or assemble early, and the verify
   //    loop stops the moment the bracket is low enough.
   const commanderSet = new Set(input.commanderNames ?? []);
-  // A combo with Spellbook's number is over the target only when that number is.
+  // A combo with Spellbook's number is over the target only when its floor is.
   const floorCombos = input.detectedCombos.filter(
     (c) =>
       countsTowardComboFloor(c) &&
-      (c.spellbookBracket != null ? c.spellbookBracket > target : target <= 3)
+      (c.spellbookBracket != null ? numberedComboFloor(c) > target : target <= 3)
   );
   const comboTargets: { combo: DetectedCombo }[] = (
     target === 3
@@ -625,9 +627,12 @@ function computeDownshiftPlanWithTarget(
       items: comboQueue.map((c) => c.piece),
       signal: 'combo',
       reason: (name) => {
-        const rated = comboQueue.find((c) => c.piece === name)?.combo.spellbookBracket;
-        if (rated != null) {
-          return `Commander Spellbook rules this combo out of ${bracketsBelow(rated)}.`;
+        const line = comboQueue.find((c) => c.piece === name)?.combo;
+        if (line?.spellbookBracket != null) {
+          const floor = numberedComboFloor(line);
+          return floor === 4 && isSureTwoCardCombo(line)
+            ? 'Brackets 1 to 3 allow no two-card combos.'
+            : `Commander Spellbook rules this combo out of ${bracketsBelow(floor)}.`;
         }
         return target === 3
           ? "Brackets 1 to 3 allow no two-card combos. Counting early three-card lines too is SpellControl's own call."
@@ -896,7 +901,7 @@ function computeUpshiftPlanWithTarget(
     // A counted two-card combo or a commander combo floors at 4 outright —
     // completing one toward a Bracket 3 target would overshoot it.
     if (asComplete.spellbookBracket != null) {
-      if (asComplete.spellbookBracket > target) continue;
+      if (numberedComboFloor(asComplete) > target) continue;
     } else if (target === 3 && floorsAtFourAlone(asComplete, input.commanderNames)) continue;
     const name = missing[0];
     // Enrich from the pool if available.

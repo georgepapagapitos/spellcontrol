@@ -21,6 +21,12 @@ const body = {
   ],
 };
 
+const verdictsFrom = (lowest: unknown) =>
+  [1, 2, 3, 4, 5].map((b) => ({
+    bracket: b,
+    verdict: typeof lowest === 'number' && b >= lowest ? 'allowed' : 'not_allowed',
+  }));
+
 /** Spellbook 8.1 answers `bracket`, with a verdict per bracket and its reasons. */
 function stubSpellbook(
   bracket: unknown,
@@ -29,7 +35,7 @@ function stubSpellbook(
   const calls: { url: string; init?: RequestInit }[] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     calls.push({ url: String(input), init });
-    return new Response(JSON.stringify({ bracket, verdicts: [], reasons: [] }), {
+    return new Response(JSON.stringify({ bracket, verdicts: verdictsFrom(bracket), reasons: [] }), {
       status: opts.status ?? 200,
       headers: opts.headers,
     });
@@ -100,6 +106,17 @@ describe('POST /api/spellbook/bracket', () => {
     stubSpellbook(null);
     const res = await request(app).post('/api/spellbook/bracket').send(body);
     expect(res.body).toEqual({ bracket: null, cached: false });
+  });
+
+  it.each([
+    ['no verdicts', { bracket: 3 }],
+    ['verdicts missing a bracket', { bracket: 3, verdicts: verdictsFrom(3).slice(1) }],
+    ['a number the verdicts contradict', { bracket: 2, verdicts: verdictsFrom(4) }],
+    ['null with an open bracket', { bracket: null, verdicts: verdictsFrom(5) }],
+    ['no number', { verdicts: verdictsFrom(null) }],
+  ])('claims nothing for %s', async (_label, payload) => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(payload)));
+    expect((await request(app).post('/api/spellbook/bracket').send(body)).status).toBe(503);
   });
 
   it('gives no verdict for a number outside the brackets', async () => {

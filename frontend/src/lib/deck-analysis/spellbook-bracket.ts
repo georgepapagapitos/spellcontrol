@@ -60,7 +60,7 @@ export async function fetchSpellbookBracket(req: SpellbookRequest): Promise<numb
   if (!answer.ok) throw new SpellbookError('failed');
   const bracket = answer.body?.bracket;
   if (bracket === null) return null;
-  if (typeof bracket !== 'number' || !(bracket >= 1 && bracket <= 5)) {
+  if (typeof bracket !== 'number' || !Number.isInteger(bracket) || bracket < 1 || bracket > 5) {
     throw new SpellbookError('failed');
   }
   return bracket;

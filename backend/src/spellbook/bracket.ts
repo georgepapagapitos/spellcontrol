@@ -48,6 +48,8 @@ export class SpellbookUnavailableError extends Error {
   }
 }
 
+const VERDICTS = new Set(['allowed', 'judgement_call', 'not_allowed']);
+
 const NAME_MAX = 200;
 const CARDS_MAX = 400;
 
@@ -97,16 +99,26 @@ export function deckListKey(list: DeckList): string {
   return createHash('sha256').update(lines.join('\n')).digest('hex');
 }
 
-/** Maps Spellbook's payload to ours; null when it isn't the shape we know. */
+/**
+ * Maps Spellbook's payload to ours; null when it isn't the shape we know. A
+ * claim needs both halves to agree: `bracket` and a verdict for each of the five
+ * brackets whose lowest open one is that number (null when all rule it out). A
+ * missing or odd field gives no verdict rather than a guess.
+ */
 export function parseEstimate(json: unknown): SpellbookBracket | null {
   if (typeof json !== 'object' || json === null) return null;
   const { bracket, verdicts } = json as Record<string, unknown>;
   if (!Array.isArray(verdicts)) return null;
-  if (bracket === null) return { bracket };
-  if (typeof bracket !== 'number' || !Number.isInteger(bracket) || bracket < 1 || bracket > 5) {
-    return null;
+  const open = new Map<number, boolean>();
+  for (const v of verdicts as ({ bracket?: unknown; verdict?: unknown } | null)[]) {
+    if (typeof v?.bracket !== 'number' || typeof v.verdict !== 'string') return null;
+    if (!VERDICTS.has(v.verdict)) return null;
+    open.set(v.bracket, v.verdict !== 'not_allowed');
   }
-  return { bracket };
+  const all = [1, 2, 3, 4, 5];
+  if (open.size !== all.length || !all.every((b) => open.has(b))) return null;
+  const lowest = all.find((b) => open.get(b)) ?? null;
+  return bracket === lowest ? { bracket: lowest } : null;
 }
 
 interface Entry {

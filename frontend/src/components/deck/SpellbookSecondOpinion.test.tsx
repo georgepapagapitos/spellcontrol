@@ -68,7 +68,7 @@ describe('SpellbookSecondOpinion', () => {
   it('says when Spellbook has no answer and retries on request', async () => {
     fetchMock.mockImplementationOnce(() => reply({ error: 'x' }, 503));
     render(<SpellbookSecondOpinion request={request} />);
-    expect(await screen.findByText('Commander Spellbook has no answer right now.')).toBeTruthy();
+    expect(await screen.findByText("Couldn't get a second opinion.")).toBeTruthy();
     fetchMock.mockImplementationOnce(() => reply({ bracket: 2 }));
     // No answer is not a failed load: a quiet "Ask again", not the alert strip.
     expect(screen.queryByRole('alert')).toBeNull();
@@ -80,13 +80,13 @@ describe('SpellbookSecondOpinion', () => {
   it('says it could not reach them on a network failure, without throwing', async () => {
     fetchMock.mockImplementation(() => Promise.reject(new TypeError('offline')));
     render(<SpellbookSecondOpinion request={request} />);
-    expect(await screen.findByText("Couldn't reach Commander Spellbook.")).toBeTruthy();
+    expect(await screen.findByText("Couldn't get a second opinion.")).toBeTruthy();
   });
 
   it('treats an answer in the old shape as a failure instead of guessing', async () => {
     fetchMock.mockImplementation(() => reply({ tag: 'P' }));
     render(<SpellbookSecondOpinion request={request} />);
-    expect(await screen.findByText("Couldn't reach Commander Spellbook.")).toBeTruthy();
+    expect(await screen.findByText("Couldn't get a second opinion.")).toBeTruthy();
   });
 
   it('does not refetch for a new array holding the same list', async () => {

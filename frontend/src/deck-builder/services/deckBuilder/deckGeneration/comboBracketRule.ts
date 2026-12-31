@@ -7,7 +7,12 @@
 // that bracket convergence then cut). The estimator is the oracle: a combo joins
 // only while its combo floor stays at or under the target.
 import type { DetectedCombo, EDHRECCombo, TargetBracket } from '@/deck-builder/types';
-import { countsTowardComboFloor, estimateBracket, floorsAtFourAlone } from '../bracketEstimator';
+import {
+  countsTowardComboFloor,
+  estimateBracket,
+  floorsAtFourAlone,
+  numberedComboFloor,
+} from '../bracketEstimator';
 import { seeksCombos } from '../deckObjective/terms/combos';
 import type { GenerationState } from './state';
 export { seeksCombos };
@@ -50,7 +55,7 @@ function asComplete(combo: EDHRECCombo | DetectedCombo): DetectedCombo {
 
 /**
  * The per-combo pre-filter. A combo with Spellbook's number fits any target at
- * or above it; 1 and 2 fit everywhere. Without the number, Bracket 1-3 refuse a
+ * or above its floor (`numberedComboFloor`). Without the number, Bracket 1-3 refuse a
  * combo that floors the deck at 4 by itself: any counted two-card combo, or the
  * commander plus two cards (`floorsAtFourAlone`). An Exhibition/Core loop or a lone three-card combo
  * stays under the floor, and the cumulative check (comboKeepsBracket) stops a
@@ -66,7 +71,7 @@ export function comboFitsBracket(
   if (target === undefined || target === 'all') return true;
   const complete = asComplete(combo);
   if (!countsTowardComboFloor(complete)) return true;
-  if (complete.spellbookBracket != null) return complete.spellbookBracket <= target;
+  if (complete.spellbookBracket != null) return numberedComboFloor(complete) <= target;
   return target >= 4 || !floorsAtFourAlone(complete, commanderNames);
 }
 

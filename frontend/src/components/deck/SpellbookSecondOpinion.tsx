@@ -81,14 +81,12 @@ export function SpellbookSecondOpinion({ request }: { request: SpellbookRequest 
           </>
         )}
         {state.status === 'unavailable' && (
-          <span className="spellbook-opinion-muted">
-            Commander Spellbook has no answer right now.
-          </span>
+          <span className="spellbook-opinion-muted">Couldn&apos;t get a second opinion.</span>
         )}
       </p>
       {state.status === 'failed' && (
         <LoadError
-          message="Couldn't reach Commander Spellbook."
+          message="Couldn't get a second opinion."
           onRetry={() => setAttempt((n) => n + 1)}
         />
       )}
@@ -99,7 +97,7 @@ export function SpellbookSecondOpinion({ request }: { request: SpellbookRequest 
         </Button>
       )}
       <p className="spellbook-opinion-note">
-        Their tags are their own and don't line up one to one with Brackets 1 to 5.{' '}
+        Their reading of the rules, apart from the estimate above.{' '}
         <a
           href={SPELLBOOK_SITE_URL}
           target="_blank"

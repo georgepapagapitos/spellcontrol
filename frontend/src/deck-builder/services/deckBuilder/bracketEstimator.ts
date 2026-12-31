@@ -40,6 +40,8 @@ export {
   countsTowardComboFloor,
   floorsAtFourAlone,
   bracketsBelow,
+  isSureTwoCardCombo,
+  numberedComboFloor,
   floorOf,
   bracketReasons,
   bracketSource,

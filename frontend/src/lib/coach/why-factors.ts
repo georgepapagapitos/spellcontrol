@@ -450,8 +450,9 @@ export function buildLandUpgradeFactors(s: LandUpgradeSignals): WhyFactor[] {
 }
 
 export interface ComboCompletionSignals {
-  /** Spellbook 8.1's number for the line, when its data has one. */
-  spellbookBracket?: number | null;
+  /** The floor the completed line sets, 0 for none. Unset on data with no
+   *  Spellbook number. */
+  floor?: number;
   /** Total pieces in the combo (including the missing one). */
   totalPieces: number;
   /** How many decks run this combo (Spellbook/EDHREC global count). */
@@ -476,8 +477,8 @@ export function buildComboCompletionFactors(s: ComboCompletionSignals): WhyFacto
       tone: 'pro',
     });
   }
-  // Spellbook's 1 and 2 leave a combo to the table, so there is nothing to mind.
-  if (s.totalPieces === 2 && (s.spellbookBracket == null || s.spellbookBracket >= 3)) {
+  // A line that sets no floor leaves nothing to mind.
+  if (s.totalPieces === 2 && s.floor !== 0) {
     out.push({
       text: 'A two-card combo. Mind your bracket.',
       tone: 'con',

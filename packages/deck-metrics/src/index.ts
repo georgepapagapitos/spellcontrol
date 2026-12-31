@@ -7,14 +7,18 @@ export {
   bracketsBelow,
   countsTowardComboFloor,
   floorsAtFourAlone,
+  isSureTwoCardCombo,
   needsUnnamedCard,
+  numberedComboFloor,
 } from './comboLines';
 import {
   bracketsBelow,
   countsTowardComboFloor,
   independentLines,
   isCommanderCombo,
+  isSureTwoCardCombo,
   needsUnnamedCard,
+  numberedComboFloor,
 } from './comboLines';
 import type { BracketScheme } from './bracketScheme';
 export { isExtraTurnFloor } from './extraTurns';
@@ -525,7 +529,7 @@ const MULTI_CARD_COMBO_WEIGHT = 0.5;
 /** What Spellbook gives each number for, in our words. */
 const NUMBERED_FLOOR_EXAMPLE = {
   3: 'a lock',
-  4: 'a sure two-card combo, a win straight from hand or endless extra turns',
+  4: 'a win straight from hand or endless extra turns',
   5: 'mass land denial',
 } as const;
 
@@ -572,7 +576,7 @@ export function estimateBracket(
 
   // ── 2. Classify combos ──
 
-  // Combos with Spellbook's number floor at that number and nothing else.
+  // Combos with Spellbook's number floor at `numberedComboFloor` and nothing else.
   // `counted` holds the rest (data from before it), which SpellControl's own
   // card-count rules below still read.
   const numbered: DetectedCombo[] = [];
@@ -679,9 +683,20 @@ export function estimateBracket(
     });
   }
 
-  // One floor per number, strongest first, naming that number's cards.
+  // One floor per number, strongest first, naming that number's cards. At 4 the
+  // two-card rule is said apart from Spellbook's reading, which may differ.
+  const twoCard = numbered.filter((c) => numberedComboFloor(c) === 4 && isSureTwoCardCombo(c));
+  if (twoCard.length > 0) {
+    hardFloors.push({
+      bracket: 4,
+      reason: `${twoCard.length === 1 ? 'A two-card combo' : `${twoCard.length} two-card combos`}: not for Brackets 1 to 3`,
+      detail:
+        "Brackets 1 to 3 allow no two-card combos you built for. The estimate can't tell intent, so it counts every one that wins or goes infinite.",
+      comboCards: [...new Set(twoCard.flatMap((c) => c.cards))],
+    });
+  }
   for (const bracket of [5, 4, 3] as const) {
-    const at = numbered.filter((c) => c.spellbookBracket === bracket);
+    const at = numbered.filter((c) => numberedComboFloor(c) === bracket && !twoCard.includes(c));
     if (at.length === 0) continue;
     const subject = at.length === 1 ? 'A combo that rules' : `${at.length} combos that rule`;
     hardFloors.push({

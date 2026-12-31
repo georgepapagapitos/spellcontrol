@@ -5,13 +5,44 @@
 import type { DetectedCombo } from './index';
 
 /**
- * The lowest bracket a combo floors a deck at by Commander Spellbook's own
- * number (`spellbookBracket`, Spellbook 8.1): the lowest bracket that allows it
- * or leaves it to a judgment call. 3, 4 and 5 rule the brackets below out, so
- * they are floors. 1 and 2 never are: nothing is ruled out that the Bracket 2
- * baseline doesn't already cover.
+ * Commander Spellbook's number (`spellbookBracket`, Spellbook 8.1) is the lowest
+ * bracket that allows a combo or leaves it to a judgment call. 3, 4 and 5 rule
+ * the brackets below out, so they are floors. 1 and 2 never are.
  */
 const LOWEST_NUMBERED_FLOOR = 3;
+
+/** A result that wins the game or goes infinite, in Spellbook's wording
+ *  ("Infinite colorless mana", "Near-infinite lifeloss", "Each opponent loses
+ *  the game"). "You can't lose the game" is neither. */
+const WINS_OR_LOOPS = /infinite|^(?!.*can't).*\b(wins?|loses?) the game/i;
+
+/**
+ * Two named cards that win or loop: Brackets 1 to 3 allow none (December 14,
+ * 2026), though Spellbook leaves many of them to the table. An unnamed-card
+ * requirement (`--` in the id) is a third card, met or not. The commander
+ * counts as one of the two when it is a named piece.
+ */
+export function isSureTwoCardCombo(
+  combo: Pick<DetectedCombo, 'comboId' | 'cardCount' | 'results'>
+): boolean {
+  return (
+    combo.cardCount === 2 &&
+    !combo.comboId.includes('--') &&
+    combo.results.some((r) => WINS_OR_LOOPS.test(r))
+  );
+}
+
+/**
+ * The floor a combo with Spellbook's number sets, 0 for none: that number from 3
+ * up, and at least 4 for a sure two-card combo. Nothing else raises it.
+ */
+export function numberedComboFloor(
+  combo: Pick<DetectedCombo, 'comboId' | 'cardCount' | 'results' | 'spellbookBracket'>
+): number {
+  const n = combo.spellbookBracket ?? 0;
+  const floor = n >= LOWEST_NUMBERED_FLOOR ? n : 0;
+  return isSureTwoCardCombo(combo) ? Math.max(floor, 4) : floor;
+}
 
 /** The brackets a floor at `bracket` (2 to 5) rules out, in words. */
 export function bracketsBelow(bracket: number): string {
@@ -69,7 +100,7 @@ export function needsUnnamedCard(
  *  cuts a piece of a combo that isn't raising the bracket. */
 export function countsTowardComboFloor(combo: DetectedCombo): boolean {
   if (!combo.isComplete || needsUnnamedCard(combo)) return false;
-  if (combo.spellbookBracket != null) return combo.spellbookBracket >= LOWEST_NUMBERED_FLOOR;
+  if (combo.spellbookBracket != null) return numberedComboFloor(combo) > 0;
   return !LOW_POWER_COMBO_TAGS.has(combo.bracketTag ?? '');
 }
 
@@ -92,8 +123,8 @@ export function isCommanderCombo(combo: DetectedCombo, commanders: ReadonlySet<s
 
 /**
  * Does this combo floor the deck at Bracket 4 or higher by itself, whatever else
- * the deck runs? With Spellbook's number, that number says so and nothing else
- * does. Without it: true for every counted two-card combo (the December 2026 update bars
+ * the deck runs? With Spellbook's number, `numberedComboFloor` says so. Without
+ * it: true for every counted two-card combo (the December 2026 update bars
  * two-card combos in Brackets 1-3, whatever Spellbook rates them) and for a
  * commander combo. (A deck can also reach the B4 combo floor through several
  * three-card lines plus tutors, mana acceleration or redundancy; that depends
@@ -105,7 +136,7 @@ export function floorsAtFourAlone(
   commanderNames: readonly string[] = []
 ): boolean {
   if (!countsTowardComboFloor(combo)) return false;
-  if (combo.spellbookBracket != null) return combo.spellbookBracket >= 4;
+  if (combo.spellbookBracket != null) return numberedComboFloor(combo) >= 4;
   if (combo.cardCount <= 2) return true;
   return isCommanderCombo(combo, new Set(commanderNames));
 }

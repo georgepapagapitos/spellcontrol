@@ -260,12 +260,12 @@ describe('settingsBreak', () => {
 });
 
 describe('settingsBreak with Spellbook numbers', () => {
-  const row = (spellbookBracket: number) =>
+  const row = (spellbookBracket: number, produces: string[] = []) =>
     fromComboCompletion(
       {
         combo: {
           id: 'c',
-          produces: [],
+          produces,
           popularity: 1,
           spellbookBracket,
           cards: [
@@ -278,14 +278,19 @@ describe('settingsBreak with Spellbook numbers', () => {
       } as unknown as ComboMatch,
       'Harmonize'
     );
-  const at = (n: number, bracket: 2 | 3) =>
-    settingsBreak(row(n), { ...open, bracket }, deckOf(cheapDeck));
+  const at = (n: number, bracket: 2 | 3 | 4, produces?: string[]) =>
+    settingsBreak(row(n, produces), { ...open, bracket }, deckOf(cheapDeck));
 
   it('bars a two-card line only below its number', () => {
     expect(at(1, 2)).toBeNull();
     expect(at(3, 2)).not.toBeNull();
     expect(at(3, 3)).toBeNull();
     expect(at(4, 3)).not.toBeNull();
+  });
+
+  it('bars two cards that loop below Bracket 4, whatever their number', () => {
+    expect(at(1, 3, ['Infinite mana'])).not.toBeNull();
+    expect(at(1, 4, ['Infinite mana'])).toBeNull();
   });
 });
 

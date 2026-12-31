@@ -249,11 +249,11 @@ function bracketRestraint(
       (out && floorCategory(out.name) === cat ? 1 : 0);
     if (held + 1 > settings.ceilings[cat]) return true;
   }
-  // A line with Spellbook's number is barred below that number, and only when it
-  // is a floor (3 and up). Without it: B1-2 bar every two-card line, and B3 the
-  // ones that count toward the combo floor (deck-metrics floorsAtFourAlone).
+  // A line with Spellbook's number is barred below the floor it sets. Without
+  // it: B1-2 bar every two-card line, and B3 the ones that count toward the
+  // combo floor (deck-metrics floorsAtFourAlone).
   if (change.lane === 'combos' && change.comboBracket != null) {
-    if (change.comboBracket >= 3 && change.comboBracket > settings.bracket) return true;
+    if (change.comboBracket > settings.bracket) return true;
   } else if (change.lane === 'combos') {
     if (settings.bracket <= 2 && (change.comboPieces ?? 3) <= 2) return true;
     if (settings.bracket === 3 && change.comboEarly) return true;

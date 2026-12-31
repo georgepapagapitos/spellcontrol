@@ -1,5 +1,5 @@
 import '@/styles/deck-builder-tabs.css';
-import { bracketsBelow } from '@spellcontrol/deck-metrics';
+import { bracketsBelow, isSureTwoCardCombo, numberedComboFloor } from '@spellcontrol/deck-metrics';
 import { type JSX, type ReactNode, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -134,6 +134,14 @@ export function ComboRow({
   detailNote,
 }: ComboRowProps) {
   const { combo } = match;
+  const lineFacts = {
+    comboId: combo.id,
+    cardCount: combo.cards.length,
+    results: combo.produces,
+    spellbookBracket: combo.spellbookBracket,
+  };
+  const floor = combo.spellbookBracket == null ? 0 : numberedComboFloor(lineFacts);
+  const twoCard = floor > 0 && isSureTwoCardCombo(lineFacts);
   // E216: a match can now be missing MORE than one piece (card-scoped search
   // surfaces combos you own 1 of 3 of), so membership drives the art grid
   // rather than a single id. The scalar below stays for the genuinely
@@ -488,12 +496,13 @@ export function ComboRow({
                   </SeparatedList>
                 </p>
               )}
-              {/* Spellbook's number says which brackets a combo is out of. 1
-                  rules out none, so there is nothing to say. `bracket` is the
-                  old data's own column, empty once the number is in. */}
-              {(combo.spellbookBracket ?? 0) >= 2 ? (
-                <p className="deck-combos-row-meta" title="From Commander Spellbook">
-                  Not for {bracketsBelow(combo.spellbookBracket as number)}
+              {/* The floor this combo sets, the estimator's own rule. None,
+                  nothing to say. `bracket` is the old data's own column, empty
+                  once Spellbook's number is in. */}
+              {floor > 0 ? (
+                <p className="deck-combos-row-meta">
+                  {twoCard && 'Two-card combo: '}
+                  {twoCard ? 'not' : 'Not'} for {bracketsBelow(floor)}
                 </p>
               ) : (
                 combo.bracket != null && (
