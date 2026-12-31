@@ -17,7 +17,7 @@ import {
 import { prefetchBasicLands, getGameChangerNames } from '@/deck-builder/services/scryfall/client';
 import { loadTaggerData, hasTaggerData } from '@/deck-builder/services/tagger/client';
 import { offlineCombosCached, offlineGetCombosByIds } from '@/lib/offline';
-import { fetchComboBracketTags } from '@/lib/api/combos';
+import { fetchComboRatings } from '@/lib/api/combos';
 import { bracketLabel } from '../bracketEstimator';
 import { loadCardSimilar, hasCardSimilar } from '../cardSimilar';
 import { buildAlternatePool, type AlternatePoolResult } from '../phaseAlternatePool';
@@ -225,7 +225,8 @@ export function buildSubstituteIntegrityNote(
  * exposes Spellbook's per-combo bracket call. But EDHREC's `comboId` IS the
  * Commander Spellbook variant id verbatim, template suffix included (verified
  * live 2026-09-24: EDHREC's "1529-1887" for Vraska + Vorinclex is the exact id
- * Spellbook's own API returns for that pair), so the same tag the deck page
+ * Spellbook's own API returns for that pair), so the same rating (Spellbook's
+ * number, or its tag on older data) the deck page
  * reads from the local Spellbook dataset (`lib/offline`) can be looked up by
  * id here too. Without it, the bracket estimator (`deck-metrics`) treats every
  * EDHREC-sourced combo as untagged: an Exhibition/Core loop (e.g. Hullbreaker
@@ -246,21 +247,22 @@ export function buildSubstituteIntegrityNote(
  * null (today's conservative behavior) when the dataset isn't cached or a
  * lookup errors.
  */
-async function enrichCombosWithBracketTags(combos: EDHRECCombo[]): Promise<EDHRECCombo[]> {
+async function enrichCombosWithRatings(combos: EDHRECCombo[]): Promise<EDHRECCombo[]> {
   if (combos.length === 0) return combos;
   try {
     const ids = combos.map((c) => c.comboId);
-    const tags = (await offlineCombosCached())
+    const ratings = (await offlineCombosCached())
       ? new Map(
-          Array.from(await offlineGetCombosByIds(ids), ([id, row]) => [id, row.bracketTag ?? null])
+          Array.from(await offlineGetCombosByIds(ids), ([id, row]) => [
+            id,
+            { bracketTag: row.bracketTag ?? null, spellbookBracket: row.spellbookBracket ?? null },
+          ])
         )
-      : await fetchComboBracketTags(ids);
-    if (tags.size === 0) return combos;
-    return combos.map((c) =>
-      tags.has(c.comboId) ? { ...c, bracketTag: tags.get(c.comboId) ?? null } : c
-    );
+      : await fetchComboRatings(ids);
+    if (ratings.size === 0) return combos;
+    return combos.map((c) => ({ ...c, ...ratings.get(c.comboId) }));
   } catch (error) {
-    logger.warn('[DeckGen] combo bracketTag enrichment skipped —', error);
+    logger.warn('[DeckGen] combo rating lookup skipped —', error);
     return combos;
   }
 }
@@ -321,7 +323,7 @@ export async function acquireCommanderDataPhase(
       everyBuild,
     ]);
     state.gameChangerNames = fetchedGCNames;
-    state.combos = await enrichCombosWithBracketTags(fetchedCombos);
+    state.combos = await enrichCombosWithRatings(fetchedCombos);
     // The one copy for the cache: later phases work on the state's own.
     prefetch = structuredClone({
       combos: state.combos,

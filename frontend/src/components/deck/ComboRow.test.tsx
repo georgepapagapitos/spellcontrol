@@ -55,6 +55,25 @@ function renderRow(props: Partial<Parameters<typeof ComboRow>[0]> = {}) {
 }
 
 describe('ComboRow', () => {
+  it.each([
+    [1, 'Draw a card', null],
+    [3, 'Lock', 'Not for Brackets 1 and 2'],
+    [1, 'Infinite mana', 'Two-card combo: not for Brackets 1 to 3'],
+    [1, 'Infinite mana', null, 'C'],
+  ])('says the floor of a %i combo with %s', (spellbookBracket, result, words, bracketTag?) => {
+    const base = match().combo;
+    const produces = [result];
+    const combo = { ...base, description: 'Cast it.', produces, spellbookBracket, bracketTag };
+    renderRow({ match: match({ combo }) });
+    fireEvent.click(screen.getByRole('button', { name: /show steps/i }));
+    if (!words) expect(screen.queryByText(/for Bracket/)).toBeNull();
+    else {
+      const line = (_: string, el: Element | null) =>
+        el?.tagName === 'P' && el.textContent === words;
+      expect(screen.getByText(line)).toBeTruthy();
+    }
+  });
+
   it('renders a complete combo with no missing-piece footer or add CTA', () => {
     renderRow();
 

@@ -185,6 +185,7 @@ function toSummary(c: OfflineCombo): ComboSummary {
     cardCount: c.cardCount,
     bracket: c.bracket,
     bracketTag: c.bracketTag ?? null,
+    spellbookBracket: c.spellbookBracket ?? null,
     templates: c.templates ?? null,
     templateQueries: c.templateQueries ?? null,
     cards: c.cards.map((cc) => ({

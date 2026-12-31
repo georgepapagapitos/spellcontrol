@@ -27,21 +27,18 @@ describe('bracketCeilings', () => {
       fastManaGameChangers: 0,
       massLandDenial: 0,
       extraTurns: 1,
-      stax: 2,
     });
     expect(bracketCeilings(3)).toEqual({
       gameChangers: 3,
       fastManaGameChangers: 0,
       massLandDenial: 0,
       extraTurns: 1,
-      stax: 4,
     });
     expect(bracketCeilings(4)).toEqual({
       gameChangers: 6,
       fastManaGameChangers: 3,
       massLandDenial: 0,
       extraTurns: Infinity,
-      stax: Infinity,
     });
     // Bracket 1 behaves like the lowest band.
     expect(bracketCeilings(1)).toEqual(bracketCeilings(2));
@@ -96,14 +93,6 @@ describe('BracketGuard', () => {
   it('blocks every game changer at bracket 2 (ceiling 0)', () => {
     const guard = new BracketGuard(bracketCeilings(2), new Set(['Mana Crypt']));
     expect(guard.exceedsCeiling('Mana Crypt')).toBe(true); // 0 >= 0, nothing recorded
-  });
-
-  it('counts stax pieces via the hardcoded set, no tagger data needed', () => {
-    const guard = new BracketGuard(bracketCeilings(2), new Set()); // stax ceiling 2
-    expect(guard.exceedsCeiling('Winter Orb')).toBe(false);
-    guard.record('Winter Orb');
-    guard.record('Static Orb'); // both real STAX_PIECES → count now 2
-    expect(guard.exceedsCeiling('Stasis')).toBe(true); // 2 >= 2
   });
 
   it('never blocks an unremarkable card', () => {

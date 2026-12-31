@@ -249,6 +249,7 @@ export async function loadRelevantCombosWithMeta(
     cardCount: row.cardCount,
     bracket: row.bracket,
     bracketTag: row.bracketTag ?? null,
+    spellbookBracket: row.spellbookBracket ?? null,
     templates: row.templates ?? null,
     templateQueries: row.templateQueries ?? null,
     cards: cardsByCombo.get(row.id) ?? [],
@@ -331,14 +332,22 @@ const MAX_TAG_IDS = 200;
 combosRouter.post('/bracket-tags', matchLimiter, async (req: Request, res: Response) => {
   const ids = asStringArray((req.body as { ids?: unknown }).ids, MAX_TAG_IDS);
   if (!ids) return res.status(400).json({ error: 'ids must be a string array.' });
-  if (ids.length === 0) return res.json({ tags: {} });
+  if (ids.length === 0) return res.json({ tags: {}, brackets: {} });
   const rows = await getDb()
-    .select({ id: combos.id, bracketTag: combos.bracketTag })
+    .select({
+      id: combos.id,
+      bracketTag: combos.bracketTag,
+      spellbookBracket: combos.spellbookBracket,
+    })
     .from(combos)
     .where(inArray(combos.id, ids));
   const tags: Record<string, string | null> = {};
-  for (const r of rows) tags[r.id] = r.bracketTag ?? null;
-  res.json({ tags });
+  const brackets: Record<string, number | null> = {};
+  for (const r of rows) {
+    tags[r.id] = r.bracketTag ?? null;
+    brackets[r.id] = r.spellbookBracket ?? null;
+  }
+  res.json({ tags, brackets });
 });
 
 combosRouter.get('/:id', requireAuth, detailLimiter, async (req: Request, res: Response) => {
@@ -369,6 +378,7 @@ combosRouter.get('/:id', requireAuth, detailLimiter, async (req: Request, res: R
     cardCount: comboRow.cardCount,
     bracket: comboRow.bracket,
     bracketTag: comboRow.bracketTag ?? null,
+    spellbookBracket: comboRow.spellbookBracket ?? null,
     templates: comboRow.templates ?? null,
     templateQueries: comboRow.templateQueries ?? null,
     cards: cards.map((c) => ({

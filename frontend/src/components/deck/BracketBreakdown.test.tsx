@@ -42,8 +42,6 @@ function makeEstimation(overrides: Partial<BracketEstimation> = {}): BracketEsti
       fastManaNames: ['Mana Crypt', 'Mana Vault', 'Chrome Mox'],
       tutorCount: 2,
       tutorNames: ['Demonic Tutor', 'Vampiric Tutor'],
-      staxPieceCount: 0,
-      staxPieceNames: [],
       averageCmc: 2.8,
       interactionCount: 11,
     },
@@ -169,7 +167,7 @@ describe('BracketBreakdown', () => {
     });
     const { container } = render(<BracketBreakdown estimation={est} />);
     expect(container.textContent).toContain(
-      "These 3 combos don't raise the bracket: Commander Spellbook rates them fine at Bracket 2, or they need more than two cards."
+      "These 3 combos don't raise the bracket: Commander Spellbook doesn't rule them out of Bracket 2, or they need more than two cards."
     );
     // E382: the rule limits intentional two-card infinite combos; it never said
     // "only combos that end the game".
@@ -242,7 +240,7 @@ describe('BracketBreakdown close call', () => {
     render(<BracketBreakdown estimation={ratingOnly()} />);
     expect(screen.getByText('Two-card infinite combos')).toBeTruthy();
     expect(screen.getByRole('heading', { name: /Close call\s*Bracket 3 or 4/ })).toBeTruthy();
-    expect(screen.getByText(/rates this combo Ruthless, its rating for combos/)).toBeTruthy();
+    expect(screen.getByText(/rates this combo for Bracket 4 and up/)).toBeTruthy();
     expect(
       screen.getByText(
         // E1153 (D4): the soft count is "mana acceleration".

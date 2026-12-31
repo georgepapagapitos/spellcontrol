@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { matchCombos, getCombo, fetchOracleIds, fetchComboBracketTags } from './combos';
+import { matchCombos, getCombo, fetchOracleIds, fetchComboRatings } from './combos';
 import { ensureCombosCached, matchCombosLocal } from '../offline';
 
 // matchCombos prefers client-side matching; mock the offline layer so we can
@@ -161,26 +161,28 @@ describe('matchCombos (server path, the default)', () => {
   });
 });
 
-describe('fetchComboBracketTags', () => {
+describe('fetchComboRatings', () => {
   it('skips the request for no ids', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    expect((await fetchComboBracketTags([])).size).toBe(0);
+    expect((await fetchComboRatings([])).size).toBe(0);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('POSTs the ids and returns a map of tags', async () => {
+  it('POSTs the ids and returns each tag and number', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(jsonResponse({ tags: { '1-2': 'R', '3-4': null } }));
+      .mockResolvedValue(
+        jsonResponse({ tags: { '1-2': 'R', '3-4': null }, brackets: { '1-2': null, '3-4': 4 } })
+      );
 
-    const tags = await fetchComboBracketTags(['1-2', '3-4']);
+    const tags = await fetchComboRatings(['1-2', '3-4']);
 
     expect(fetchSpy).toHaveBeenCalledWith(
       '/api/combos/bracket-tags',
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ ids: ['1-2', '3-4'] }) })
     );
-    expect(tags.get('1-2')).toBe('R');
-    expect(tags.get('3-4')).toBeNull();
+    expect(tags.get('1-2')).toEqual({ bracketTag: 'R', spellbookBracket: null });
+    expect(tags.get('3-4')).toEqual({ bracketTag: null, spellbookBracket: 4 });
   });
 });
 

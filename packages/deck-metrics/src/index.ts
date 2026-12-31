@@ -3,12 +3,22 @@ export { diffGameChangers, GAME_CHANGERS_AS_OF, type GameChangerDrift } from './
 export * from './gameChangers';
 import { isPermanentFastManaGameChanger } from './gameChangers';
 export * from './bracketScheme';
-export { countsTowardComboFloor, floorsAtFourAlone, needsUnnamedCard } from './comboLines';
+export {
+  bracketsBelow,
+  countsTowardComboFloor,
+  floorsAtFourAlone,
+  isSureTwoCardCombo,
+  needsUnnamedCard,
+  numberedComboFloor,
+} from './comboLines';
 import {
+  bracketsBelow,
   countsTowardComboFloor,
   independentLines,
   isCommanderCombo,
+  isSureTwoCardCombo,
   needsUnnamedCard,
+  numberedComboFloor,
 } from './comboLines';
 import type { BracketScheme } from './bracketScheme';
 export { isExtraTurnFloor } from './extraTurns';
@@ -73,6 +83,10 @@ export interface DetectedCombo {
   deckCount: number;
   bracket: number | null;
   bracketTag?: string | null;
+  /** Spellbook 8.1's number: the lowest bracket that allows the combo or leaves
+   *  it to a judgment call. Null or absent on data ingested before it, which
+   *  reads through `bracketTag` instead. */
+  spellbookBracket?: number | null;
   cardCount: number;
   /** Does the deck satisfy every unnamed-card ("template") requirement this
    *  combo carries (see `resolveComboTemplates` in template-query.ts)? Unset
@@ -107,6 +121,9 @@ export interface BracketFloor {
    * estimate reads borderline (see `ratingOnlyComboFloor`).
    */
   ruthlessCombos?: string[][];
+  /** The pieces of the combos behind a floor set by Spellbook's number, so the
+   *  panel names those cards and not every combo's. */
+  comboCards?: string[];
 }
 
 export interface BracketBreakdown {
@@ -138,8 +155,6 @@ export interface BracketBreakdown {
   fastManaNames: string[];
   tutorCount: number;
   tutorNames: string[];
-  staxPieceCount: number;
-  staxPieceNames: string[];
   averageCmc: number;
   interactionCount: number;
 }
@@ -271,60 +286,6 @@ const INTERACTION_CAP = 15;
 const INTERACTION_ROLES: ReadonlySet<RoleKey | null> = new Set(['removal', 'boardwipe']);
 /** Approximate non-land count for a 100-card Commander deck (37 lands). */
 const COMMANDER_NONLAND_COUNT = 63;
-
-/**
- * Canonical "stax piece" cards — resource-denial / lock / tax effects that
- * either slow opponents significantly or lock the game.
- *
- * Scryfall's only related oracle tag is `otag:stasis`, which covers ~12
- * tap-down effects (Winter Orb, Static Orb, Stasis, etc.) and misses the
- * larger spell-tax / cost-tax / strategy-hate body of stax cards. The
- * SpellControl tagger doesn't carry a stax tag either. So we maintain a
- * curated list here — the cEDH/competitive Commander community treats
- * these as the canonical pool. None of them currently overlap with the
- * Game Changers list (Trinisphere is neither list — cut from both after
- * calibration); if a future list update puts one on both, that's harmless,
- * since the floors stack.
- *
- * Floor thresholds parallel the combo logic:
- *  - 3+ pieces → bracket 3 floor (deliberate stax presence)
- *  - 5+ pieces → bracket 4 floor (stax-focused strategy)
- */
-// Only genuine *lock / resource-denial* pieces floor the bracket. We deliberately
-// exclude single-bodied "hatebears" / spell-tax creatures (Thalia, Esper Sentinel,
-// Aven Mindcensor, Archon of Emeria, Eidolon of Rhetoric, Spirit of the Labyrinth,
-// Vryn Wingmare, Glowrider, Notion Thief): these appear in plenty of casual Bracket
-// 2 decks, and counting three of them as a "stax strategy" over-rated white/blue
-// fair decks to Bracket 3 (audit P2 #8). What stays here are effects that, in
-// numbers, actually lock the game (tap-down, sphere taxes, artifact/ability denial).
-const STAX_PIECES = new Set([
-  // Tap-down / mana denial (otag:stasis subset)
-  'Winter Orb',
-  'Static Orb',
-  'Stasis',
-  'Rising Waters',
-  'Damping Field',
-  'Smoke',
-  'Imi Statue',
-  // Sphere / cost-tax stax staples
-  'Sphere of Resistance',
-  'Thorn of Amethyst',
-  'Lodestone Golem',
-  'Damping Sphere',
-  'Rule of Law',
-  // Cumulative-upkeep / artifact stax
-  'Smokestack',
-  'Tangle Wire',
-  // Activated-ability / artifact hate
-  'Cursed Totem',
-  'Null Rod',
-  'Stony Silence',
-  'Collector Ouphe',
-  'Linvala, Keeper of Silence',
-]);
-
-const STAX_FLOOR_BRACKET_3_THRESHOLD = 3;
-const STAX_FLOOR_BRACKET_4_THRESHOLD = 5;
 
 /**
  * The estimator's default/minimum auto-assigned bracket: Battlecruiser (2), not
@@ -468,16 +429,6 @@ export function bracketBorderline(est: BracketEstimation): number | null {
   return softScore >= SOFT_SCORE.unlimitedAt ? 4 : 5;
 }
 
-/**
- * True when `name` is a canonical stax / lock piece (the same curated pool the
- * estimator counts for its stax floors). Exposed so the Bracket Fit replacement
- * finder can refuse to swap in another stax piece — which would re-trigger the
- * very floor the cut was meant to lower.
- */
-export function isStaxPiece(name: string): boolean {
-  return STAX_PIECES.has(name);
-}
-
 // Game Changer membership as both the estimator's floor and BracketGuard's
 // pick-time ceiling count it — a thin wrapper (not a curated list, since GC
 // membership is the live/hardcoded Set threaded in from getGameChangerNames())
@@ -575,6 +526,13 @@ const COMBO_REDUNDANCY_THRESHOLD = 4;
  */
 const MULTI_CARD_COMBO_WEIGHT = 0.5;
 
+/** What Spellbook gives each number for, in our words. */
+const NUMBERED_FLOOR_EXAMPLE = {
+  3: 'a lock',
+  4: 'a win straight from hand or endless extra turns',
+  5: 'mass land denial',
+} as const;
+
 export function estimateBracket(
   allCardNames: string[],
   detectedCombos: DetectedCombo[] | undefined,
@@ -594,7 +552,6 @@ export function estimateBracket(
   const extraTurns: string[] = [];
   const fastMana: string[] = [];
   const tutors: string[] = [];
-  const staxPieces: string[] = [];
   // Counterspells whose only interaction role is countering (not also tagged
   // removal/boardwipe). getCardRole never emits a "counterspell" role, so these
   // are otherwise invisible to the interaction-density soft signal — which badly
@@ -610,7 +567,6 @@ export function estimateBracket(
     if (isMassLandDenialFloor(name, tags)) massLandDenial.push(name);
     if (isExtraTurnFloor(name, tags)) extraTurns.push(name);
     if (FAST_MANA.has(name)) fastMana.push(name);
-    if (STAX_PIECES.has(name)) staxPieces.push(name);
     if (tags.hasTag(name, 'counterspell') && !INTERACTION_ROLES.has(tags.getCardRole(name)))
       counterspells.add(name);
     // Only count as tutor if primary role is cardDraw — cards like Cultivate
@@ -620,10 +576,13 @@ export function estimateBracket(
 
   // ── 2. Classify combos ──
 
-  let twoCardComboCount = 0;
-  let multiCardComboCount = 0;
+  // Combos with Spellbook's number floor at `numberedComboFloor` and nothing else.
+  // `counted` holds the rest (data from before it), which SpellControl's own
+  // card-count rules below still read.
+  const numbered: DetectedCombo[] = [];
   const counted: DetectedCombo[] = [];
-  // Complete loops Spellbook rates Exhibition/Core: no floor, but a deck that
+  // Complete loops that set no floor (Spellbook's 1 or 2, or its old
+  // Exhibition/Core tags): no floor, but a deck that
   // can draw its library is stronger than one that can't, so they add to the
   // power signal as combo engines. A template variant is neither: we can't
   // tell whether its unnamed card is in the deck.
@@ -635,10 +594,13 @@ export function estimateBracket(
       loops.push(combo);
       continue;
     }
-    counted.push(combo);
-    if (combo.cardCount <= 2) twoCardComboCount++;
-    else multiCardComboCount++;
+    (combo.spellbookBracket != null ? numbered : counted).push(combo);
   }
+  const floorSetting = [...numbered, ...counted];
+  const twoCardComboCount = floorSetting.filter((c) => c.cardCount <= 2).length;
+  const multiCardComboCount = floorSetting.length - twoCardComboCount;
+  const oldTwoCard = counted.filter((c) => c.cardCount <= 2).length;
+  const oldMultiCard = counted.length - oldTwoCard;
 
   const commanders = new Set(commanderNames);
   const multiCard = counted.filter((c) => c.cardCount > 2);
@@ -646,8 +608,7 @@ export function estimateBracket(
   // Independent three-card-or-larger lines (lines through one card count once).
   // One sets no floor; two or more do (ruling D3, 2026-12-14).
   const multiCardLines = independentLines(multiCard, () => 1, commanders);
-  const comboFloorFires =
-    twoCardComboCount > 0 || commanderCombos.length > 0 || multiCardLines >= 2;
+  const comboFloorFires = oldTwoCard > 0 || commanderCombos.length > 0 || multiCardLines >= 2;
 
   // A complete combo raises the floor or adds power, never neither. A lone
   // three-card combo that wins sits under the floor gate, so it counts as an
@@ -722,16 +683,40 @@ export function estimateBracket(
     });
   }
 
-  if (twoCardComboCount > 0) {
+  // One floor per number, strongest first, naming that number's cards. At 4 the
+  // two-card rule is said apart from Spellbook's reading, which may differ.
+  const twoCard = numbered.filter((c) => numberedComboFloor(c) === 4 && isSureTwoCardCombo(c));
+  if (twoCard.length > 0) {
+    hardFloors.push({
+      bracket: 4,
+      reason: `${twoCard.length === 1 ? 'A two-card combo' : `${twoCard.length} two-card combos`}: not for Brackets 1 to 3`,
+      detail:
+        "Brackets 1 to 3 allow no two-card combos you built for. The estimate can't tell intent, so it counts each one that wins or goes infinite. The exception is a pair Commander Spellbook had rated low power and still leaves open to Brackets 1 and 2.",
+      comboCards: [...new Set(twoCard.flatMap((c) => c.cards))],
+    });
+  }
+  for (const bracket of [5, 4, 3] as const) {
+    const at = numbered.filter((c) => numberedComboFloor(c) === bracket && !twoCard.includes(c));
+    if (at.length === 0) continue;
+    const subject = at.length === 1 ? 'A combo that rules' : `${at.length} combos that rule`;
+    hardFloors.push({
+      bracket,
+      reason: `${subject} out ${bracketsBelow(bracket)}`,
+      detail: `This is Commander Spellbook's reading of Wizards' bracket rules. It does that for ${NUMBERED_FLOOR_EXAMPLE[bracket]}, for example.`,
+      comboCards: [...new Set(at.flatMap((c) => c.cards))],
+    });
+  }
+
+  if (oldTwoCard > 0) {
     // Brackets 1-3 allow no two-card combos (December 14, 2026 update; the
     // October 2025 late-game carve-out for Bracket 3 is gone), whatever
     // Spellbook rates them. Spellbook's Exhibition/Core loops are exempt
     // upstream (LOW_POWER_COMBO_TAGS, ruling D2).
     const comboLabel =
-      multiCardComboCount === 0
-        ? `${twoCardComboCount} two-card combo${twoCardComboCount === 1 ? '' : 's'}`
-        : `${twoCardComboCount} two-card + ${multiCardComboCount} multi-card combo${
-            twoCardComboCount + multiCardComboCount === 1 ? '' : 's'
+      oldMultiCard === 0
+        ? `${oldTwoCard} two-card combo${oldTwoCard === 1 ? '' : 's'}`
+        : `${oldTwoCard} two-card + ${oldMultiCard} multi-card combo${
+            oldTwoCard + oldMultiCard === 1 ? '' : 's'
           }`;
     hardFloors.push({
       bracket: 4,
@@ -754,7 +739,7 @@ export function estimateBracket(
     );
     const isComboDense = independentComboCount >= COMBO_REDUNDANCY_THRESHOLD;
     const usesCommander = commanderCombos.length > 0;
-    const comboLabel = `${multiCardComboCount} multi-card combo${multiCardComboCount === 1 ? '' : 's'}`;
+    const comboLabel = `${oldMultiCard} multi-card combo${oldMultiCard === 1 ? '' : 's'}`;
 
     if (accel >= 4 || isComboDense || usesCommander) {
       const byRedundancyOnly = isComboDense && accel < 4 && !usesCommander;
@@ -798,22 +783,6 @@ export function estimateBracket(
       reason: `${extraTurns.length} extra turn spells`,
       detail:
         "Brackets 1 to 3 are for decks that don't mean to take more than one extra turn, and Wizards suggest one extra-turn card as the rule of thumb. One card you can recur counts too, and the estimate doesn't check for recursion.",
-    });
-  }
-
-  if (staxPieces.length >= STAX_FLOOR_BRACKET_4_THRESHOLD) {
-    hardFloors.push({
-      bracket: 4,
-      reason: `${staxPieces.length} stax / lock pieces`,
-      detail:
-        "Wizards' rules don't mention stax. Bracket 4 here is SpellControl's own reading: this much can lock opponents out of the game.",
-    });
-  } else if (staxPieces.length >= STAX_FLOOR_BRACKET_3_THRESHOLD) {
-    hardFloors.push({
-      bracket: 3,
-      reason: `${staxPieces.length} stax / lock pieces`,
-      detail:
-        "Wizards' rules don't mention stax. Bracket 3 here is SpellControl's own reading: several pieces make a resource-denial plan.",
     });
   }
 
@@ -891,7 +860,7 @@ export function estimateBracket(
       fastManaGameChangerNames: fastManaGameChangers,
       twoCardComboCount,
       multiCardComboCount,
-      comboPieceNames: [...new Set(counted.flatMap((c) => c.cards))],
+      comboPieceNames: [...new Set(floorSetting.flatMap((c) => c.cards))],
       lowPowerComboCount: loops.length,
       loopCombos: engineCombos.map((c) => c.cards),
       loopEngineCount,
@@ -899,8 +868,6 @@ export function estimateBracket(
       fastManaNames: fastMana,
       tutorCount: tutors.length,
       tutorNames: tutors,
-      staxPieceCount: staxPieces.length,
-      staxPieceNames: staxPieces,
       averageCmc,
       interactionCount,
     },
@@ -925,5 +892,6 @@ export * from './scryfall-images.js';
  * feedback label (E418) names the version that made the estimate it judges.
  * 2: the December 14, 2026 bracket scheme (new names, floors and Bracket 5).
  * 3: the mass land denial set corrected against Wizards' definition.
+ * 4: combos floor at Spellbook 8.1's number; stax pieces set no floor.
  */
-export const BRACKET_ESTIMATOR_VERSION = 3;
+export const BRACKET_ESTIMATOR_VERSION = 4;

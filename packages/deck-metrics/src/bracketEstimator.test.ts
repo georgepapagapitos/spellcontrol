@@ -638,108 +638,26 @@ describe('estimateBracket — hard floors', () => {
     expect(r.breakdown.interactionCount).toBe(3);
   });
 
-  // b3: STAX over-triggers on casual white — Thalia, Guardian of Thraben /
-  // Esper Sentinel / Aven Mindcensor are common white hatebears that trip the
-  // STAX/heavy signal in casual white decks (audit P2 #8). The fix excludes
-  // single-bodied "spell-tax creatures" from STAX_PIECES. Even three of them
-  // together should NOT trigger a bracket floor.
-  it('b3: Thalia + Esper Sentinel + Aven Mindcensor are not stax pieces (casual white hatebears)', () => {
-    const r = estimateBracket(
-      ['Thalia, Guardian of Thraben', 'Esper Sentinel', 'Aven Mindcensor', 'Plains', 'Forest'],
-      undefined,
-      3,
-      undefined,
-      undefined,
-      new Set(),
-      tags
-    );
-    // None of these should appear in the stax signal — they are hatebears, not lock pieces.
-    expect(r.breakdown.staxPieceCount).toBe(0);
-    expect(r.breakdown.staxPieceNames).not.toContain('Thalia, Guardian of Thraben');
-    expect(r.breakdown.staxPieceNames).not.toContain('Esper Sentinel');
-    expect(r.breakdown.staxPieceNames).not.toContain('Aven Mindcensor');
-    // Without a stax floor, a casual white deck stays at Core (2).
-    expect(r.hardFloors.find((f) => f.reason.includes('stax'))).toBeUndefined();
-    expect(r.bracket).toBe(2);
-  });
-
-  it('b3: casual white hatebears + 2 real stax pieces stay below the 3-piece floor', () => {
-    // Only genuinely lock/resource-denial pieces count toward the stax threshold.
-    // Even with Thalia + Esper Sentinel + Aven Mindcensor, only the real lock
-    // pieces (Winter Orb, Static Orb) count — so total = 2, below the 3-piece floor.
-    const r = estimateBracket(
-      [
-        'Thalia, Guardian of Thraben',
-        'Esper Sentinel',
-        'Aven Mindcensor',
-        'Winter Orb',
-        'Static Orb',
-        'Plains',
-      ],
-      undefined,
-      3,
-      undefined,
-      undefined,
-      new Set(),
-      tags
-    );
-    expect(r.breakdown.staxPieceCount).toBe(2); // only the 2 real lock pieces
-    // 2 real stax pieces = below the 3-piece floor threshold
-    expect(r.hardFloors.find((f) => f.reason.includes('stax'))).toBeUndefined();
-    expect(r.bracket).toBe(2);
-  });
-
-  it('0–2 stax pieces do not trigger a bracket floor (toolbox use)', () => {
-    const r = estimateBracket(
-      ['Cursed Totem', 'Null Rod', 'Forest'],
-      undefined,
-      4,
-      undefined,
-      undefined,
-      new Set(),
-      tags
-    );
-    expect(r.breakdown.staxPieceCount).toBe(2);
-    expect(r.hardFloors.find((f) => f.reason.includes('stax'))).toBeUndefined();
-    // No hard floor → Core (2) baseline.
-    expect(r.bracket).toBe(2);
-  });
-
-  it('3–4 stax pieces trigger the bracket-3 floor (deliberate plan)', () => {
-    const r = estimateBracket(
-      ['Cursed Totem', 'Null Rod', 'Stony Silence', 'Forest'],
-      undefined,
-      4,
-      undefined,
-      undefined,
-      new Set(),
-      tags
-    );
-    expect(r.breakdown.staxPieceCount).toBe(3);
-    expect(r.bracket).toBeGreaterThanOrEqual(3);
-    expect(r.hardFloors.some((f) => f.bracket === 3 && f.reason.includes('stax'))).toBe(true);
-  });
-
-  it('5+ stax pieces trigger the bracket-4 floor (stax-focused strategy)', () => {
+  // Wizards' rules have nothing on stax, so lock pieces set no floor (2026-12-31).
+  it('lock pieces raise nothing, however many', () => {
     const r = estimateBracket(
       [
         'Winter Orb',
         'Static Orb',
-        'Smokestack',
         'Sphere of Resistance',
         'Thorn of Amethyst',
-        'Forest',
+        'Smokestack',
+        'Tangle Wire',
       ],
       undefined,
-      4,
+      3.5,
       undefined,
       undefined,
       new Set(),
       tags
     );
-    expect(r.breakdown.staxPieceCount).toBe(5);
-    expect(r.bracket).toBeGreaterThanOrEqual(4);
-    expect(r.hardFloors.some((f) => f.bracket === 4 && f.reason.includes('stax'))).toBe(true);
+    expect(r.hardFloors).toEqual([]);
+    expect(r.bracket).toBe(2);
   });
 });
 

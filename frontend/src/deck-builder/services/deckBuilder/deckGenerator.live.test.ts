@@ -281,18 +281,20 @@ function edhrecFailure(url: string): Response | null {
 }
 if (HTTP_CACHE_DIR) mkdirSync(HTTP_CACHE_DIR, { recursive: true });
 const BRACKET_TAGS_ENV = process.env.LIVE_GEN_BRACKET_TAGS;
-const BRACKET_TAGS: Record<string, string | null> | undefined = BRACKET_TAGS_ENV
-  ? (
-      JSON.parse(
+// `brackets` is Spellbook 8.1's number per id; a fixture recorded before
+// production ingested it has `tags` only, and reads as that data does.
+const BRACKET_TAGS:
+  { tags: Record<string, string | null>; brackets?: Record<string, number | null> } | undefined =
+  BRACKET_TAGS_ENV
+    ? (JSON.parse(
         readFileSync(
           BRACKET_TAGS_ENV === '1'
             ? resolve(here, '__fixtures__', 'live-bracket-tags.fixture.json')
             : resolve(BRACKET_TAGS_ENV),
           'utf8'
         )
-      ) as { tags: Record<string, string | null> }
-    ).tags
-  : undefined;
+      ) as { tags: Record<string, string | null>; brackets?: Record<string, number | null> })
+    : undefined;
 
 // E122: env-gated owned-collection knob so the panel can A/B
 // collectionStrategy=prefer (and 'partial'/'available') against a real
@@ -509,10 +511,10 @@ beforeAll(async () => {
     const known = BRACKET_TAGS;
     if (known && url.endsWith('/api/combos/bracket-tags')) {
       const { ids } = JSON.parse(String(init?.body ?? '{}')) as { ids?: string[] };
-      const tags = Object.fromEntries(
-        (ids ?? []).filter((id) => id in known).map((id) => [id, known[id]])
-      );
-      return new Response(JSON.stringify({ tags }), { status: 200 });
+      const hit = (ids ?? []).filter((id) => id in known.tags);
+      const tags = Object.fromEntries(hit.map((id) => [id, known.tags[id]]));
+      const brackets = Object.fromEntries(hit.map((id) => [id, known.brackets?.[id] ?? null]));
+      return new Response(JSON.stringify({ tags, brackets }), { status: 200 });
     }
     const failed = edhrecFailure(url);
     if (failed) return failed;

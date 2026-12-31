@@ -45,6 +45,7 @@ function variants(prefix: string, n: number): unknown[] {
     ],
     produces: [{ feature: { name: 'Infinite mana' } }],
     legalities: { commander: true },
+    bracket: 1,
     popularity: i,
   }));
 }
@@ -410,6 +411,7 @@ describe('ingestCombos stage-and-swap: review cases (E1123)', () => {
         uses: [{ card: { name: 'Name \udc00 here', oracleId: 'surrogate-a' } }],
         produces: [{ feature: { name: 'Infinite \ud800 mana' } }],
         legalities: { commander: true },
+        bracket: 1,
         popularity: 1,
       },
     ];

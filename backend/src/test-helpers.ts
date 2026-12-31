@@ -284,6 +284,7 @@ export async function createTestEnv(): Promise<TestEnv> {
       card_count INTEGER NOT NULL,
       bracket INTEGER,
       bracket_tag TEXT,
+      spellbook_bracket INTEGER,
       templates JSONB,
       template_queries JSONB,
       updated_at BIGINT NOT NULL

@@ -50,7 +50,7 @@ function sig(
   bracketOverride?: 1 | 2 | 3 | 4 | 5 | null
 ): string {
   return [
-    'v32-analysis-verdicts',
+    'v33-spellbook-brackets',
     deck.commander?.name ?? '',
     deck.partnerCommander?.name ?? '',
     deck.cards
@@ -60,7 +60,7 @@ function sig(
     // '?' = the combo match hadn't answered, which is not "no combos".
     combo
       ? combo.inDeck
-          .map((m) => m.combo.id)
+          .map(({ combo: c }) => `${c.id}:${c.spellbookBracket ?? ''}:${c.bracketTag ?? ''}`)
           .sort()
           .join(',')
       : '?',
@@ -228,7 +228,7 @@ describe('useCommanderBracketAnalysis — active', () => {
       await vi.advanceTimersByTimeAsync(600);
     });
     expect(analyzeCommanderDeck).toHaveBeenCalledTimes(1);
-    const next = sig(saved).replace(/^v32-analysis-verdicts\|/, 'v32-analysis-verdicts~98|');
+    const next = sig(saved).replace(/^v33-spellbook-brackets\|/, 'v33-spellbook-brackets~98|');
     expect(a.updateDeck).toHaveBeenCalledWith(
       'd1',
       expect.objectContaining({ gradeBracketSignature: next }),
@@ -240,6 +240,32 @@ describe('useCommanderBracketAnalysis — active', () => {
       await vi.advanceTimersByTimeAsync(600);
     });
     expect(analyzeCommanderDeck).toHaveBeenCalledTimes(1);
+  });
+
+  // The ingest re-rates combos under the same ids: a saved estimate must follow.
+  it.each([
+    ['its number', { spellbookBracket: 4 }],
+    ['its tag', { bracketTag: 'E' }],
+  ])('recomputes a saved estimate when a combo changes %s', async (_label, rating) => {
+    const rated = (extra: object) =>
+      ({
+        inDeck: [{ combo: { id: 'cx', ...extra } }],
+        oneAway: [],
+        almostInCollection: [],
+      }) as never;
+    const deck = makeDeck();
+    (deck as Deck).gradeBracketSignature = sig(deck, rated({}));
+    vi.mocked(analyzeCommanderDeck).mockResolvedValue(RESULT as never);
+    const a = args({ deck, comboData: rated(rating) });
+    renderHook(() => useCommanderBracketAnalysis(a));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(a.updateDeck).toHaveBeenCalledWith(
+      'd1',
+      expect.objectContaining({ gradeBracketSignature: sig(deck, rated(rating)) }),
+      true
+    );
   });
 
   it('includes partner + combo ids in the signature and still runs', async () => {

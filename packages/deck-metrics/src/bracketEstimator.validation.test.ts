@@ -240,15 +240,14 @@ const REFERENCE_DECKS: ReferenceDeck[] = [
     boardwipeCount: 2,
     completedCombos: [{ bracket: 4, bracketTag: 'S' }],
   },
-  // ── Bracket 4: stax-focused ──────────────────────────────────────────────
+  // ── Lock pieces: no floor ──────────────────────────────────────────────
   {
     name: 'Mono-W Stax (optimized)',
-    expectedBracket: 4,
-    sourceCitation:
-      'SpellControl rule (the brackets are silent on stax): five lock pieces floor at 4.',
+    expectedBracket: 2,
+    sourceCitation: 'The brackets say nothing about stax, so lock pieces set no floor.',
     notes:
       'Five canonical stax pieces (Winter Orb, Static Orb, Sphere of Resistance, Thorn ' +
-      'of Amethyst, Smokestack). Exercises the 5+ stax-piece bracket-4 floor.',
+      'of Amethyst, Smokestack).',
     cards: [
       'Hokori, Dust Drinker',
       'Winter Orb',

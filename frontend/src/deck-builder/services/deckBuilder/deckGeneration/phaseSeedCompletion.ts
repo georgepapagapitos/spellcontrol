@@ -283,6 +283,7 @@ function asDetected(combo: EDHRECCombo, missingCards: string[] = []): DetectedCo
     deckCount: combo.deckCount,
     bracket: combo.bracket,
     bracketTag: combo.bracketTag ?? null,
+    spellbookBracket: combo.spellbookBracket ?? null,
     cardCount: combo.cardCount,
   };
 }

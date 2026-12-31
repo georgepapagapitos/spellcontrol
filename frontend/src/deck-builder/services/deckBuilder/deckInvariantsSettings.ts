@@ -29,7 +29,6 @@ import {
   isExtraTurnFloor,
   isMassLandDenialFloor,
   isPermanentFastManaGameChanger,
-  isStaxPiece,
 } from './bracketEstimator';
 import { buildAroundNames } from './deckGeneration/buildAround';
 import { deckColorSourceCounts, strictPipColors } from './manabaseMath';
@@ -243,7 +242,6 @@ function checkBracket(
     ['fast mana Game Changers', ceilings.fastManaGameChangers, isPermanentFastManaGameChanger],
     ['mass land denial', ceilings.massLandDenial, isMassLandDenialFloor],
     ['extra turns', ceilings.extraTurns, isExtraTurnFloor],
-    ['stax', ceilings.stax, isStaxPiece],
   ];
   for (const [label, cap, is] of signals) {
     if (!Number.isFinite(cap)) continue;

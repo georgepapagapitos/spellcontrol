@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { __resetCombosBulkForTesting, getCombosBulk } from './combos-export';
 import { createTestEnv } from '../test-helpers';
 import { getDb } from '../db';
-import { combos, comboCards } from '../db/schema';
+import { combos, comboCards, comboIngestRuns } from '../db/schema';
 import type { OfflineCombo } from './types';
 
 let cleanup: () => Promise<void>;
@@ -125,6 +125,14 @@ describe('getCombosBulk', () => {
     const rows = JSON.parse(gunzipSync(bulk.gzipped).toString('utf-8')) as OfflineCombo[];
     const popular = rows.find((r) => r.id === 'c-popular')!;
     expect(popular.cards.map((c) => c.oracleId)).toEqual(['o-b', 'o-a']);
+  });
+
+  it('rebuilds as soon as an ingest has finished, inside the window', async () => {
+    const before = await getCombosBulk();
+    await getDb()
+      .insert(comboIngestRuns)
+      .values({ id: 'run-1', startedAt: 1, finishedAt: 2, combosWritten: 1, source: 'test' });
+    expect(await getCombosBulk()).not.toBe(before);
   });
 
   it('reuses the cached payload across calls within the rebuild window', async () => {

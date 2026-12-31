@@ -154,7 +154,6 @@ function floorChips(reason: string, breakdown: BracketEstimation['breakdown']): 
   if (r.includes('game changer')) return breakdown.gameChangerNames;
   if (r.includes('land denial')) return breakdown.massLandDenialNames;
   if (r.includes('extra turn')) return breakdown.extraTurnNames;
-  if (r.includes('stax')) return breakdown.staxPieceNames;
   if (r.includes('combo')) return breakdown.comboPieceNames ?? [];
   return [];
 }
@@ -292,7 +291,7 @@ function judgmentFor(
       sides: [
         {
           bracket: 4,
-          why: `Commander Spellbook rates ${which} Ruthless, its rating for combos that belong at Bracket 4 and up.`,
+          why: `Commander Spellbook rates ${which} for Bracket 4 and up.`,
         },
         {
           bracket: 3,
@@ -491,7 +490,9 @@ export function BracketBreakdown({
             {sortedFloors.map((f, i) => {
               // The rewritten combo row shows no art: the judgment below
               // names the deciding pair, and the Combos panel lists them all.
-              const chips = hardFloors.includes(f) ? floorChips(f.reason, breakdown) : [];
+              const chips = !hardFloors.includes(f)
+                ? []
+                : (f.comboCards ?? floorChips(f.reason, breakdown));
               const comboNote = comboFloorNote(f.reason, breakdown);
               return (
                 <li key={`${f.bracket}-${f.reason}-${i}`} className="bracket-breakdown-floor">
@@ -515,8 +516,8 @@ export function BracketBreakdown({
           <div className="bracket-breakdown-loops">
             <p className="bracket-breakdown-footnote">
               {loops.length === 1
-                ? "Doesn't raise the bracket: Commander Spellbook rates it fine at Bracket 2, or it needs more than two cards. It counts toward how strong the cards are."
-                : `These ${loops.length} combos don't raise the bracket: Commander Spellbook rates them fine at Bracket 2, or they need more than two cards. They count toward how strong the cards are.`}
+                ? "Doesn't raise the bracket: Commander Spellbook doesn't rule it out of Bracket 2, or it needs more than two cards. It counts toward how strong the cards are."
+                : `These ${loops.length} combos don't raise the bracket: Commander Spellbook doesn't rule them out of Bracket 2, or they need more than two cards. They count toward how strong the cards are.`}
             </p>
             <ul className="list-stack list-stack--tight bracket-breakdown-loop-list">
               {loops.map((cards) => (
@@ -532,7 +533,8 @@ export function BracketBreakdown({
               {lowPowerCombos === 1
                 ? '1 more combo is in the deck, but'
                 : `${lowPowerCombos} more combos are in the deck, but`}{' '}
-              Commander Spellbook rates {lowPowerCombos === 1 ? 'it' : 'them'} fine at Bracket 2.
+              Commander Spellbook doesn't rule {lowPowerCombos === 1 ? 'it' : 'them'} out of Bracket
+              2.
             </p>
           )
         )}

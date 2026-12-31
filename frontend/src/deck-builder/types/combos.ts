@@ -9,6 +9,8 @@ export interface EDHRECCombo {
   rank: number;
   bracket: number | null;
   bracketTag?: string | null;
+  /** Spellbook 8.1's number; absent on data ingested before it. */
+  spellbookBracket?: number | null;
   prereqCount: number;
   cardCount: number;
   /** EDHREC combo-page path (e.g. "/combos/golgari/250-779"), or null. */
@@ -24,6 +26,7 @@ export interface DetectedCombo {
   deckCount: number;
   bracket: number | null;
   bracketTag?: string | null;
+  spellbookBracket?: number | null;
   cardCount: number;
   /** Does the deck satisfy every unnamed-card ("template") requirement this
    *  combo carries (`resolveComboTemplates`, `@spellcontrol/deck-metrics`)?

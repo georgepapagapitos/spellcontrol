@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { logger } from '../logger';
 import { getDb, getPool } from '../db';
+import lowPowerSeed from './low-power-seed.json';
 
 /**
  * Stage-and-swap for the combo dataset (E1123).
@@ -276,6 +277,33 @@ export async function insertStagingRows(
     sql`INSERT INTO ${staging} (${cols})
         SELECT ${cols} FROM json_populate_recordset(NULL::${staging}, ${JSON.stringify(wellFormed(rows))}::json)`
   );
+}
+
+/**
+ * Spellbook 8.1 dropped `bracketTag`. A staged combo with none takes the live
+ * row's by id, so each one keeps its last known tag from ingest to ingest, and
+ * failing that the one low-power-seed.json recorded before 8.1 (a dataset that
+ * had already taken the tagless feed has none to carry). The estimator's
+ * two-card rule reads it. A feed that still carries tags wrote its own and is
+ * left alone. A combo new since 8.1 has none.
+ *
+ * The seed is `{ "E": [ids], "C": [ids] }`; a fuller list replaces the file.
+ */
+export async function carryOverBracketTags(): Promise<void> {
+  const [combos] = LIVE_TABLES;
+  await getDb().execute(sql`
+    UPDATE ${ident(combos + STAGING_SUFFIX)} AS n SET bracket_tag = c.bracket_tag
+    FROM ${ident(combos)} AS c
+    WHERE c.id = n.id AND n.bracket_tag IS NULL AND c.bracket_tag IS NOT NULL
+  `);
+  const seed = Object.fromEntries(
+    (['E', 'C'] as const).flatMap((tag) => lowPowerSeed[tag].map((id) => [id, tag]))
+  );
+  await getDb().execute(sql`
+    UPDATE ${ident(combos + STAGING_SUFFIX)} AS n SET bracket_tag = s.value
+    FROM jsonb_each_text(${JSON.stringify(seed)}::jsonb) AS s
+    WHERE s.key = n.id AND n.bracket_tag IS NULL
+  `);
 }
 
 /** Refreshes planner statistics on the staged tables before they go live. */

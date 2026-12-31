@@ -13,6 +13,7 @@ import {
   bracketTagToNumber,
 } from './ingest';
 import { testDatabaseUrl } from '../test-helpers';
+import variants81 from './__fixtures__/spellbook-8.1-variants.json';
 
 /** Builds a minimal Response-shaped object whose `body` is a WHATWG
  * ReadableStream emitting `bodyText`. Lets us drive `streamSpellbookVariants`
@@ -357,6 +358,7 @@ describe('ingestCombos (db)', () => {
         card_count INTEGER NOT NULL,
         bracket INTEGER,
         bracket_tag TEXT,
+        spellbook_bracket INTEGER,
         templates JSONB,
         template_queries JSONB,
         updated_at BIGINT NOT NULL
@@ -405,6 +407,7 @@ describe('ingestCombos (db)', () => {
         ],
         produces: [{ feature: { name: 'Infinite mana' } }],
         legalities: { commander: true },
+        bracket: 1,
         popularity: 100,
       },
     ];
@@ -418,19 +421,86 @@ describe('ingestCombos (db)', () => {
   });
 
   // Spellbook 8.1 (2026-12-30): `bracketTag` gone, a numeric `bracket` in its
-  // place, null on a banned variant. Shape taken from the live variants.json.
-  it('refuses a feed in the 8.1 shape and keeps the current dataset', async () => {
-    const card = (name: string, oracleId: string) => ({ card: { name, oracleId } });
+  // place, null on a banned variant. Real variants, trimmed to what is read.
+  it('reads the 8.1 number into spellbook_bracket and skips banned variants', async () => {
+    const result = await ingestCombos(Object.values(variants81));
+    expect(result).toMatchObject({ written: 7, skipped: 1 });
+    const rows = await pool.query(
+      'SELECT id, spellbook_bracket, bracket, bracket_tag FROM combos ORDER BY id'
+    );
+    const byId = Object.fromEntries(rows.rows.map((r) => [r.id, r]));
+    expect(byId[variants81.n1two.id].spellbook_bracket).toBe(1);
+    expect(byId[variants81.n3.id].spellbook_bracket).toBe(3);
+    expect(byId[variants81.n4two.id].spellbook_bracket).toBe(4);
+    expect(byId[variants81.n5.id].spellbook_bracket).toBe(5);
+    expect(byId[variants81.banned.id]).toBeUndefined();
+    // The old columns stay empty on a first ingest: nothing to carry over.
+    expect(rows.rows.every((r) => r.bracket === null && r.bracket_tag === null)).toBe(true);
+  });
+
+  it('still reads a feed from before 8.1, with no number of its own', async () => {
     await ingestCombos([
-      { id: 'kept', bracketTag: 'E', uses: [card('Card A', 'a')], legalities: { commander: true } },
+      {
+        id: 'old',
+        bracketTag: 'R',
+        bracket: 4,
+        uses: [{ card: { name: 'Card A', oracleId: 'a' } }],
+        legalities: { commander: true },
+      },
     ]);
-    const next = [
-      { id: 'n1', bracket: 1, uses: [card('Card B', 'b')], legalities: { commander: true } },
-      { id: 'n2', bracket: null, uses: [card('Card C', 'c')], legalities: { commander: false } },
-    ];
-    await expect(ingestCombos(next)).rejects.toThrow(/no bracketTag/);
-    const combos = await pool.query('SELECT id, bracket_tag FROM combos');
-    expect(combos.rows).toEqual([{ id: 'kept', bracket_tag: 'E' }]);
+    const rows = await pool.query('SELECT bracket, bracket_tag, spellbook_bracket FROM combos');
+    expect(rows.rows).toEqual([{ bracket: 4, bracket_tag: 'R', spellbook_bracket: null }]);
+  });
+
+  // The id is the card ids joined, the same in both formats.
+  it("keeps each combo's last known tag when the 8.1 feed replaces it", async () => {
+    const { n1two, n3, n4two } = variants81;
+    const tagged = (v: typeof n1two, bracketTag: string) => ({ ...v, bracket: null, bracketTag });
+    const tags = async () => {
+      const r = await pool.query('SELECT id, bracket_tag FROM combos');
+      return Object.fromEntries(r.rows.map((x) => [x.id, x.bracket_tag]));
+    };
+    await ingestCombos([tagged(n1two, 'C'), tagged(n3, 'S')]);
+
+    await ingestCombos([n1two, n3, n4two]);
+    const carried = { [n1two.id]: 'C', [n3.id]: 'S', [n4two.id]: null };
+    expect(await tags()).toEqual(carried);
+    // And from one 8.1 ingest to the next.
+    await ingestCombos([n1two, n3, n4two]);
+    expect(await tags()).toEqual(carried);
+
+    // A feed with its own tag overwrites what was carried.
+    await ingestCombos([tagged(n1two, 'R'), tagged(n3, 'E')]);
+    expect(await tags()).toEqual({ [n1two.id]: 'R', [n3.id]: 'E' });
+  });
+
+  // A dataset that already took the tagless feed has nothing to carry: the ids
+  // here are real pairs from low-power-seed.json.
+  it('falls back to the seed of old low-power ratings, under a live tag', async () => {
+    const [toothAndClaw, mechanized] = ['1245-3129', '2047-6465'].map((id) => ({
+      ...variants81.n1two,
+      id,
+    }));
+    const tags = async () => {
+      const r = await pool.query('SELECT bracket_tag FROM combos ORDER BY id');
+      return r.rows.map((x) => x.bracket_tag);
+    };
+    await ingestCombos([toothAndClaw, mechanized]);
+    expect(await tags()).toEqual(['E', 'C']);
+
+    await ingestCombos([{ ...toothAndClaw, bracket: null, bracketTag: 'S' }, mechanized]);
+    await ingestCombos([toothAndClaw, mechanized]);
+    expect(await tags()).toEqual(['S', 'C']);
+  });
+
+  it('refuses a feed with neither a number nor a tag and keeps the current dataset', async () => {
+    const card = (name: string, oracleId: string) => ({ card: { name, oracleId } });
+    await ingestCombos([variants81.n3]);
+    await expect(
+      ingestCombos([{ id: 'bare', uses: [card('Card B', 'b')], legalities: { commander: true } }])
+    ).rejects.toThrow(/neither/);
+    const combos = await pool.query('SELECT id FROM combos');
+    expect(combos.rows).toEqual([{ id: variants81.n3.id }]);
   });
 
   it('is idempotent — re-running yields the same final state', async () => {
@@ -441,6 +511,7 @@ describe('ingestCombos (db)', () => {
         uses: [{ card: { name: 'X', oracleId: 'x' } }],
         produces: [{ feature: { name: 'Win' } }],
         legalities: { commander: true },
+        bracket: 1,
         popularity: 1,
       },
     ];
@@ -464,6 +535,7 @@ describe('ingestCombos (db)', () => {
           uses: [{ card: { name: `Card ${i}`, oracleId: `oracle-${i}` } }],
           produces: [{ feature: { name: 'Infinite ETB' } }],
           legalities: { commander: true },
+          bracket: 1,
           popularity: i,
         };
       }
@@ -486,6 +558,7 @@ describe('ingestCombos (db)', () => {
     const variants = [
       {
         id: 'has',
+        bracket: 1,
         identity: '',
         uses: [{ card: { name: 'A', oracleId: 'oa' } }],
         produces: [],
@@ -517,6 +590,7 @@ describe('ingestCombos (db)', () => {
         uses: [{ card: { name: 'Card A', oracleId: 'xa' } }],
         produces: [{ feature: { name: 'Win the game' } }],
         legalities: { commander: true },
+        bracket: 1,
         popularity: 1,
         bracketTag: 'S',
       },
@@ -534,6 +608,7 @@ describe('ingestCombos (db)', () => {
         uses: [{ card: { name: 'Card B', oracleId: 'xb' } }],
         produces: [{ feature: { name: 'Infinite mana' } }],
         legalities: { commander: true },
+        bracket: 1,
         popularity: 1,
         bracketTag: 'E',
       },
@@ -551,6 +626,7 @@ describe('ingestCombos (db)', () => {
         uses: [{ card: { name: 'Card E', oracleId: 'xe' } }],
         produces: [{ feature: { name: 'Win the game' } }],
         legalities: { commander: true },
+        bracket: 1,
         popularity: 1,
       },
       {
@@ -567,33 +643,6 @@ describe('ingestCombos (db)', () => {
     expect(result.written).toBe(1);
     const row = await pool.query("SELECT * FROM combos WHERE id = 'tag-b'");
     expect(row.rows).toHaveLength(0);
-  });
-
-  it('old numeric v.bracket field is ignored (proves dead path)', async () => {
-    await ingestCombos([
-      {
-        id: 'old-bracket',
-        identity: 'W',
-        uses: [{ card: { name: 'Card D', oracleId: 'xd' } }],
-        produces: [{ feature: { name: 'Win the game' } }],
-        legalities: { commander: true },
-        popularity: 1,
-        bracket: 3,
-        bracketTag: undefined,
-      },
-      // A tagged neighbor: a feed with `bracket` and no tag at all is refused.
-      {
-        id: 'tagged',
-        bracketTag: 'C',
-        uses: [{ card: { name: 'Card E', oracleId: 'xe' } }],
-        legalities: { commander: true },
-      },
-    ]);
-    const row = await pool.query(
-      "SELECT bracket, bracket_tag FROM combos WHERE id = 'old-bracket'"
-    );
-    expect(row.rows[0].bracket).toBeNull(); // bracketTagToNumber(undefined) = null
-    expect(row.rows[0].bracket_tag).toBeNull();
   });
 });
 

@@ -3,28 +3,32 @@ import { ExternalLink } from 'lucide-react';
 import { Button } from '@/components/shared/Button';
 import {
   SPELLBOOK_SITE_URL,
-  SPELLBOOK_TAG_LABELS,
   SpellbookError,
   fetchSpellbookBracket,
   type SpellbookRequest,
-  type SpellbookTag,
 } from '@/lib/deck-analysis/spellbook-bracket';
 import { LoadError } from '@/components/shared/LoadError';
+import { bracketsBelow } from '@spellcontrol/deck-metrics';
 
 type State =
   | { status: 'loading' }
-  | { status: 'ready'; tag: SpellbookTag }
+  | { status: 'ready'; bracket: number | null }
   | { status: 'unavailable' }
   | { status: 'failed' };
 
 /** Edits land in bursts; wait for the list to settle before asking. */
 const SETTLE_MS = 800;
 
+/** What their answer says, in words: the start of the claim and its brackets. */
+function verdict(bracket: number | null): [string, string] {
+  if (bracket === 1) return ['allows', 'every bracket'];
+  return ['rules this list out of', bracket === null ? 'every bracket' : bracketsBelow(bracket)];
+}
+
 /**
  * "Second opinion" in the Bracket panel: Commander Spellbook's own read of the
- * list, beside ours. Their tags are named (Core, Powerful, ...) and are shown
- * as theirs, credited and linked, never mapped onto B1 to B5. It is a side
- * note: while it loads or if it fails, the estimate above is untouched and
+ * list, beside ours: which brackets their reading of the rules leaves it out
+ * of, shown as theirs, credited and linked. It is a side note: while it loads or if it fails, the estimate above is untouched and
  * this line alone says so.
  */
 export function SpellbookSecondOpinion({ request }: { request: SpellbookRequest }): JSX.Element {
@@ -43,7 +47,7 @@ export function SpellbookSecondOpinion({ request }: { request: SpellbookRequest 
     let live = true;
     const timer = setTimeout(() => {
       fetchSpellbookBracket(JSON.parse(key) as SpellbookRequest).then(
-        (tag) => live && setDone({ id, result: { status: 'ready', tag } }),
+        (bracket) => live && setDone({ id, result: { status: 'ready', bracket } }),
         (err: unknown) =>
           live &&
           setDone({
@@ -72,20 +76,18 @@ export function SpellbookSecondOpinion({ request }: { request: SpellbookRequest 
         )}
         {state.status === 'ready' && (
           <>
-            Commander Spellbook reads this list as{' '}
-            <strong className="spellbook-opinion-verdict">{SPELLBOOK_TAG_LABELS[state.tag]}</strong>
-            .
+            {/* Their answer no longer says which cards it matched. */}
+            Going by the cards it recognized, Commander Spellbook {verdict(state.bracket)[0]}{' '}
+            <strong className="spellbook-opinion-verdict">{verdict(state.bracket)[1]}</strong>.
           </>
         )}
         {state.status === 'unavailable' && (
-          <span className="spellbook-opinion-muted">
-            Commander Spellbook has no answer right now.
-          </span>
+          <span className="spellbook-opinion-muted">Couldn&apos;t get a second opinion.</span>
         )}
       </p>
       {state.status === 'failed' && (
         <LoadError
-          message="Couldn't reach Commander Spellbook."
+          message="Couldn't get a second opinion."
           onRetry={() => setAttempt((n) => n + 1)}
         />
       )}
@@ -96,7 +98,7 @@ export function SpellbookSecondOpinion({ request }: { request: SpellbookRequest 
         </Button>
       )}
       <p className="spellbook-opinion-note">
-        Their tags are their own and don't line up one to one with Brackets 1 to 5.{' '}
+        Their reading of the rules, apart from the estimate above.{' '}
         <a
           href={SPELLBOOK_SITE_URL}
           target="_blank"

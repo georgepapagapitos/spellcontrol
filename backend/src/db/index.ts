@@ -312,7 +312,7 @@ export async function ensureSchema(): Promise<void> {
       PRIMARY KEY (combo_id, oracle_id)
     );
     ALTER TABLE combo_cards ADD COLUMN IF NOT EXISTS quantity INTEGER NOT NULL DEFAULT 1;
-    ALTER TABLE combos ADD COLUMN IF NOT EXISTS bracket_tag TEXT;
+    ALTER TABLE combos ADD COLUMN IF NOT EXISTS bracket_tag TEXT, ADD COLUMN IF NOT EXISTS spellbook_bracket INTEGER;
     ALTER TABLE combos ADD COLUMN IF NOT EXISTS templates JSONB;
     ALTER TABLE combos ADD COLUMN IF NOT EXISTS template_queries JSONB;
     CREATE INDEX IF NOT EXISTS combo_cards_oracle_idx ON combo_cards(oracle_id);

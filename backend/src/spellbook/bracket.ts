@@ -13,9 +13,9 @@ import { errorMessage } from '../error-utils';
  * answer for one decklist is cached for everyone, and a single global budget
  * keeps us under their suggested 80 requests a minute however many users ask.
  *
- * Their scheme is NOT ours. It is a set of named tags (Exhibition, Core,
- * Oddball, Powerful, Spicy, Ruthless, plus Banned), so the tag passes through
- * untouched and nothing maps it onto B1 to B5.
+ * Since Spellbook 8.1 it answers with `bracket`: the lowest bracket that allows
+ * the list or leaves it to a judgment call, null when every bracket rules it
+ * out. It passes through untouched; ours is estimated separately.
  */
 
 export const SPELLBOOK_ESTIMATE_URL = 'https://backend.commanderspellbook.com/estimate-bracket';
@@ -29,17 +29,13 @@ const CACHE_MAX = 500;
 const BACKOFF_MS = 30_000;
 const RETRY_AFTER_CAP_MS = 5 * 60_000;
 
-/** The tags Spellbook's `bracketTag` can hold. */
-export const SPELLBOOK_TAGS = ['E', 'C', 'O', 'P', 'S', 'R', 'B'] as const;
-export type SpellbookTag = (typeof SPELLBOOK_TAGS)[number];
-
 export interface DeckList {
   commanders: string[];
   cards: { name: string; quantity: number }[];
 }
 
 export interface SpellbookBracket {
-  tag: SpellbookTag;
+  bracket: number | null;
 }
 
 export class SpellbookUnavailableError extends Error {
@@ -51,6 +47,8 @@ export class SpellbookUnavailableError extends Error {
     this.name = 'SpellbookUnavailableError';
   }
 }
+
+const VERDICTS = new Set(['allowed', 'judgement_call', 'not_allowed']);
 
 const NAME_MAX = 200;
 const CARDS_MAX = 400;
@@ -101,18 +99,26 @@ export function deckListKey(list: DeckList): string {
   return createHash('sha256').update(lines.join('\n')).digest('hex');
 }
 
-/** Maps Spellbook's payload to ours; null when it isn't the shape we know. */
-export function parseEstimate(json: unknown, list: DeckList): SpellbookBracket | null {
+/**
+ * Maps Spellbook's payload to ours; null when it isn't the shape we know. A
+ * claim needs both halves to agree: `bracket` and a verdict for each of the five
+ * brackets whose lowest open one is that number (null when all rule it out). A
+ * missing or odd field gives no verdict rather than a guess.
+ */
+export function parseEstimate(json: unknown): SpellbookBracket | null {
   if (typeof json !== 'object' || json === null) return null;
-  const j = json as Record<string, unknown>;
-  const tag = j.bracketTag;
-  if (typeof tag !== 'string' || !(SPELLBOOK_TAGS as readonly string[]).includes(tag)) return null;
-  // Spellbook skips names it doesn't know and answers "Exhibition" for what is
-  // left, so a mostly unrecognized list would read as a real low verdict.
-  if (!Array.isArray(j.cards)) return null;
-  const submitted = list.cards.length + list.commanders.length;
-  if (j.cards.length * 2 < submitted) return null;
-  return { tag: tag as SpellbookTag };
+  const { bracket, verdicts } = json as Record<string, unknown>;
+  if (!Array.isArray(verdicts)) return null;
+  const open = new Map<number, boolean>();
+  for (const v of verdicts as ({ bracket?: unknown; verdict?: unknown } | null)[]) {
+    if (typeof v?.bracket !== 'number' || typeof v.verdict !== 'string') return null;
+    if (!VERDICTS.has(v.verdict)) return null;
+    open.set(v.bracket, v.verdict !== 'not_allowed');
+  }
+  const all = [1, 2, 3, 4, 5];
+  if (open.size !== all.length || !all.every((b) => open.has(b))) return null;
+  const lowest = all.find((b) => open.get(b)) ?? null;
+  return bracket === lowest ? { bracket: lowest } : null;
 }
 
 interface Entry {
@@ -187,7 +193,7 @@ async function callUpstream(list: DeckList, now: number): Promise<SpellbookBrack
     logger.warn(`[spellbook] estimate answered ${res.status}`);
     throw new SpellbookUnavailableError(`status ${res.status}`, 30);
   }
-  const parsed = parseEstimate(await res.json().catch(() => null), list);
+  const parsed = parseEstimate(await res.json().catch(() => null));
   if (!parsed) throw new SpellbookUnavailableError('unreadable answer', 60);
   return parsed;
 }

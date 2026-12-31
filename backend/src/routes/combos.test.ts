@@ -140,11 +140,20 @@ describe('POST /api/combos/bracket-tags', () => {
       .send({ ids: ['combo-labman', 'combo-thoracle', 'nope'] });
     expect(res.status).toBe(200);
     expect(res.body.tags).toEqual({ 'combo-labman': 'R', 'combo-thoracle': null });
+    expect(res.body.brackets).toEqual({ 'combo-labman': null, 'combo-thoracle': null });
+  });
+
+  it("returns Spellbook's number where the dataset has one", async () => {
+    await getDb().update(combos).set({ spellbookBracket: 4 }).where(eq(combos.id, 'combo-labman'));
+    const res = await request(app)
+      .post('/api/combos/bracket-tags')
+      .send({ ids: ['combo-labman'] });
+    expect(res.body.brackets).toEqual({ 'combo-labman': 4 });
   });
 
   it('answers an empty list without a query, and 400s a non-array', async () => {
     const empty = await request(app).post('/api/combos/bracket-tags').send({ ids: [] });
-    expect(empty.body).toEqual({ tags: {} });
+    expect(empty.body).toEqual({ tags: {}, brackets: {} });
     const bad = await request(app).post('/api/combos/bracket-tags').send({ ids: 'x' });
     expect(bad.status).toBe(400);
   });

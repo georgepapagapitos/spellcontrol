@@ -338,8 +338,7 @@ export type FloorKind =
   | 'early-combo'
   | 'rated-combo'
   | 'late-combo'
-  | 'extra-turns'
-  | 'stax';
+  | 'extra-turns';
 
 /** The kind of a hard floor, read from its reason. `null` is a floor this
  *  classifier doesn't know: the benchmark test fails on it, so a new floor
@@ -349,12 +348,11 @@ export function floorKind(reason: string): FloorKind | null {
   if (/Game Changer/.test(reason)) return 'game-changers';
   if (/^Mass land denial/.test(reason)) return 'land-denial';
   if (/with your commander/.test(reason)) return 'commander-combo';
-  if (/^Commander Spellbook rates/.test(reason)) return 'rated-combo';
+  if (/^Commander Spellbook rates|rules? out Brackets/.test(reason)) return 'rated-combo';
   if (/\((fast assembly|highly redundant)\)|fast two-card combo/.test(reason)) return 'early-combo';
   if (/two-card/.test(reason)) return 'two-card-combo';
   if (/multi-card combo/.test(reason)) return 'late-combo';
   if (/extra turn/.test(reason)) return 'extra-turns';
-  if (/stax/.test(reason)) return 'stax';
   return null;
 }
 
@@ -449,12 +447,12 @@ export interface StabilityResult {
   violations: Violation[];
 }
 
-type FloorGroup = 'game-changers' | 'land-denial' | 'extra-turns' | 'stax' | 'combo';
+type FloorGroup = 'game-changers' | 'land-denial' | 'extra-turns' | 'combo';
 
 const groupOf = (k: FloorKind): FloorGroup =>
   k === 'fast-mana-game-changers'
     ? 'game-changers'
-    : k === 'game-changers' || k === 'land-denial' || k === 'extra-turns' || k === 'stax'
+    : k === 'game-changers' || k === 'land-denial' || k === 'extra-turns'
       ? k
       : 'combo';
 
@@ -480,8 +478,6 @@ function evidence(est: BracketEstimation, g: FloorGroup): Set<string> {
       return new Set(b.massLandDenialNames);
     case 'extra-turns':
       return new Set(b.extraTurnNames);
-    case 'stax':
-      return new Set(b.staxPieceNames);
     case 'combo':
       return new Set([...(b.comboPieceNames ?? []), ...b.tutorNames, ...b.fastManaNames]);
   }
@@ -516,7 +512,7 @@ const snap = (e: BracketEstimation) => ({
  * bracket only
  *  - through a hard floor that names the card taken out or the one put in:
  *    every floor group that moved (Game Changers, land denial, extra turns,
- *    stax, combos) must name one of the two cards as its evidence (a combo
+ *    combos) must name one of the two cards as its evidence (a combo
  *    floor also rests on the tutors and fast mana behind its speed), or
  *  - by one bracket, through the power signal crossing `bumpAt` / `unlimitedAt`,
  *    with the power signal itself moving no more than {@link swapSoftStepBound}.

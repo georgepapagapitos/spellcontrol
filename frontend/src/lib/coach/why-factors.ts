@@ -368,7 +368,6 @@ const BRACKET_SIGNAL_LINES: Record<string, string> = {
   'fast-mana-game-changer':
     'A fast mana Game Changer: none at Bracket 3, at most three at Bracket 4',
   'mass-land-denial': 'Mass land denial, allowed only at Bracket 5',
-  stax: 'A stax piece, heavy for your target bracket',
   combo: 'A compact combo, above your target bracket',
   'extra-turn': 'More than one extra turn reads as Bracket 4 or higher',
   'fast-mana': 'Mana acceleration, above your target bracket',
@@ -378,7 +377,7 @@ const BRACKET_SIGNAL_LINES: Record<string, string> = {
   'upshift-fill': 'A proven staple that adds power',
 };
 
-const GRADED_SIGNALS = new Set(['stax', 'upshift-fill']);
+const GRADED_SIGNALS = new Set(['upshift-fill']);
 
 /**
  * Why a Bracket Fit move gets the deck to its target — the signal line says
@@ -451,6 +450,9 @@ export function buildLandUpgradeFactors(s: LandUpgradeSignals): WhyFactor[] {
 }
 
 export interface ComboCompletionSignals {
+  /** The floor the completed line sets, 0 for none. Unset on data with no
+   *  Spellbook number. */
+  floor?: number;
   /** Total pieces in the combo (including the missing one). */
   totalPieces: number;
   /** How many decks run this combo (Spellbook/EDHREC global count). */
@@ -475,7 +477,8 @@ export function buildComboCompletionFactors(s: ComboCompletionSignals): WhyFacto
       tone: 'pro',
     });
   }
-  if (s.totalPieces === 2) {
+  // A line that sets no floor leaves nothing to mind.
+  if (s.totalPieces === 2 && s.floor !== 0) {
     out.push({
       text: 'A two-card combo. Mind your bracket.',
       tone: 'con',

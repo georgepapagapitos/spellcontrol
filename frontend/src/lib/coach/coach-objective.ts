@@ -269,6 +269,7 @@ function nearMiss(m: ComboMatch): DetectedCombo {
     deckCount: m.combo.popularity,
     bracket: m.combo.bracket,
     bracketTag: m.combo.bracketTag ?? null,
+    spellbookBracket: m.combo.spellbookBracket ?? null,
     cardCount: m.combo.cardCount,
   };
 }

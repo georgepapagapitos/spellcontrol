@@ -9,7 +9,6 @@ import {
   isExtraTurnFloor,
   isFastMana,
   isMassLandDenialFloor,
-  isStaxPiece,
   isTutor,
 } from '@/deck-builder/services/deckBuilder/bracketEstimator';
 import { isPowerSignal } from '@/deck-builder/services/deckBuilder/bracketFit';
@@ -245,9 +244,7 @@ export function buildUpgradePlanTools(input: UpgradePlanToolsInput): UpgradePlan
                 ? 'Extra turns'
                 : isMassLandDenialFloor(c.name)
                   ? 'Mass land denial'
-                  : isStaxPiece(c.name)
-                    ? 'Stax'
-                    : 'Raises the bracket',
+                  : 'Raises the bracket',
     basics: deckCards.filter((c) => isBasicName(c.name)).length,
     fetchers: deckCards.filter((c) =>
       isBasicFetcher({ id: c.name, type: 'add', lane: 'lands', name: c.name, card: c })

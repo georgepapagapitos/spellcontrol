@@ -1,6 +1,6 @@
 // Bracket band guardrail for generation: turns the estimator's per-card FLOOR
 // signals (Game Changers, fast mana Game Changers, mass land denial, extra
-// turns, stax) into pick-time
+// turns) into pick-time
 // ceilings derived from the user's target bracket, so a deck lands in-band BY
 // CONSTRUCTION instead of overshooting and being patched by the post-gen
 // bracketFit coach.
@@ -16,12 +16,10 @@
 //   Fast mana Game Changers: 1+ -> B4, 4+ -> B5
 //   Mass land denial: 1+ -> B5
 //   Extra turns: 2+ -> B4
-//   Stax: 3+ -> B3, 5+ -> B4
 // so to stay at/below target N we cap each signal at the largest count that
 // doesn't trip the next floor.
 import type { TargetBracket } from '@/deck-builder/types';
 import {
-  isStaxPiece,
   isMassLandDenialFloor,
   isGameChangerCard,
   isPermanentFastManaGameChanger,
@@ -34,7 +32,6 @@ export interface BracketCeilings {
   fastManaGameChangers: number;
   massLandDenial: number;
   extraTurns: number;
-  stax: number;
 }
 
 // `undefined`/`'all'` (no target picked) => no guardrail (all Infinity).
@@ -45,7 +42,6 @@ export function bracketCeilings(target: TargetBracket | undefined): BracketCeili
       fastManaGameChangers: Infinity,
       massLandDenial: Infinity,
       extraTurns: Infinity,
-      stax: Infinity,
     };
   }
   return {
@@ -58,8 +54,6 @@ export function bracketCeilings(target: TargetBracket | undefined): BracketCeili
     // 2 extra-turn cards force B4, so B<=3 allows one. The estimator does not
     // look for recursion of that one (ruling D6).
     extraTurns: target <= 3 ? 1 : Infinity,
-    // 3 stax -> B3, 5 stax -> B4. B<=2 allows 2; B3 allows 4.
-    stax: target <= 2 ? 2 : target === 3 ? 4 : Infinity,
   };
 }
 
@@ -69,7 +63,6 @@ export const CEILING_WORDS: Record<keyof BracketCeilings, string> = {
   fastManaGameChangers: 'fast mana Game Changers',
   massLandDenial: 'mass land denial cards',
   extraTurns: 'extra turn cards',
-  stax: 'stax pieces',
 };
 
 // True when no ceiling is finite — i.e. the guard would never skip anything, so
@@ -79,8 +72,7 @@ export function ceilingsAreOpen(c: BracketCeilings): boolean {
     c.gameChangers === Infinity &&
     c.fastManaGameChangers === Infinity &&
     c.massLandDenial === Infinity &&
-    c.extraTurns === Infinity &&
-    c.stax === Infinity
+    c.extraTurns === Infinity
   );
 }
 
@@ -99,7 +91,6 @@ export class BracketGuard {
     fastManaGameChangers: 0,
     massLandDenial: 0,
     extraTurns: 0,
-    stax: 0,
   };
 
   constructor(
@@ -115,7 +106,6 @@ export class BracketGuard {
     if (gc) out.push('gameChangers');
     if (isMassLandDenialFloor(name)) out.push('massLandDenial');
     if (isExtraTurnFloor(name)) out.push('extraTurns');
-    if (isStaxPiece(name)) out.push('stax');
     return out;
   }
 

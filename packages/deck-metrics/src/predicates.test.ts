@@ -2,7 +2,6 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   bracketLabel,
   BRACKET_LABELS,
-  isStaxPiece,
   isFastMana,
   isGameChangerCard,
   isMassLandDenialFloor,
@@ -44,20 +43,6 @@ describe('bracketLabel', () => {
   it('falls back to the number for an out-of-range bracket', () => {
     expect(bracketLabel(0)).toBe('0');
     expect(bracketLabel(9)).toBe('9');
-  });
-});
-
-describe('isStaxPiece', () => {
-  it('matches curated lock pieces', () => {
-    expect(isStaxPiece('Winter Orb')).toBe(true);
-    expect(isStaxPiece('Null Rod')).toBe(true);
-  });
-
-  it('does NOT match single-bodied hatebears, which live in casual decks', () => {
-    // Deliberately excluded (audit P2 #8) — counting three of these as a "stax
-    // strategy" over-rated fair white/blue decks into Bracket 3.
-    expect(isStaxPiece('Thalia, Guardian of Thraben')).toBe(false);
-    expect(isStaxPiece('Esper Sentinel')).toBe(false);
   });
 });
 

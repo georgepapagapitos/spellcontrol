@@ -1,22 +1,5 @@
 import { fetchWithAbortTimeout } from '@/lib/api/fetch-utils';
 
-/**
- * Commander Spellbook's bracket tags, which are their scheme and not ours:
- * named tags, with no one-to-one line to Brackets 1 to 5. They are shown as
- * Spellbook words and never converted to a number.
- */
-export const SPELLBOOK_TAG_LABELS = {
-  E: 'Exhibition',
-  C: 'Core',
-  O: 'Oddball',
-  P: 'Powerful',
-  S: 'Spicy',
-  R: 'Ruthless',
-  B: 'Banned',
-} as const;
-
-export type SpellbookTag = keyof typeof SPELLBOOK_TAG_LABELS;
-
 export const SPELLBOOK_SITE_URL = 'https://commanderspellbook.com/';
 
 export interface SpellbookRequest {
@@ -45,8 +28,12 @@ export class SpellbookError extends Error {
   }
 }
 
-export async function fetchSpellbookBracket(req: SpellbookRequest): Promise<SpellbookTag> {
-  let answer: { status: number; ok: boolean; body: { tag?: unknown } | null };
+/**
+ * Spellbook's own read of the list: the lowest bracket that allows it or leaves
+ * it to a judgment call, null when every bracket rules it out.
+ */
+export async function fetchSpellbookBracket(req: SpellbookRequest): Promise<number | null> {
+  let answer: { status: number; ok: boolean; body: { bracket?: unknown } | null };
   try {
     answer = await fetchWithAbortTimeout(
       '/api/spellbook/bracket',
@@ -61,7 +48,9 @@ export async function fetchSpellbookBracket(req: SpellbookRequest): Promise<Spel
       async (res) => ({
         status: res.status,
         ok: res.ok,
-        body: res.ok ? ((await res.json().catch(() => null)) as { tag?: unknown } | null) : null,
+        body: res.ok
+          ? ((await res.json().catch(() => null)) as { bracket?: unknown } | null)
+          : null,
       })
     );
   } catch {
@@ -69,7 +58,10 @@ export async function fetchSpellbookBracket(req: SpellbookRequest): Promise<Spel
   }
   if (answer.status === 503) throw new SpellbookError('unavailable');
   if (!answer.ok) throw new SpellbookError('failed');
-  const tag = answer.body?.tag;
-  if (typeof tag !== 'string' || !(tag in SPELLBOOK_TAG_LABELS)) throw new SpellbookError('failed');
-  return tag as SpellbookTag;
+  const bracket = answer.body?.bracket;
+  if (bracket === null) return null;
+  if (typeof bracket !== 'number' || !Number.isInteger(bracket) || bracket < 1 || bracket > 5) {
+    throw new SpellbookError('failed');
+  }
+  return bracket;
 }

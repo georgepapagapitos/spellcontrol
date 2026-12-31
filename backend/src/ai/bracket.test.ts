@@ -300,8 +300,6 @@ describe('renderBracketCheck', () => {
       fastManaNames: [],
       tutorCount: 0,
       tutorNames: [],
-      staxPieceCount: 0,
-      staxPieceNames: [],
       averageCmc: 0,
       interactionCount: 0,
     },

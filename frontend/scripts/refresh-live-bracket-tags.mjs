@@ -41,6 +41,7 @@ for (const file of readdirSync(cacheDir)) {
 }
 
 const tags = {};
+const brackets = {};
 const all = [...ids].sort();
 for (let i = 0; i < all.length; i += 200) {
   const res = await fetch(`${api}/api/combos/bracket-tags`, {
@@ -49,15 +50,19 @@ for (let i = 0; i < all.length; i += 200) {
     body: JSON.stringify({ ids: all.slice(i, i + 200) }),
   });
   if (!res.ok) throw new Error(`bracket-tags ${res.status}`);
-  Object.assign(tags, (await res.json()).tags);
+  const data = await res.json();
+  Object.assign(tags, data.tags);
+  Object.assign(brackets, data.brackets);
 }
-const sorted = Object.fromEntries(Object.entries(tags).sort(([a], [b]) => a.localeCompare(b)));
+const byId = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
+const sorted = byId(tags);
 writeFileSync(
   out,
   JSON.stringify(
     {
       _source: `${api}/api/combos/bracket-tags for every combo id in the LIVE_GEN HTTP cache's EDHREC combo pages, ${new Date().toISOString().slice(0, 10)}. Ids Spellbook doesn't know are absent.`,
       tags: sorted,
+      brackets: byId(brackets),
     },
     null,
     2

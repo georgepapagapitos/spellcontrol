@@ -14,6 +14,7 @@
  * the full `ScryfallCard` is carried only when already resolved; thin EDHREC
  * rows carry `name` + `imageUrl` and resolve lazily on apply.
  */
+import { numberedComboFloor } from '@spellcontrol/deck-metrics';
 import type { Currency } from '@/lib/collection/currency';
 import '@/styles/deck-builder-card-list.css';
 import type { ScryfallCard, GapAnalysisCard } from '@/deck-builder/types';
@@ -191,8 +192,10 @@ export interface Change {
   comboPopularity?: number;
   /** Combos lane: how many cards the line takes. A two-card line floors a deck at Bracket 4. */
   comboPieces?: number;
-  /** Combos lane: a two-card line that counts toward the combo floor (not one Spellbook rates Exhibition or Core), which floors a deck at Bracket 4 by itself (deck-metrics' floorsAtFourAlone). */
+  /** Combos lane, data with no Spellbook number: a two-card line that counts toward the combo floor, which floors a deck at Bracket 4 by itself (deck-metrics' floorsAtFourAlone). */
   comboEarly?: boolean;
+  /** Combos lane, data with Spellbook's number: the floor the completed line sets (deck-metrics' numberedComboFloor), 0 for none. */
+  comboBracket?: number;
   /** No rate on the row, but the commander's page was read and the card is under
    *  2% there or not listed (an engine pick found by card text). */
   rare?: boolean;
@@ -878,6 +881,16 @@ export function fromComboCompletion(
     match.combo.cards.map((c) => c.cardName),
     missingCardName
   );
+  const comboFloor =
+    match.combo.spellbookBracket == null
+      ? undefined
+      : numberedComboFloor({
+          comboId: match.combo.id,
+          cardCount: match.combo.cards.length,
+          results: match.combo.produces,
+          spellbookBracket: match.combo.spellbookBracket,
+          bracketTag: match.combo.bracketTag,
+        });
   return {
     id: `combos:${missingCardName}`,
     type: 'add',
@@ -886,6 +899,7 @@ export function fromComboCompletion(
     reason,
     whyFactors: buildComboCompletionFactors({
       totalPieces: match.combo.cards.length,
+      floor: comboFloor,
       popularity: match.combo.popularity,
       owned: ownership === 'owned',
     }),
@@ -896,7 +910,9 @@ export function fromComboCompletion(
       .join(' + '),
     comboPopularity: match.combo.popularity,
     comboPieces: match.combo.cards.length,
+    comboBracket: comboFloor,
     comboEarly:
+      match.combo.spellbookBracket == null &&
       match.combo.cards.length <= 2 &&
       match.combo.bracketTag !== 'E' &&
       match.combo.bracketTag !== 'C',

@@ -342,6 +342,8 @@ export const combos = pgTable('combos', {
   cardCount: integer('card_count').notNull(),
   bracket: integer('bracket'),
   bracketTag: text('bracket_tag'),
+  /** Spellbook 8.1's number; null on a dataset ingested before it. */
+  spellbookBracket: integer('spellbook_bracket'),
   /** Names of the unnamed-card requirements (Spellbook "templates"), e.g.
    *  "Instant or Sorcery that untaps a Creature". Null when there are none. */
   templates: jsonb('templates').$type<string[]>(),

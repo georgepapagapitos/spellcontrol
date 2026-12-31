@@ -83,21 +83,29 @@ export async function searchCombos(req: {
 }
 
 /**
- * Spellbook's bracket tag for a few combo ids, from the server: how deck
- * generation tags EDHREC's combos on a device that has not downloaded the
- * dataset (E560). Ids the dataset doesn't know are absent from the map.
+ * Spellbook's rating for a few combo ids, from the server: how deck generation
+ * rates EDHREC's combos on a device that has not downloaded the dataset (E560).
+ * Ids the dataset doesn't know are absent from the map. `brackets` is Spellbook
+ * 8.1's number; `tags` is all a dataset from before it has.
  */
-export async function fetchComboBracketTags(ids: string[]): Promise<Map<string, string | null>> {
+export async function fetchComboRatings(
+  ids: string[]
+): Promise<Map<string, { bracketTag: string | null; spellbookBracket: number | null }>> {
   if (ids.length === 0) return new Map();
-  const data = await fetchJson<{ tags: Record<string, string | null> }>(
-    '/api/combos/bracket-tags',
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids }),
-    }
+  const data = await fetchJson<{
+    tags: Record<string, string | null>;
+    brackets?: Record<string, number | null>;
+  }>('/api/combos/bracket-tags', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids }),
+  });
+  return new Map(
+    Object.entries(data.tags).map(([id, bracketTag]) => [
+      id,
+      { bracketTag, spellbookBracket: data.brackets?.[id] ?? null },
+    ])
   );
-  return new Map(Object.entries(data.tags));
 }
 
 export async function getCombo(id: string): Promise<ComboDetail> {
